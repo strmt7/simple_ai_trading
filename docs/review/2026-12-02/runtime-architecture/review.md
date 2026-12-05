@@ -8744,3 +8744,28 @@ All 24 changed executable application lines had coverage, and all
 | Source distribution | `5210920823a5e64543ecd9549b6b190406e913eee741c06f65945d1a755c0317` |
 | Wheel built from source distribution | `1c687581d12c7ad03a8a68242693ce16939f75d0f34964c5f7715664800059b3` |
 | Initial broader source JUnit | `b879ede2f6d83b5c06fb3351e84a3742011d831a74fcbe002afdfb22e178814e` |
+
+## Keep routed signal and direction summary arithmetic finite
+
+Weighted direction accuracy preserves ordinary sums and scales
+them when otherwise finite weights overflow a reduction. Routed
+cost means select eligible rows before calculating differences and
+use the shared representable finite mean. An unrepresentable
+individual difference is rejected rather than admitted as a
+financial metric. Missing comparison populations stay null.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 177 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 177 supported cases without failures, skips or errors.
+All 22 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `0a601ebbd70afd2e1fdc0ebeecc6ea19a5277ece181fdbf846dd49d53cec0930` |
+| Locked base JUnit | `d9f21815e02b764d8ab05c52eb5010b7bea2397e4161aebf50af5aa0c2e7a213` |
+| Installed base wheel JUnit | `5452dc2d153fbc932f72cfda9a2bd43ab90db0fbff98c3d66e6f8a1ce3baa0a0` |
+| Prior-source regression JUnit | `4d974a22afda0673edb143a182f7c4859e10c5647933172b58e2d24bfe6ac4b9` |
+| Source distribution | `0e5dc8b8cdd94cb0f966b5b11bdcdec1666aace1265a04b7318a2492aa4ee251` |
+| Wheel built from source distribution | `620857b77924b8dea81134fd2f8883581212e065ccad9b4629d2472335a0d6e1` |

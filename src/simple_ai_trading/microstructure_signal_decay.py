@@ -11,6 +11,7 @@ import numpy as np
 from .microstructure_architecture import (
     _exact_index_clock_vector,
     _execution_midpoint,
+    _finite_mean,
     _gross_real_vector,
     _gross_top_counts,
     _rank,
@@ -755,6 +756,23 @@ def _admit_direction_inputs(
     return values, outcomes, weights
 
 
+def _weighted_direction_accuracy(
+    weights: np.ndarray, correct: np.ndarray, routed: np.ndarray
+) -> float | None:
+    if not np.any(routed):
+        return None
+    selected = _gross_real_vector(weights[routed], "direction weights are invalid")
+    with np.errstate(over="ignore"):
+        denominator = float(np.sum(selected))
+        numerator = float(np.sum(selected[correct[routed]]))
+    if math.isfinite(denominator) and denominator > 0.0:
+        return numerator / denominator
+    # Both sums share the same strictly positive scaling factor.
+    with np.errstate(under="ignore"):
+        scaled = selected / np.max(selected)
+    return float(np.sum(scaled[correct[routed]]) / np.sum(scaled))
+
+
 def _direction_metrics_for_vectors(
     values: np.ndarray,
     outcome: np.ndarray,
@@ -778,11 +796,7 @@ def _direction_metrics_for_vectors(
     predicted_down = selected_signal < 0.0
     routed = predicted_up | predicted_down
     correct = (predicted_up & (labels == 1)) | (predicted_down & (labels == 0))
-    weighted_accuracy = (
-        float(np.sum(weights[correct]) / np.sum(weights[routed]))
-        if np.any(routed)
-        else None
-    )
+    weighted_accuracy = _weighted_direction_accuracy(weights, correct, routed)
     unweighted_accuracy = float(np.mean(correct[routed])) if np.any(routed) else None
     return {
         "rows": int(np.sum(mask)),
@@ -966,7 +980,22 @@ def routed_cost_metrics(
     latency = eligible & path.zero_latency_quote_valid & zero_liquid
 
     def mean(values_: np.ndarray, selected: np.ndarray) -> float | None:
-        return float(np.mean(values_[selected])) if np.any(selected) else None
+        if not np.any(selected):
+            return None
+        return _finite_mean(
+            _gross_real_vector(values_[selected], "routed cost metrics are invalid")
+        )
+
+    def mean_difference(
+        left: np.ndarray, right: np.ndarray, selected: np.ndarray
+    ) -> float | None:
+        if not np.any(selected):
+            return None
+        with np.errstate(over="ignore", invalid="ignore"):
+            difference = left[selected] - right[selected]
+        return _finite_mean(
+            _gross_real_vector(difference, "routed cost metrics are invalid")
+        )
 
     return {
         "routed_rows": int(np.sum(mask)),
@@ -975,9 +1004,15 @@ def routed_cost_metrics(
         "zero_latency_comparable_rows": int(np.sum(latency)),
         "mean_signal_aligned_gross_midquote_return_bps": mean(gross_mid, eligible),
         "mean_cross_spread_gross_return_bps": mean(cross_gross, eligible),
-        "mean_spread_crossing_cost_bps": mean(gross_mid - cross_gross, eligible),
-        "mean_fee_and_slippage_cost_bps": mean(cross_gross - delayed_net, eligible),
-        "mean_historical_latency_drag_bps": mean(zero_net - delayed_net, latency),
+        "mean_spread_crossing_cost_bps": mean_difference(
+            gross_mid, cross_gross, eligible
+        ),
+        "mean_fee_and_slippage_cost_bps": mean_difference(
+            cross_gross, delayed_net, eligible
+        ),
+        "mean_historical_latency_drag_bps": mean_difference(
+            zero_net, delayed_net, latency
+        ),
         "mean_delayed_net_return_bps": mean(delayed_net, eligible),
         "delayed_net_positive_rate": (
             float(np.mean(delayed_net[eligible] > 0.0)) if np.any(eligible) else None

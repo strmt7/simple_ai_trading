@@ -943,6 +943,53 @@ def test_horizon_path_does_not_mark_underflowed_order_quantity_as_liquid():
     assert not np.any(path.zero_latency_short_liquidity_eligible)
 
 
+def test_direction_accuracy_remains_finite_for_extreme_positive_weights():
+    path = _supported_signal_path()
+    signal = np.sign(path.delayed_midquote_return_bps)
+    signal[0] *= -1
+    baseline = direction_metrics(
+        replace(path, uniqueness_weight=np.ones(path.rows)), signal
+    )
+    with np.errstate(all="raise"):
+        extreme = direction_metrics(
+            replace(path, uniqueness_weight=np.full(path.rows, 1e308)), signal
+        )
+    assert (
+        extreme["weighted_direction_accuracy"]
+        == baseline["weighted_direction_accuracy"]
+    )
+    assert extreme["weighted_roc_auc"] == baseline["weighted_roc_auc"]
+    unrouted = direction_metrics(path, np.zeros(path.rows))
+    assert unrouted["weighted_direction_accuracy"] is None
+    assert unrouted["unweighted_direction_accuracy"] is None
+
+
+def test_routed_cost_mean_preserves_extreme_finite_outcomes_and_rejects_overflow():
+    path = _supported_signal_path()
+    huge = np.full(path.rows, 1e308)
+    changed = replace(
+        path,
+        delayed_midquote_return_bps=huge,
+        delayed_long_cross_spread_gross_bps=huge,
+        delayed_long_net_bps=huge,
+        zero_latency_long_net_bps=huge,
+    )
+    signal = np.ones(path.rows)
+    with np.errstate(all="raise"):
+        result = routed_cost_metrics(changed, signal)
+    assert result["mean_delayed_net_return_bps"] == 1e308
+    assert result["mean_spread_crossing_cost_bps"] == 0.0
+    assert result["mean_fee_and_slippage_cost_bps"] == 0.0
+    assert result["mean_historical_latency_drag_bps"] == 0.0
+    with pytest.raises(ValueError, match="routed cost metrics"):
+        routed_cost_metrics(
+            replace(changed, delayed_long_cross_spread_gross_bps=-huge), signal
+        )
+    empty = routed_cost_metrics(changed, np.zeros(path.rows))
+    assert empty["mean_delayed_net_return_bps"] is None
+    assert empty["mean_historical_latency_drag_bps"] is None
+
+
 @pytest.mark.parametrize(
     "notional,limit", [(0.0, 0.1), (1.0, 0.0), (1.0, 1.1), (True, 0.1)]
 )

@@ -823,6 +823,10 @@ Share stable L1 participation calculation across dataset and
 horizon research paths. Repeat extreme intermediate quantities,
 representable final ratios and ordinary exact source parity.
 
+Repeat stable weighted accuracy and route-level finite means.
+Reject unrepresentable cost differences and retain explicit null
+results for unavailable comparison populations.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

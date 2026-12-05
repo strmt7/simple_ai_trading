@@ -566,6 +566,11 @@ horizon research paths. Repeat extreme intermediate quantities,
 representable final ratios and ordinary exact source parity.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-stable-linear-liquidity-participation-arithmetic)
 
+Repeat stable weighted accuracy and route-level finite means.
+Reject unrepresentable cost differences and retain explicit null
+results for unavailable comparison populations.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#keep-routed-signal-and-direction-summary-arithmetic-finite)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
