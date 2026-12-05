@@ -136,6 +136,11 @@ class ActionValuePredictionBatch:
 
     @property
     def rows(self) -> int:
+        """Count the original prediction endpoints.
+
+        Returns:
+            Number of aligned forecast rows.
+        """
         return int(len(self.endpoint_indexes))
 
 
@@ -165,6 +170,11 @@ class ActionValueEnsembleBatch:
 
     @property
     def rows(self) -> int:
+        """Count the original ensemble endpoints.
+
+        Returns:
+            Number of aligned ensemble rows.
+        """
         return int(len(self.endpoint_indexes))
 
 
@@ -340,7 +350,30 @@ def train_action_value_model(
     tuning_sample_weights: np.ndarray | None = None,
     progress: Callable[[int, int, float, float], None] | None = None,
 ) -> TrainedActionValueModel:
-    """Fit a research-only shared long/short action-value model."""
+    """Fit a research-only shared long/short action-value model.
+
+    Args:
+        dataset: Causal feature matrix and exact source decision clocks.
+        barrier_targets: Aligned adaptive base and adverse-stress outcomes.
+        train_endpoints: Ordered source rows in the purged training role.
+        tuning_endpoints: Ordered later source rows for early stopping.
+        spec: Frozen shared action-value architecture and loss settings.
+        target_scenario: Base or stress outcome population.
+        compute_backend: Requested supported computation backend.
+        seed: Deterministic experiment seed.
+        batch_size: Number of training rows per mini-batch.
+        max_epochs: Maximum training epochs.
+        patience: Early-stopping patience in epochs.
+        train_sample_weights: Optional positive aligned training weights.
+        tuning_sample_weights: Optional positive aligned tuning weights.
+        progress: Optional epoch, epoch limit, train loss and tuning loss callback.
+
+    Returns:
+        Source-bound, non-authoritative trained state and validation metadata.
+
+    Raises:
+        ValueError: The source, split, target, weight or training contract is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     validate_adaptive_barrier_targets(dataset, barrier_targets)
@@ -602,6 +635,21 @@ def predict_action_value_model(
     compute_backend: str,
     batch_size: int,
 ) -> ActionValuePredictionBatch:
+    """Evaluate a retained action-value model on selected causal endpoints.
+
+    Args:
+        model: Trained research-only action-value state and scaler.
+        dataset: Source feature rows matching the model feature identity.
+        endpoints: Ordered selected source indexes.
+        compute_backend: Requested supported inference backend.
+        batch_size: Maximum source rows per inference batch.
+
+    Returns:
+        Aligned long/short means, class probabilities and interval endpoints.
+
+    Raises:
+        ValueError: Model identity, endpoint or prediction contract is invalid.
+    """
     validate_microstructure_dataset(dataset)
     expected_target_contract = hashlib.sha256(
         _canonical_json(
@@ -705,6 +753,18 @@ def predict_action_value_model(
 def ensemble_action_value_predictions(
     members: Sequence[ActionValuePredictionBatch],
 ) -> ActionValueEnsembleBatch:
+    """Combine aligned independent action-value prediction members.
+
+    Args:
+        members: At least two forecast batches for identical source endpoints.
+
+    Returns:
+        Mean, epistemic standard deviation, probabilities, interval and agreement
+        estimates, with optional aligned router weights and no trading authority.
+
+    Raises:
+        ValueError: Member identities, numerical arrays or router evidence differ.
+    """
     values = tuple(members)
     if len(values) < 2:
         raise ValueError("action-value ensemble requires at least two members")

@@ -112,6 +112,11 @@ class GrossForecastMetrics:
     top_rows: tuple[dict[str, object], ...]
 
     def asdict(self) -> dict[str, object]:
+        """Materialize the gross forecast diagnostic record.
+
+        Returns:
+            A mapping of forecast errors, calibration, interval and top-row diagnostics.
+        """
         return asdict(self)
 
 
@@ -125,6 +130,11 @@ class GrossPredictionBatch:
 
     @property
     def rows(self) -> int:
+        """Count the forecast endpoints.
+
+        Returns:
+            Number of aligned forecast rows.
+        """
         return int(len(self.endpoint_indexes))
 
 
@@ -138,6 +148,11 @@ class GrossActionScoreBatch:
 
     @property
     def rows(self) -> int:
+        """Count the action-score endpoints.
+
+        Returns:
+            Number of aligned research-only score rows.
+        """
         return int(len(self.endpoint_indexes))
 
 
@@ -158,6 +173,11 @@ class GrossActionDiagnostics:
     portfolio_claim: bool = False
 
     def asdict(self) -> dict[str, object]:
+        """Materialize the action ranking diagnostic record.
+
+        Returns:
+            Non-portfolio ranking metrics, coverage, top rows and authority flags.
+        """
         return asdict(self)
 
 
@@ -310,7 +330,17 @@ def _canonical_json(value: object) -> str:
 
 
 def gross_midpoint_log_returns_bps(dataset: MicrostructureDataset) -> np.ndarray:
-    """Return a symmetric gross forecast target from latency-aligned real quotes."""
+    """Return a symmetric gross forecast target from latency-aligned real quotes.
+
+    Args:
+        dataset: Causal fixed-horizon source with entry and exit BBO evidence.
+
+    Returns:
+        Aligned signed midpoint log returns in basis points.
+
+    Raises:
+        ValueError: The source or fixed-horizon contract is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     if dataset.target_mode != "fixed_horizon":
@@ -327,7 +357,19 @@ def causal_cusum_event_mask(
     volatility_multiplier: float,
     minimum_threshold_bps: float,
 ) -> np.ndarray:
-    """Select causal price events without a future-dependent activity quota."""
+    """Select causal price events without a future-dependent activity quota.
+
+    Args:
+        dataset: Source clocks and registered short-return and volatility features.
+        volatility_multiplier: Positive multiplier for the local volatility threshold.
+        minimum_threshold_bps: Positive lower bound in basis points.
+
+    Returns:
+        Boolean event mask aligned to source rows, resetting at UTC-day boundaries.
+
+    Raises:
+        ValueError: Settings, required features or numerical values are invalid.
+    """
 
     multiplier = float(volatility_multiplier)
     floor = float(minimum_threshold_bps)
@@ -379,7 +421,20 @@ def valid_sequence_endpoints(
     sequence_length: int,
     cadence_seconds: int,
 ) -> np.ndarray:
-    """Keep endpoints whose complete context is causal and cadence-contiguous."""
+    """Keep endpoints whose complete context is causal and cadence-contiguous.
+
+    Args:
+        decision_time_ms: Chronologically ordered source decision times.
+        endpoints: Ordered selected row indexes in that source.
+        sequence_length: Number of observations ending at each endpoint.
+        cadence_seconds: Required spacing in seconds between context rows.
+
+    Returns:
+        Selected source indexes with a complete contiguous context.
+
+    Raises:
+        ValueError: Source order, endpoint bounds or sequence settings are invalid.
+    """
 
     times = np.asarray(decision_time_ms, dtype=np.int64)
     selected = np.asarray(endpoints, dtype=np.int64)
@@ -409,7 +464,19 @@ def average_label_uniqueness(
     target_exit_time_ms: np.ndarray,
     endpoints: np.ndarray,
 ) -> np.ndarray:
-    """Return normalized average uniqueness for overlapping forecast labels."""
+    """Return normalized average uniqueness for overlapping forecast labels.
+
+    Args:
+        decision_time_ms: Ordered decision times of the full source.
+        target_exit_time_ms: Aligned end clocks of the forecast labels.
+        endpoints: Selected role's ordered source indexes.
+
+    Returns:
+        Positive float32 label weights normalized to a unit mean.
+
+    Raises:
+        ValueError: Input identities, label lifecycle or result weights are invalid.
+    """
 
     times = np.asarray(decision_time_ms, dtype=np.int64)
     exits = np.asarray(target_exit_time_ms, dtype=np.int64)
@@ -488,7 +555,20 @@ def evaluate_gross_forecast(
     *,
     requested_top_rows: Sequence[int] = (100, 500, 1_000),
 ) -> GrossForecastMetrics:
-    """Measure forecast quality and non-portfolio exact after-cost diagnostics."""
+    """Measure forecast quality and non-portfolio exact after-cost diagnostics.
+
+    Args:
+        dataset: Source features and exact after-cost side outcome evidence.
+        actual_gross_bps: Aligned gross return targets for all source rows.
+        prediction: Forecast batch identifying its original selected endpoints.
+        requested_top_rows: Requested ranked subset sizes for diagnostics.
+
+    Returns:
+        Forecast error, discrimination, interval and non-portfolio top-row metrics.
+
+    Raises:
+        ValueError: Endpoint, probability, forecast or evaluation inputs are invalid.
+    """
 
     endpoints = np.asarray(prediction.endpoint_indexes, dtype=np.int64)
     actual_full = np.asarray(actual_gross_bps, dtype=np.float64)
@@ -594,7 +674,18 @@ def derive_gross_action_scores(
     *,
     method: str,
 ) -> GrossActionScoreBatch:
-    """Convert forecast heads into an explicit side and ranking strength."""
+    """Convert forecast heads into an explicit side and ranking strength.
+
+    Args:
+        prediction: Aligned mean, directional probability and interval forecasts.
+        method: Registered ranking rule, normalized from its textual name.
+
+    Returns:
+        Endpoint-aligned signed side, nonnegative strength and ranking units.
+
+    Raises:
+        ValueError: Method, numerical arrays or endpoint contract is invalid.
+    """
 
     selected_method = str(method).strip().lower()
     if selected_method not in GROSS_ACTION_SCORE_METHODS:
@@ -690,7 +781,21 @@ def evaluate_gross_action_scores(
     *,
     requested_top_rows: Sequence[int] = (100, 500, 1_000),
 ) -> GrossActionDiagnostics:
-    """Evaluate non-portfolio action ranking without manufacturing trades."""
+    """Evaluate non-portfolio action ranking without manufacturing trades.
+
+    Args:
+        dataset: Exact source decision and liquidity eligibility evidence.
+        actual_gross_bps: Aligned signed gross returns for all source rows.
+        prediction: Original endpoint-aligned forecast batch.
+        score: Research action sides and ranking strengths for those endpoints.
+        requested_top_rows: Requested ranked diagnostic subset sizes.
+
+    Returns:
+        Research-only coverage, agreement and exact after-cost ranking diagnostics.
+
+    Raises:
+        ValueError: Identity, score, target or eligible population is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     endpoints = np.asarray(score.endpoint_indexes, dtype=np.int64)
@@ -993,7 +1098,29 @@ def train_torch_gross_model(
     tuning_sample_weights: np.ndarray | None = None,
     progress: Callable[[int, int, float, float], None] | None = None,
 ) -> TrainedTorchGrossModel:
-    """Train a bounded research model that cannot authorize an order."""
+    """Train a bounded research model that cannot authorize an order.
+
+    Args:
+        dataset: Source causal feature matrix and context clocks.
+        actual_gross_bps: Gross return label aligned to every source row.
+        train_endpoints: Ordered selected training source indexes.
+        tuning_endpoints: Ordered selected tuning source indexes.
+        spec: Frozen neural architecture and loss configuration.
+        compute_backend: Requested supported computation backend.
+        seed: Deterministic experiment seed.
+        batch_size: Number of training observations per mini-batch.
+        max_epochs: Maximum training epochs.
+        patience: Early-stopping patience in epochs.
+        train_sample_weights: Optional positive aligned training weights.
+        tuning_sample_weights: Optional positive aligned tuning weights.
+        progress: Optional epoch, epoch limit, train loss and tuning loss callback.
+
+    Returns:
+        Research-only state, source contract, scaler and best-epoch evidence.
+
+    Raises:
+        ValueError: Target, feature, sequence, weight or training budget is invalid.
+    """
 
     validate_microstructure_dataset(dataset)
     target = np.asarray(actual_gross_bps, dtype=np.float32)
@@ -1211,6 +1338,21 @@ def predict_torch_gross_model(
     compute_backend: str,
     batch_size: int,
 ) -> GrossPredictionBatch:
+    """Evaluate a retained neural gross-return estimator.
+
+    Args:
+        model: Trained research-only neural state and preprocessing evidence.
+        dataset: Source features and context clocks matching the model contract.
+        endpoints: Ordered selected source row indexes.
+        compute_backend: Requested supported inference backend.
+        batch_size: Positive maximum number of observations per inference batch.
+
+    Returns:
+        Aligned mean, directional probability and interval forecasts.
+
+    Raises:
+        ValueError: Model identity, sequence, batch or prediction contract is invalid.
+    """
     if (
         model.trading_authority
         or model.execution_claim
@@ -1312,7 +1454,24 @@ def train_lightgbm_gross_baseline(
     compute_backend: str,
     seed: int,
 ) -> TrainedLightGBMGrossModel:
-    """Train the fixed tabular benchmark used to judge neural uplift."""
+    """Train the fixed tabular benchmark used to judge neural uplift.
+
+    Args:
+        dataset: Source tabular causal features and selected identity.
+        actual_gross_bps: Aligned gross forecast labels.
+        train_endpoints: Selected training source row indexes.
+        tuning_endpoints: Selected tuning source row indexes.
+        train_uniqueness: Positive uniqueness weights aligned to training rows.
+        tuning_uniqueness: Positive uniqueness weights aligned to tuning rows.
+        compute_backend: Requested supported LightGBM backend.
+        seed: Deterministic experiment seed.
+
+    Returns:
+        Research-only tabular benchmark estimators and selected iteration metadata.
+
+    Raises:
+        ValueError: Target, split or weight contract is invalid.
+    """
 
     train = np.asarray(train_endpoints, dtype=np.int64)
     tuning = np.asarray(tuning_endpoints, dtype=np.int64)
@@ -1406,6 +1565,19 @@ def predict_lightgbm_gross_model(
     dataset: MicrostructureDataset,
     endpoints: np.ndarray,
 ) -> GrossPredictionBatch:
+    """Evaluate the retained tabular gross-return benchmark.
+
+    Args:
+        model: Source-bound research benchmark and retained estimator strings.
+        dataset: Source feature rows matching the original model identity.
+        endpoints: Strictly increasing selected source row indexes.
+
+    Returns:
+        Aligned gross return, directional and interval predictions.
+
+    Raises:
+        ValueError: Model identity, indexes, estimator or prediction contract is invalid.
+    """
     if (
         model.trading_authority
         or model.execution_claim

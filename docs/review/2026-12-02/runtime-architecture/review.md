@@ -7763,3 +7763,32 @@ application modules matched between wheel and source distribution.
 | Initial contradictory fixture JUnit | `843311b1715c0311141ceb40af1de76dc55856df89661d7d35105a8394daccbf` |
 | Source distribution | `10b83180f3ff5daef5add72a17b62bbd49fc12062d48be0d30234d09f7317e0b` |
 | Wheel built from source distribution | `05cac269491365273eec3c361f8f3e6b31e92a56fa71f631979e51ef86f615fa` |
+
+## Complete public gross and action value architecture contracts
+
+Twenty named public functions and methods across the two architecture
+modules now describe their complete arguments, return evidence and
+relevant failures. Training and inference descriptions distinguish
+source identities, endpoint populations, model and target contracts,
+weights, bounded progress and non-authoritative research outputs.
+
+The maintained public contract check covers 17 modules and 116 named
+functions and methods. The preceding source failed the two new
+module checks. Both non-docstring application ASTs are identical.
+
+Source passed 222 of 224 cases with 2 unavailable DirectML backend
+skips and no failures or errors. Locked Python 3.11 and installed
+Python 3.14 base each passed all 127 supported cases without
+failures, skips or errors. The broader optional architecture tests
+remain source-environment evidence, not base-package qualification.
+All 636 application modules matched between source distribution and wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `db2797a7d331509e27513c57ff151731e9a8f3a1f0360b5fd8b413eb4b388e04` |
+| Locked base JUnit | `047203321d054b4d4ed8984e4c9269800fc164459bf9113c3ed9dcb977744f57` |
+| Installed base wheel JUnit | `2298b4714248cf67bf3e2607c451fecc607cf4b693cbce7f3fe5101c73da06c9` |
+| Prior-source regression JUnit | `17d5aadf682b4ed32b6dc76777211b83518d9f98d3ca0f371e4d1f56e986338c` |
+| Non-docstring AST equivalence | `3af676f15fd00e09df1c11127b7c8e4a13ce4fc441a6dfe72827308542a3d1b3` |
+| Source distribution | `90643fcc986a339f9713eb6c8f0ffa79294b9bf6029964ba792afd733b090c90` |
+| Wheel built from source distribution | `f78dcad763538a4902a1c7ea249d5cdbd6b1322e408cc42225630efcb188b5cb` |

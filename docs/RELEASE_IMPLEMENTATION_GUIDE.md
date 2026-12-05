@@ -388,6 +388,13 @@ quotes. Repeat missing values, incorrect shapes and the final signed
 clock day without accepting malformed retained path evidence.
 [Path qualification verification](review/2026-12-02/runtime-architecture/review.md#qualify-exact-retained-adaptive-barrier-path-and-clock-evidence)
 
+Gross-return and action-value architecture interfaces now document
+every named public argument and result, including training population,
+weights, bounded feedback and research-only outputs. Repeat the
+maintained contract check on all 17 covered modules and compare
+non-docstring ASTs.
+[Architecture contracts](review/2026-12-02/runtime-architecture/review.md#complete-public-gross-and-action-value-architecture-contracts)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.
