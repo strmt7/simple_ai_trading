@@ -707,11 +707,10 @@ def spearman_information_coefficient(
     return float(np.dot(left_centered, right_centered) / denominator)
 
 
-def _signal_vector(path: HorizonPath, signal: np.ndarray) -> np.ndarray:
-    label = "signal vector differs from the horizon path contract"
+def _aligned_path_real_vector(signal: np.ndarray, rows: int, label: str) -> np.ndarray:
     if (
         not isinstance(signal, np.ndarray)
-        or signal.shape != (path.rows,)
+        or signal.shape != (rows,)
         or signal.dtype.kind not in "fiu"
         or _has_masked_cells(signal)
     ):
@@ -728,6 +727,12 @@ def _signal_vector(path: HorizonPath, signal: np.ndarray) -> np.ndarray:
     ):
         raise ValueError(label)
     return values
+
+
+def _signal_vector(path: HorizonPath, signal: np.ndarray) -> np.ndarray:
+    return _aligned_path_real_vector(
+        signal, path.rows, "signal vector differs from the horizon path contract"
+    )
 
 
 def _aligned_boolean_vector(
@@ -760,18 +765,12 @@ def _path_eligibility(path: HorizonPath, supplied: np.ndarray) -> np.ndarray:
 def _admit_direction_inputs(
     path: HorizonPath, signal: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    values = _signal_vector(path, signal)
-    outcomes = path.delayed_midquote_return_bps
-    weights = path.uniqueness_weight
-    if any(
-        not isinstance(vector, np.ndarray)
-        or vector.shape != values.shape
-        or vector.dtype.kind not in "fiu"
-        or _has_masked_cells(vector)
-        for vector in (outcomes, weights)
-    ):
-        raise ValueError("direction metric evidence is not aligned")
-    return values, outcomes, weights
+    label = "direction metric evidence is not aligned"
+    return (
+        _signal_vector(path, signal),
+        _aligned_path_real_vector(path.delayed_midquote_return_bps, path.rows, label),
+        _aligned_path_real_vector(path.uniqueness_weight, path.rows, label),
+    )
 
 
 def _weighted_direction_accuracy(
@@ -989,6 +988,10 @@ def routed_cost_metrics(
         path.zero_latency_short_liquidity_eligible,
         path.zero_latency_quote_valid,
     )
+    label = "routed cost metrics are invalid"
+    midquote = _aligned_path_real_vector(
+        path.delayed_midquote_return_bps, path.rows, label
+    )
     side = np.zeros(path.rows, dtype=np.int8)
     finite = np.isfinite(values)
     side[finite] = np.sign(values[finite]).astype(np.int8)
@@ -1002,23 +1005,27 @@ def routed_cost_metrics(
     eligible = mask & delayed_liquid
     gross_mid = np.where(
         side > 0,
-        path.delayed_midquote_return_bps,
-        -path.delayed_midquote_return_bps,
+        midquote,
+        -midquote,
     )
     cross_gross = np.where(
         side > 0,
-        path.delayed_long_cross_spread_gross_bps,
-        path.delayed_short_cross_spread_gross_bps,
+        _aligned_path_real_vector(
+            path.delayed_long_cross_spread_gross_bps, path.rows, label
+        ),
+        _aligned_path_real_vector(
+            path.delayed_short_cross_spread_gross_bps, path.rows, label
+        ),
     )
     delayed_net = np.where(
         side > 0,
-        path.delayed_long_net_bps,
-        path.delayed_short_net_bps,
+        _aligned_path_real_vector(path.delayed_long_net_bps, path.rows, label),
+        _aligned_path_real_vector(path.delayed_short_net_bps, path.rows, label),
     )
     zero_net = np.where(
         side > 0,
-        path.zero_latency_long_net_bps,
-        path.zero_latency_short_net_bps,
+        _aligned_path_real_vector(path.zero_latency_long_net_bps, path.rows, label),
+        _aligned_path_real_vector(path.zero_latency_short_net_bps, path.rows, label),
     )
     zero_liquid = np.where(
         side > 0,
@@ -1111,6 +1118,7 @@ def ranked_event_outcomes(
         path.delayed_short_liquidity_eligible,
     )
     times = _path_decision_clocks(path)
+    label = "ranked event outcomes are invalid"
     side = np.zeros(path.rows, dtype=np.int8)
     finite = np.isfinite(values)
     side[finite] = np.sign(values[finite]).astype(np.int8)
@@ -1129,8 +1137,8 @@ def ranked_event_outcomes(
     ranked = eligible_indexes[order]
     net = np.where(
         side > 0,
-        path.delayed_long_net_bps,
-        path.delayed_short_net_bps,
+        _aligned_path_real_vector(path.delayed_long_net_bps, path.rows, label),
+        _aligned_path_real_vector(path.delayed_short_net_bps, path.rows, label),
     )
     records: list[dict[str, object]] = []
     for requested in counts:
@@ -1188,13 +1196,12 @@ def placebo_weighted_auc_distribution(
     _require_unmasked_path_evidence(
         path.delayed_midquote_return_bps, path.decision_time_ms
     )
-    valid = (
-        np.isfinite(values)
-        & np.isfinite(path.delayed_midquote_return_bps)
-        & (path.delayed_midquote_return_bps != 0.0)
+    outcome = _aligned_path_real_vector(
+        path.delayed_midquote_return_bps, path.rows, label
     )
+    valid = np.isfinite(values) & np.isfinite(outcome) & (outcome != 0.0)
     scores = values[valid]
-    labels = np.asarray(path.delayed_midquote_return_bps[valid] > 0.0, dtype=np.int8)
+    labels = np.asarray(outcome[valid] > 0.0, dtype=np.int8)
     weights = _gross_real_vector(path.uniqueness_weight, label)
     if weights.shape != (path.rows,) or np.any(weights <= 0.0):
         raise ValueError(label)

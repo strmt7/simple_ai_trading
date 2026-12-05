@@ -630,6 +630,9 @@ maintained public function checks and exact non-docstring AST parity.
 **Admit actual aligned signal path eligibility.** Reuse one boolean vector contract for explicit row masks and delayed or zero-latency liquidity and validity evidence. Reject non-boolean values, non-array containers and misaligned shapes before conditional selection. Unmasked array subclasses retain identical diagnostic results.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-actual-aligned-signal-path-eligibility)
 
+**Align real signal path evidence before routing.** Share real vector alignment and float64 admission for signal, direction, routed and ranked outcome and placebo inputs. Reject malformed types, shapes and unrepresentable finite extended-range inputs before conditional selection. Retain explicit nonfinite exclusions and convert unsigned midpoint evidence before signed negation so unsigned wrap cannot reverse its interpretation.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#align-real-signal-path-evidence-before-routing)
+
 ## 1. Maintain useful feedback
 
 Keep the combined agent-start and continuation entry points within 16 KiB.

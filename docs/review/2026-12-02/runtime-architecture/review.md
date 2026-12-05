@@ -9221,3 +9221,27 @@ All 8 changed executable application lines had coverage, and all
 | Prior-source regression JUnit | `4f5972d78e9d379f6f941116a088863d6087a16a84c6563d2f3f091dac94709e` |
 | Source distribution | `5f8d72e8cdd4fbcdd0cc9f824578a050d31461c011ac01afd0a476a6118ea46a` |
 | Wheel built from source distribution | `a30f86751e2a781d749b84dd86a1b135ba88229e727971f667565d85a08c48da` |
+
+## Align real signal path evidence before routing
+
+Share real vector alignment and float64 admission for signal, direction,
+routed and ranked outcome and placebo inputs. Reject malformed types, shapes
+and unrepresentable finite extended-range inputs before conditional selection.
+Retain explicit nonfinite exclusions and convert unsigned midpoint evidence
+before signed negation so unsigned wrap cannot reverse its interpretation.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 758 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 758 supported cases without failures, skips or errors.
+All 11 changed executable application lines had coverage, and all
+636 source and wheel application modules matched.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `aa776183ecd5f964247a9a3103ab624145d18dea03b900d9ede8a55ab74e8ed3` |
+| Locked base JUnit | `1f1a9b210e0b4acaa36b28406bb5b1f0bfaf8e6f2c1c28e506f9cb03fcb5974b` |
+| Installed base wheel JUnit | `cf58523715de529792954c0cdc63052a742c86fb96312216ec76f26cd313135f` |
+| Prior-source regression JUnit | `8a21e0f01f4e99e044f1d9742b6abaee3c05365b07a61eee0f0322b0f542894a` |
+| Source distribution | `65a4c5572e865242bffe2abc64a4c5800218d61803556c062f616505d9f39069` |
+| Wheel built from source distribution | `9d0990f1add184e78a38c068f1857e249f559f8b03f5d4faf06769a4edddb280` |

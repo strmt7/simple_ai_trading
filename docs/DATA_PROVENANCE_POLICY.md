@@ -856,6 +856,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit actual aligned signal path eligibility.** Reuse one boolean vector contract for explicit row masks and delayed or zero-latency liquidity and validity evidence. Reject non-boolean values, non-array containers and misaligned shapes before conditional selection. Unmasked array subclasses retain identical diagnostic results.
 
+**Align real signal path evidence before routing.** Share real vector alignment and float64 admission for signal, direction, routed and ranked outcome and placebo inputs. Reject malformed types, shapes and unrepresentable finite extended-range inputs before conditional selection. Retain explicit nonfinite exclusions and convert unsigned midpoint evidence before signed negation so unsigned wrap cannot reverse its interpretation.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

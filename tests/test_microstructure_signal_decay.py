@@ -1191,3 +1191,59 @@ def test_routed_and_ranked_paths_require_actual_aligned_boolean_eligibility():
             assert diagnostic(replace(path, **{field: unmasked}), signal) == diagnostic(
                 path, signal
             )
+
+
+def test_signal_path_numeric_evidence_requires_actual_aligned_real_vectors():
+    path = _supported_signal_path()
+    signal = np.sign(path.delayed_midquote_return_bps)
+    for field in (
+        "delayed_midquote_return_bps",
+        "delayed_long_cross_spread_gross_bps",
+        "delayed_short_cross_spread_gross_bps",
+        "delayed_long_net_bps",
+        "delayed_short_net_bps",
+        "zero_latency_long_net_bps",
+        "zero_latency_short_net_bps",
+    ):
+        original = getattr(path, field)
+        diagnostics = [(routed_cost_metrics, "routed cost metrics")]
+        if field == "delayed_midquote_return_bps":
+            diagnostics.extend(
+                (
+                    (direction_metrics, "direction metric evidence"),
+                    (
+                        lambda p, s: placebo_weighted_auc_distribution(
+                            p, s, replicates=2, seed=0
+                        ),
+                        "placebo contract",
+                    ),
+                )
+            )
+        if field in ("delayed_long_net_bps", "delayed_short_net_bps"):
+            diagnostics.append(
+                (
+                    lambda p, s: ranked_event_outcomes(p, s, requested_counts=(2,)),
+                    "ranked event outcomes",
+                )
+            )
+        for diagnostic, label in diagnostics:
+            for invalid in (
+                original.astype(str),
+                original.astype(bool),
+                original.tolist(),
+                original[:1],
+                original.reshape(-1, 1),
+            ):
+                with pytest.raises(ValueError, match=label):
+                    diagnostic(replace(path, **{field: invalid}), signal)
+
+
+def test_routed_cost_metrics_do_not_negate_unsigned_midquotes_before_conversion():
+    path = _supported_signal_path()
+    signal = -np.ones(path.rows)
+    values = np.arange(1, path.rows + 1, dtype=np.uint64)
+    numeric = replace(path, delayed_midquote_return_bps=values.astype(float))
+    unsigned = replace(path, delayed_midquote_return_bps=values)
+    expected = routed_cost_metrics(numeric, signal)
+    assert expected["mean_signal_aligned_gross_midquote_return_bps"] < 0.0
+    assert routed_cost_metrics(unsigned, signal) == expected
