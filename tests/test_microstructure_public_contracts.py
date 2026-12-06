@@ -89,6 +89,7 @@ _PUBLIC_MODULES = (
     "spot_perpetual_corpus",
     "spot_perpetual_flow",
     "polymarket_btc_history",
+    "tick_warehouse_merge",
     "progress_heartbeat",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)

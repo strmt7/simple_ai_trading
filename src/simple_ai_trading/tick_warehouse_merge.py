@@ -14,6 +14,7 @@ from .microstructure_warehouse import (
     MicrostructureWarehouse,
     _exclusive_operation_lock,
 )
+from .storage import path_overlaps_duckdb_storage
 
 
 MERGE_EVIDENCE_SCHEMA_VERSION = "certified-tick-warehouse-merge-v1"
@@ -149,10 +150,35 @@ def merge_certified_tick_warehouse(
     threads: int = 8,
     progress: Callable[[str, int, int], None] | None = None,
 ) -> dict[str, object]:
-    destination = Path(destination_path).resolve()
-    source = Path(source_path).resolve()
-    if destination == source:
-        raise ValueError("source and destination warehouses must differ")
+    """Merge one exactly certified tick source population transactionally.
+
+    Args:
+        destination_path: Existing local destination warehouse.
+        source_path: Existing independent certified source warehouse.
+        symbol: Registered major symbol.
+        data_type: Registered official tick source product.
+        start_date: Inclusive canonical UTC first day.
+        end_date: Inclusive canonical UTC last day.
+        memory_limit: Native DuckDB memory quantity.
+        threads: Native supported backend thread count.
+        progress: Optional callback of phase and completed/total native units.
+
+    Returns:
+        Verified non-authoritative merge evidence, exact source and retained counts.
+
+    Raises:
+        ValueError: Warehouse path, source contract or retained population differs.
+        FileNotFoundError: Either required local warehouse is absent.
+    """
+    requested_destination, requested_source = Path(destination_path), Path(source_path)
+    if path_overlaps_duckdb_storage(
+        requested_destination, requested_source
+    ) or path_overlaps_duckdb_storage(requested_source, requested_destination):
+        raise ValueError(
+            "source and destination warehouses must differ and not alias companions"
+        )
+    destination = requested_destination.resolve()
+    source = requested_source.resolve()
     if not destination.is_file() or not source.is_file():
         raise FileNotFoundError("source and destination warehouses must already exist")
     normalized_symbol = normalize_symbol(symbol)

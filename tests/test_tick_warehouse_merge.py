@@ -191,3 +191,46 @@ def test_read_only_warehouse_requires_existing_file(tmp_path) -> None:
     )
     with pytest.raises(FileNotFoundError, match="read-only warehouse does not exist"):
         warehouse.connect()
+
+
+@pytest.mark.parametrize("alias", ["hardlink", "wal", "recovery", "spill"])
+def test_merge_path_identity_rejects_owned_storage_alias_before_warehouse(
+    tmp_path, monkeypatch, alias
+):
+    from simple_ai_trading import tick_warehouse_merge as merge
+
+    source = tmp_path / "source.duckdb"
+    source.write_bytes(b"generated source")
+    if alias == "hardlink":
+        destination = tmp_path / "alias.duckdb"
+        try:
+            destination.hardlink_to(source)
+        except OSError as exc:
+            pytest.skip(f"hard links unavailable: {exc}")
+    elif alias == "spill":
+        directory = source.with_name(source.name + ".tmp")
+        directory.mkdir()
+        destination = directory / "spill.duckdb"
+        destination.write_bytes(b"generated spill")
+    else:
+        destination = source.with_name(
+            source.name + (".wal" if alias == "wal" else ".writer.lock.recovery")
+        )
+        destination.write_bytes(b"generated companion")
+    original = destination.read_bytes()
+    monkeypatch.setattr(
+        merge,
+        "MicrostructureWarehouse",
+        lambda *args, **kwargs: pytest.fail("aliased warehouse opened"),
+    )
+    with pytest.raises(ValueError, match="warehouses must differ"):
+        merge_certified_tick_warehouse(
+            destination_path=destination,
+            source_path=source,
+            symbol="BTCUSDT",
+            data_type="trades",
+            start_date="2026-07-09",
+            end_date="2026-07-09",
+        )
+    assert destination.read_bytes() == original
+    assert source.read_bytes() == b"generated source"

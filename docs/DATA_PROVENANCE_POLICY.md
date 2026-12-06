@@ -1240,6 +1240,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share all requested and resolved DuckDB storage companion roles.** Protect database aliases, WAL, writer lock, stale-recovery guard and spill-directory descendants through one common path boundary. Apply it to both tick operator reports and direct storage checks. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 644247e1e8d7808dbf1040e78ffb4c51e76cb2f8458aaebf8e79d631bb6d45ac.
 
+**Reject certified warehouse merge aliases and document the full merge contract.** Apply common storage identity protection bidirectionally before either warehouse is opened, including hardlinks and companion paths. Document the complete public transactional merge interface. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 59f7de08d51658ba6f5ae85a4a4b69344939145f42f743546c367c2dbd55777f.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

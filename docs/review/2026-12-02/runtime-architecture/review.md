@@ -14381,3 +14381,24 @@ All 10 changed executable source lines had coverage, and all
 | Source distribution | `3ddd85f0399bc6b912743a0728aaa5c5bfd32811b2129e28bcca117a8f9d46be` |
 | Wheel built from source distribution | `25b99e7bd28c618cde29ccb1ca22e4205d2022b89f8750e336b197f82c80da26` |
 | Synthetic software-only parity receipt | `d8635a5126c900a2a384dae35773f392b7324b243255b99024e6a730cb582219` |
+
+## Reject certified warehouse merge aliases and document the full merge contract
+
+Apply common storage identity protection bidirectionally before either warehouse is opened, including hardlinks and companion paths. Document the complete public transactional merge interface. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 59f7de08d51658ba6f5ae85a4a4b69344939145f42f743546c367c2dbd55777f.
+
+The prior source failed 4 of 4 selected regressions. Source passed
+all 1344 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 722 supported cases without failures, skips or errors.
+All 6 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `e9963463eb3b6e2e5dbdec914a22a935f2ca2a6a38fa0dfcdd24e5ffdb3bb61a` |
+| Locked base JUnit | `88664ad0277d519952fadab298ae57e8190eaad493155d761e4c59878f716921` |
+| Installed base wheel JUnit | `fbe6e3da891a2b04c9db60468ad413ef90eeed47a595fbe8d285f984c5561e95` |
+| Prior-source regression JUnit | `eac9cc448b80daef3dff81825a6d0bfad52ed1f547a321cea0272dbdcd649d08` |
+| Source distribution | `66a12dc36733489339869cac6831a3b2cdb7f4f074d64377393e23e3cf50b9f9` |
+| Wheel built from source distribution | `38401ddda28715d31d9f3339cfd69d31a7c7b1b677fbd510a3a1fc47b8843e31` |
+| Synthetic software-only parity receipt | `02ff59df44adde4ee737b60a999be10bb39af080cb3b4dada4a327143495a207` |

@@ -1293,3 +1293,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Share all requested and resolved DuckDB storage companion roles.** Protect database aliases, WAL, writer lock, stale-recovery guard and spill-directory descendants through one common path boundary. Apply it to both tick operator reports and direct storage checks. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 644247e1e8d7808dbf1040e78ffb4c51e76cb2f8458aaebf8e79d631bb6d45ac.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-all-requested-and-resolved-duckdb-storage-companion-roles)
+
+**Reject certified warehouse merge aliases and document the full merge contract.** Apply common storage identity protection bidirectionally before either warehouse is opened, including hardlinks and companion paths. Document the complete public transactional merge interface. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 59f7de08d51658ba6f5ae85a4a4b69344939145f42f743546c367c2dbd55777f.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reject-certified-warehouse-merge-aliases-and-document-the-full-merge-contract)
