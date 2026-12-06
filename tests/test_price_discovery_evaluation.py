@@ -1222,3 +1222,35 @@ def test_price_layer_reports_expand_frozen_baseline_without_fold_row_copies(
     )
     assert binary["rows"] == continuous["rows"] == 240
     assert binary["stress_rows"] == 240
+
+
+def test_price_day_bootstrap_bounds_sample_entries_and_preserves_exact_draw_stream(
+    monkeypatch,
+):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    values = np.linspace(-0.2, 0.8, 5_003)
+    draws = 1_003
+    seed = 17
+    generator = np.random.default_rng(seed)
+    samples = generator.integers(0, len(values), size=(draws, len(values)))
+    expected = float(
+        np.quantile(np.mean(values[samples], axis=1), 0.025, method="linear")
+    )
+    del samples
+    original = np.random.default_rng
+    sizes = []
+
+    class Recording:
+        def __init__(self, seed):
+            self.generator = original(seed)
+
+        def integers(self, low, high, *, size):
+            sizes.append(size)
+            return self.generator.integers(low, high, size=size)
+
+    monkeypatch.setattr(evaluation.np.random, "default_rng", Recording)
+    result = day_block_bootstrap_lower(values, draws=draws, seed=seed)
+    assert result["lower_95"] == expected
+    assert sum(size[0] for size in sizes) == draws
+    assert all(size[0] * size[1] <= 1_048_576 for size in sizes)

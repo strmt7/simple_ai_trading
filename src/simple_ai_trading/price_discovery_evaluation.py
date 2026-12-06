@@ -646,8 +646,11 @@ def day_block_bootstrap_lower(
     generator = np.random.default_rng(seed)
     means = np.empty(draw_count, dtype=np.float64)
     completed = 0
+    # Bound the number of sampled day indexes and gathered values rather
+    # than only draw rows; keep the original sequential generator stream.
+    batch_rows = min(1_024, max(1, 1_048_576 // len(data)))
     while completed < draw_count:
-        batch = min(1_024, draw_count - completed)
+        batch = min(batch_rows, draw_count - completed)
         indexes = generator.integers(0, len(data), size=(batch, len(data)))
         with np.errstate(over="ignore", invalid="ignore"):
             means[completed : completed + batch] = np.mean(data[indexes], axis=1)

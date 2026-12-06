@@ -1130,6 +1130,8 @@ non-finite selected labels and empty eligible populations.
 
 **Expand frozen fold baselines without separate full row allocations.** Use one native repeated baseline population from exact registered fitted fold values and their primary or stress counts. Avoid full temporary fold arrays and preserve exact ordinary paired score and report identities. Generated fold baseline expansion and complete report evidence retains exact digest 0e89b2dfedba86afb31ca6249c1085345b5fef4aa30a3c8e7f6c4eeb3e293097. Three software-only samples per implementation on 600,000 generated rows: baseline median 4.568 to 6.509 ms, traced peak 9,600,928 to 9,600,433 bytes.
 
+**Bound day bootstrap sampled entries while preserving sequential random draws.** Bound the nominal sampled-index and gathered-value batch size rather than only the number of draw rows, retaining at least one draw and the original sequential native generator stream. Verify exact generated quantiles, counts and complete report identity. Generated bounded day bootstrap and complete report evidence retains exact digest 10f19c18a4b67565dc0e9a381aa0abb49e6d8849a9fde17e3d1b7d73d37836bf. Three software-only samples per implementation on 5,003 generated rows: bootstrap median 25.335 to 18.249 ms, traced peak 80,372,184 to 16,807,720 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
