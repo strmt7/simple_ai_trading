@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 import hashlib
-import json
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
+from .json_contract import decode_strict_json
 from .model_experiment import validate_experiment_design_payload
 from .storage import write_json_atomic
 from .tape_depth_comparison import load_and_select_tape_depth_reports
@@ -36,10 +36,13 @@ def _read_json_object(
     try:
         with path.open("rb") as handle:
             raw = handle.read(maximum_bytes + 1)
-        if len(raw) > maximum_bytes:
-            raise ValueError(f"{description} exceeds its size limit: {path}")
-        payload = json.loads(raw.decode("utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except OSError as exc:
+        raise ValueError(f"{description} is unreadable: {path}") from exc
+    if len(raw) > maximum_bytes:
+        raise ValueError(f"{description} exceeds its size limit: {path}")
+    try:
+        payload = decode_strict_json(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise ValueError(f"{description} is unreadable: {path}") from exc
     if not isinstance(payload, dict):
         raise ValueError(f"{description} must be a JSON object: {path}")

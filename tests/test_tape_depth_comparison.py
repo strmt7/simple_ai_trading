@@ -857,3 +857,126 @@ def test_selection_file_loader_rejects_invalid_json_sources_and_recomputation(
     selection_path.write_text(json.dumps(changed), encoding="utf-8")
     with pytest.raises(ValueError, match="differs from recomputed"):
         load_verified_tape_depth_selection(selection_path)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"rows":1,"rows":2}',
+        b'{"value":NaN}',
+        b'{"value":Infinity}',
+        b'{"value":1e400}',
+    ],
+)
+def test_tape_depth_local_evidence_readers_reject_ambiguous_json(tmp_path, raw):
+    from simple_ai_trading import tape_depth_comparison as comparison
+    from simple_ai_trading import tape_depth_execution as execution
+    from simple_ai_trading import tape_depth_execution_confirmation as confirmation
+    from simple_ai_trading import tape_depth_prequential as prequential
+    from simple_ai_trading import tape_depth_study as study
+
+    path = tmp_path / "plan.json"
+    path.write_bytes(raw)
+    for read in (
+        lambda: comparison._read_json_object(path, "test evidence"),
+        lambda: confirmation._read_json_object(path, "test evidence"),
+        lambda: study._read_json_object(
+            path, description="test evidence", maximum_bytes=1024
+        ),
+        lambda: execution.load_tape_depth_execution_confirmation_design(
+            path, availability_path=tmp_path / "unused.json"
+        ),
+        lambda: prequential.verify_tape_depth_prequential_report(
+            tmp_path / "report.json",
+            {
+                "schema_version": TAPE_DEPTH_PREQUENTIAL_REPORT_VERSION,
+                "trading_authority": False,
+                "execution_claim": False,
+                "profitability_claim": False,
+            },
+        ),
+    ):
+        with pytest.raises(ValueError, match="unreadable"):
+            read()
+    assert path.read_bytes() == raw
+
+
+def test_tape_depth_report_digest_admission_is_native_and_shared(tmp_path):
+    from pathlib import Path
+    from simple_ai_trading import tape_depth_comparison as comparison
+    from simple_ai_trading import tape_depth_prequential as prequential
+    from simple_ai_trading import tape_depth_execution as execution
+    from simple_ai_trading.json_contract import _is_native_sha256
+
+    assert comparison._is_sha256 is prequential._is_sha256 is _is_native_sha256
+    for value in ("a" * 64, "A" * 64, True, None, 10**63):
+        assert comparison._is_sha256(value) is (value == "a" * 64)
+    root = Path(__file__).resolve().parents[1]
+    design = json.loads(
+        (root / "docs/model-research/tape-depth/confirmation-design.json").read_text()
+    )
+    design["design_sha256"] = design["design_sha256"].upper()
+    path = tmp_path / "noncanonical-design.json"
+    path.write_text(json.dumps(design), encoding="utf-8")
+    with pytest.raises(ValueError, match="immutable contract"):
+        execution.load_tape_depth_execution_confirmation_design(
+            path, availability_path=root / "docs/microstructure/availability.json"
+        )
+
+
+def test_tape_depth_resume_rejects_duplicate_existing_plan(tmp_path, monkeypatch):
+    from simple_ai_trading import tape_depth_prequential as prequential
+
+    plan = prequential.plan_tape_depth_folds(
+        symbol="BTCUSDT",
+        source_first_second_ms=1577836800000,
+        source_last_second_ms=1735689599000,
+        max_folds=1,
+    )
+    monkeypatch.setattr(
+        prequential, "plan_tape_depth_warehouse", lambda *a, **k: (plan,)
+    )
+    existing = tmp_path / "plan.json"
+    raw = b'{"total_folds":1,"total_folds":2}'
+    existing.write_bytes(raw)
+    with pytest.raises(ValueError, match="existing tape/depth plan is unreadable"):
+        prequential.run_tape_depth_prequential(
+            None, symbols=("BTCUSDT",), output_dir=tmp_path, max_folds=1, resume=True
+        )
+    assert existing.read_bytes() == raw
+
+
+def test_tape_depth_evidence_readers_distinguish_missing_and_oversized(tmp_path):
+    from simple_ai_trading import tape_depth_comparison as comparison
+    from simple_ai_trading import tape_depth_study as study
+
+    path = tmp_path / "missing.json"
+    with pytest.raises(ValueError, match="is unreadable"):
+        comparison._read_json_object(path, "test evidence")
+    with pytest.raises(ValueError, match="is unreadable"):
+        study._read_json_object(path, description="test evidence", maximum_bytes=2)
+    path.write_bytes(b'{"x":0}')
+    with pytest.raises(ValueError, match="exceeds its size limit"):
+        study._read_json_object(path, description="test evidence", maximum_bytes=2)
+
+
+def test_tape_depth_resume_rejects_ambiguous_fold_summaries(tmp_path, monkeypatch):
+    from simple_ai_trading import tape_depth_prequential as prequential
+
+    plan = prequential.plan_tape_depth_folds(
+        symbol="BTCUSDT",
+        source_first_second_ms=1577836800000,
+        source_last_second_ms=1735689599000,
+        max_folds=1,
+    )
+    monkeypatch.setattr(
+        prequential, "plan_tape_depth_warehouse", lambda *a, **k: (plan,)
+    )
+    options = dict(symbols=("BTCUSDT",), output_dir=tmp_path, max_folds=1)
+    prequential.run_tape_depth_prequential(None, plan_only=True, **options)
+    path = tmp_path / "fold-summaries.json"
+    raw = b'[{"rows":1,"rows":2}]'
+    path.write_bytes(raw)
+    with pytest.raises(ValueError, match="resume fold summaries are unreadable"):
+        prequential.run_tape_depth_prequential(None, resume=True, **options)
+    assert path.read_bytes() == raw

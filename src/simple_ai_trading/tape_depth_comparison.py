@@ -5,13 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 from itertools import combinations
-import json
 import math
 from pathlib import Path
 from typing import Mapping, Sequence
 
 import numpy as np
 
+from .json_contract import decode_strict_json
+from .json_contract import _is_native_sha256 as _is_sha256
+from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text as _canonical_json
 from .model_experiment import (
     EXPERIMENT_DESIGN_CONTRACT,
@@ -64,18 +66,13 @@ _SELECTION_METRIC_NAMES = (
 )
 
 
-def _is_sha256(value: object) -> bool:
-    text = str(value or "").lower()
-    return len(text) == 64 and all(character in "0123456789abcdef" for character in text)
-
-
 def _sha256_bytes(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
 def _payload_fingerprint(payload: Mapping[str, object], field: str) -> str:
     contract = {str(key): value for key, value in payload.items() if str(key) != field}
-    return _sha256_bytes(_canonical_json(contract).encode("ascii"))
+    return _canonical_sha256(contract)
 
 
 def _with_fingerprint(payload: Mapping[str, object], field: str) -> dict[str, object]:
@@ -1127,10 +1124,13 @@ def _read_json_object(path: Path, description: str) -> tuple[dict[str, object], 
     try:
         with path.open("rb") as handle:
             raw = handle.read(_MAX_JSON_EVIDENCE_BYTES + 1)
-        if len(raw) > _MAX_JSON_EVIDENCE_BYTES:
-            raise ValueError(f"{description} exceeds the evidence size limit: {path}")
-        payload = json.loads(raw.decode("utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except OSError as exc:
+        raise ValueError(f"{description} is unreadable: {path}") from exc
+    if len(raw) > _MAX_JSON_EVIDENCE_BYTES:
+        raise ValueError(f"{description} exceeds the evidence size limit: {path}")
+    try:
+        payload = decode_strict_json(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise ValueError(f"{description} is unreadable: {path}") from exc
     if not isinstance(payload, dict):
         raise ValueError(f"{description} must be an object: {path}")

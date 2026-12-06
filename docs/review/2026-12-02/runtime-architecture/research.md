@@ -1103,3 +1103,13 @@ header, compression and numeric text unchanged.
 
 [Python 3.11 array](https://docs.python.org/3.11/library/array.html) ·
 [Python 3.11 tempfile](https://docs.python.org/3.11/library/tempfile.html)
+
+## Strict local report JSON decoding, reviewed 2026-12-05
+
+The standard Python JSON decoder accepts extensions including nonfinite
+numbers and repeated object names by default. Use the repository's
+already qualified strict decoder consistently at persisted report and
+resume boundaries, while preserving explicit file-size errors and
+the original canonical report and design digest formats.
+
+[Python 3.11 JSON interoperability](https://docs.python.org/3.11/library/json.html#standard-compliance-and-interoperability)

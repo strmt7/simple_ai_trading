@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 import hashlib
-import json
 import math
 from pathlib import Path
 from typing import Mapping
@@ -13,6 +12,9 @@ from uuid import uuid4
 
 import numpy as np
 
+from .json_contract import decode_strict_json
+from .json_contract import canonical_json_sha256
+from .json_contract import _is_native_sha256
 from .assets import is_supported_major_symbol, normalize_symbol
 from .microstructure_warehouse import MicrostructureWarehouse
 from .tape_depth_model import (
@@ -157,29 +159,22 @@ def load_tape_depth_execution_confirmation_design(
     """
 
     try:
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        payload = decode_strict_json(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise ValueError("tape/depth execution design is unreadable") from exc
     if not isinstance(payload, dict):
         raise ValueError("tape/depth execution design must be a JSON object")
-    expected_sha256 = str(payload.get("design_sha256") or "").lower()
+    expected_sha256 = payload.get("design_sha256")
     canonical = dict(payload)
     canonical.pop("design_sha256", None)
-    actual_sha256 = hashlib.sha256(
-        json.dumps(
-            canonical,
-            ensure_ascii=True,
-            separators=(",", ":"),
-            sort_keys=True,
-            allow_nan=False,
-        ).encode("ascii")
-    ).hexdigest()
+    actual_sha256 = canonical_json_sha256(canonical)
     candidate = payload.get("candidate")
     execution = payload.get("execution")
     acceptance = payload.get("acceptance")
     periods = payload.get("confirmation_periods")
     if (
         payload.get("schema_version") != _CONFIRMATION_DESIGN_SCHEMA
+        or not _is_native_sha256(expected_sha256)
         or expected_sha256 != actual_sha256
         or not isinstance(candidate, dict)
         or not isinstance(execution, dict)

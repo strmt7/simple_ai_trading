@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 import gzip
 import hashlib
 import io
-import json
 import math
 import os
 from pathlib import Path
@@ -20,6 +19,9 @@ from typing import Callable, Sequence
 
 import numpy as np
 
+from .json_contract import decode_strict_json
+from .json_contract import _is_native_sha256 as _is_sha256
+from .json_contract import canonical_json_sha256
 from .array_contract import _exact_float64_vector, _millisecond_vector
 from .assets import is_supported_major_symbol, normalize_symbol
 from .compute import SUPPORTED_COMPUTE_BACKENDS
@@ -135,14 +137,15 @@ def _align_down(value: int, quantum: int) -> int:
 
 
 def _plan_fingerprint(payload: dict[str, object]) -> str:
-    canonical = json.dumps(
-        payload,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    ).encode("ascii")
-    return hashlib.sha256(canonical).hexdigest()
+    """Hash the retained canonical plan payload.
+
+    Args:
+        payload: Finite JSON-compatible plan evidence.
+
+    Returns:
+        Lowercase SHA-256 digest of canonical plan bytes.
+    """
+    return canonical_json_sha256(payload)
 
 
 def _admit_tape_plan_controls(
@@ -594,11 +597,6 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _is_sha256(value: object) -> bool:
-    text = str(value or "").lower()
-    return len(text) == 64 and all(character in "0123456789abcdef" for character in text)
-
-
 _PREDICTION_FIELDS = (
     "decision_time_ms",
     "target_entry_time_ms",
@@ -928,8 +926,8 @@ def verify_tape_depth_prequential_report(
     root = Path(report_path).resolve().parent
     plan_path = root / "plan.json"
     try:
-        plan_payload = json.loads(plan_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        plan_payload = decode_strict_json(plan_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise ValueError("tape/depth report plan evidence is unreadable") from exc
     folds = report.get("folds")
     config = report.get("config")
@@ -1554,8 +1552,10 @@ def run_tape_depth_prequential(
     existing_plan_path = destination / "plan.json"
     if resume and existing_plan_path.exists():
         try:
-            existing_plan = json.loads(existing_plan_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            existing_plan = decode_strict_json(
+                existing_plan_path.read_text(encoding="utf-8")
+            )
+        except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
             raise ValueError("existing tape/depth plan is unreadable") from exc
         if not isinstance(existing_plan, dict) or any(
             existing_plan.get(name) != plan_payload.get(name)
@@ -1573,8 +1573,10 @@ def run_tape_depth_prequential(
     dataset_cache_events: list[dict[str, object]] = []
     if resume and summaries_path.exists():
         try:
-            loaded_summaries = json.loads(summaries_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            loaded_summaries = decode_strict_json(
+                summaries_path.read_text(encoding="utf-8")
+            )
+        except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
             raise ValueError("resume fold summaries are unreadable") from exc
         if not isinstance(loaded_summaries, list) or not all(
             isinstance(item, dict) for item in loaded_summaries
@@ -1583,8 +1585,10 @@ def run_tape_depth_prequential(
         fold_summaries = [dict(item) for item in loaded_summaries]
     if resume and cache_events_path.exists():
         try:
-            loaded_cache_events = json.loads(cache_events_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            loaded_cache_events = decode_strict_json(
+                cache_events_path.read_text(encoding="utf-8")
+            )
+        except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
             raise ValueError("resume dataset cache events are unreadable") from exc
         if (
             not isinstance(loaded_cache_events, dict)

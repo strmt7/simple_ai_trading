@@ -5,13 +5,14 @@ from __future__ import annotations
 from dataclasses import asdict
 from datetime import UTC, datetime
 import hashlib
-import json
 import math
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
 import numpy as np
 
+from .json_contract import decode_strict_json
+from .json_contract import canonical_json_sha256
 from .microstructure_warehouse import MicrostructureWarehouse
 from .storage import write_json_atomic
 from .tape_depth_execution import (
@@ -42,17 +43,19 @@ _Progress = Callable[[str, int, int], None]
 
 
 def _canonical_sha256(payload: Mapping[str, object], *, omit: str | None = None) -> str:
+    """Hash the retained report mapping with an optional fingerprint field omitted.
+
+    Args:
+        payload: Finite JSON-compatible report evidence.
+        omit: Optional field name excluded from its own identity.
+
+    Returns:
+        Lowercase SHA-256 digest of canonical report bytes.
+    """
     canonical = dict(payload)
     if omit is not None:
         canonical.pop(omit, None)
-    encoded = json.dumps(
-        canonical,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    ).encode("ascii")
-    return hashlib.sha256(encoded).hexdigest()
+    return canonical_json_sha256(canonical)
 
 
 def _with_fingerprint(payload: Mapping[str, object], field: str) -> dict[str, object]:
@@ -74,8 +77,8 @@ def _file_sha256(path: Path) -> str:
 
 def _read_json_object(path: Path, label: str) -> dict[str, object]:
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        payload = decode_strict_json(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise ValueError(f"{label} is unreadable") from exc
     if not isinstance(payload, dict):
         raise ValueError(f"{label} must be a JSON object")

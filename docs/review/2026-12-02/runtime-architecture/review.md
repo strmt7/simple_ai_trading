@@ -12037,3 +12037,24 @@ All 43 changed executable application lines had coverage, and all
 | Source distribution | `215f38d0856c9683bdfedcf4ee3508d511cb459e7def9a3f53f31fac76768b55` |
 | Wheel built from source distribution | `b108463acf27fe72227366e45861f12f4773dda9139f910308c86f27dfc4dc1d` |
 | Synthetic software-only parity receipt | `3608dc82a1798271d932c54cb3839abd51ac71f0293dcfa2890c268277d0a9eb` |
+
+## Share strict local tape depth report decoding and canonical fingerprints
+
+Use the common strict JSON parser for plan, resume, screening, study, execution-design and confirmation evidence. Reject duplicate and nonfinite numeric fields without changing retained file identities or size-limit diagnostics. Reuse canonical report digests and strict native lowercase digest validation while retaining original normal evidence schemas. The canonical generated report and original static design evidence retains exact identity cc809a98b7a84bb6715576a468f3849322206a6fdaf2c5b1bb2826d077cc55b8.
+
+The prior source failed 6 of 6 selected regressions. Source passed
+all 431 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 285 supported cases without failures, skips or errors.
+All 43 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `5faa38227c31a243198e908a7af72ce702ecccd66272049f6489500e113480ce` |
+| Locked base JUnit | `293270bb2823bb2f8de70e4620e2d970528e627ac00398e7d6af6b9db42ad782` |
+| Installed base wheel JUnit | `8e3a927aa9c94ae143584aaa5276e9a85e09dd4632782481f2a8d0e6f328e934` |
+| Prior-source regression JUnit | `c6cc10624a8bcac6c85a3121dbdff3c3f9bcdd09aa572a7a0949fcdb4ee73a11` |
+| Source distribution | `1a718e49c296711bf1dc0f03bac0cc9c195e07095dcb844211b3478bf0cbf7a6` |
+| Wheel built from source distribution | `46d34ab6a8cac41b3113416c2340e563796b0ff4714d5606ee309b33b7c5c4df` |
+| Synthetic software-only parity receipt | `9023013d5a04889e3acba42da6391be2198b473af2e0080e3a1faf223957cedf` |
