@@ -394,6 +394,55 @@ def _snapshot_segments(
     return breaks, np.cumsum(breaks, dtype=np.int64) - 1
 
 
+def _depth_base_features(
+    panel: DepthStressPanel,
+    anchors: np.ndarray,
+    pre: np.ndarray,
+    lag_60: np.ndarray,
+    lag_300: np.ndarray,
+) -> np.ndarray:
+    """Build the registered exact causal descriptor and clock feature matrix.
+
+    Args:
+        panel: Admitted native source descriptors.
+        anchors: Aligned eligible UTC millisecond anchors.
+        pre: Latest causal pre-snapshot row indexes.
+        lag_60: Aligned causal 60-second reference indexes.
+        lag_300: Aligned causal 300-second reference indexes.
+
+    Returns:
+        Float32 causal descriptor and UTC-clock feature columns in registered order.
+
+    Raises:
+        ValueError: Derived features are not finite in registered storage.
+    """
+    immediate = pre - 1
+    current = panel.descriptors[pre]
+    hour_angle = (
+        2.0 * np.pi * ((anchors % _MILLISECONDS_PER_DAY) / _MILLISECONDS_PER_DAY)
+    )
+    utc_day = anchors // _MILLISECONDS_PER_DAY
+    day_of_week = (utc_day + 3) % 7
+    weekday_angle = 2.0 * np.pi * day_of_week / 7.0
+    with np.errstate(over="ignore", invalid="ignore"):
+        base_features = np.column_stack(
+            (
+                current,
+                current - panel.descriptors[immediate],
+                current - panel.descriptors[lag_60],
+                current - panel.descriptors[lag_300],
+                np.sin(hour_angle),
+                np.cos(hour_angle),
+                np.sin(weekday_angle),
+                np.cos(weekday_angle),
+            )
+        ).astype(np.float32)
+    _require_finite_values(
+        base_features, "depth-stress derived features are non-finite"
+    )
+    return base_features
+
+
 def _verify_example_panel_clocks(
     panel: DepthStressPanel, examples: DepthStressExamples, panel_months: np.ndarray
 ) -> None:
@@ -442,6 +491,16 @@ def _verify_example_panel_clocks(
         )
     ):
         raise ValueError(label)
+    for start in range(0, len(anchors), 65_536):
+        selected = slice(start, start + 65_536)
+        expected = _depth_base_features(
+            panel, anchors[selected], pre[selected], lag_60[selected], lag_300[selected]
+        )
+        if not np.array_equal(
+            expected.astype("<f4", copy=False).view("<u4"),
+            examples.base_features[selected].view("<u4"),
+        ):
+            raise ValueError("depth-stress example causal features differ")
 
 
 def build_depth_stress_examples(
@@ -527,28 +586,10 @@ def build_depth_stress_examples(
     post = post[valid]
     lag_60 = lag_60[valid]
     lag_300 = lag_300[valid]
-    immediate = immediate[valid]
     if not len(anchors):
         raise ValueError("depth-stress panel has no complete causal examples")
-    current = panel.descriptors[pre]
-    hour_angle = (
-        2.0 * np.pi * ((anchors % _MILLISECONDS_PER_DAY) / _MILLISECONDS_PER_DAY)
-    )
+    base_features = _depth_base_features(panel, anchors, pre, lag_60, lag_300)
     utc_day = anchors // _MILLISECONDS_PER_DAY
-    day_of_week = (utc_day + 3) % 7
-    weekday_angle = 2.0 * np.pi * day_of_week / 7.0
-    base_features = np.column_stack(
-        (
-            current,
-            current - panel.descriptors[immediate],
-            current - panel.descriptors[lag_60],
-            current - panel.descriptors[lag_300],
-            np.sin(hour_angle),
-            np.cos(hour_angle),
-            np.sin(weekday_angle),
-            np.cos(weekday_angle),
-        )
-    ).astype(np.float32)
     anchor_months = _month_ordinals(anchors)
     panel_sha256 = panel.panel_sha256
     examples_sha256 = _examples_sha256(
