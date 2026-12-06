@@ -1164,6 +1164,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native heartbeat controls and retain bounded teardown diagnostics.** Reject coercive intervals and non-string diagnostics before thread creation, respect the platform timeout bound, and preserve primary body exceptions while reporting secondary heartbeat or bounded teardown failures. Test synthetic stalled and failing callbacks without retaining any helper. The generated fully stubbed ingestion and static contract evidence retains exact identity 75c7ec272943a60c22ebfc8a69fd7e91010c3893108b1fa70aa6c92dea2a0cf4.
 
+**Provide one strict atomic local progress writer with ordered sequence admission.** Add a shared stdlib-only serialized progress writer with native schema, round, clock and event contracts. Validate UTC and monotonic elapsed fields and canonical JSON before publication; advance the sequence only after the write and preserve published evidence even if the line sink later fails. The generated fully stubbed ingestion and static contract evidence retains exact identity c21ef001ef026b3edbcdf38c339403e0062c7033a821e27268c36046c96f6852.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
