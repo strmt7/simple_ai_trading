@@ -1206,6 +1206,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native complete BTC history selection policy and source-day population.** Require exact native frozen schema, range, storage and non-authoritative boundaries; recompute target-blind complete-day selection fingerprints, ordered archive identities and native byte totals. Bound the interval before materializing dates. The generated BTC inventory and exact original static source metadata evidence retains exact identity 3ba7992a43a3d59d9ac7c65d6657f9cb3196754639c0b60c9bf8055952d3554a.
 
+**Admit native provider listing metadata and select BTC history days in one traversal.** Reject nonnative provider records and bytes before inventory construction; normalize native metadata once and select chronological days with a single traversal and explicit duplicate detection. The generated BTC inventory and exact original static source metadata evidence retains exact identity 3ba7992a43a3d59d9ac7c65d6657f9cb3196754639c0b60c9bf8055952d3554a.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -614,3 +614,55 @@ def test_btc_history_native_selection_bounds_and_exact_static_contract(tmp_path)
         contract.inventory_sha256
         == "f68c0dc7709c98f342d04bacbd1b120c87ee07712ab0aeedbb3e1915cb8e77e2"
     )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("size_bytes", 1000.0),
+        ("checksum_size_bytes", True),
+        ("checksum_size_bytes", 4097),
+        ("etag", 123),
+        ("last_modified", None),
+        ("url", 1),
+    ],
+)
+def test_btc_history_native_listings_reject_coercive_provider_metadata(field, value):
+    from dataclasses import replace
+
+    period = "2026-02-12"
+    listings = {
+        "spot": (replace(_item("spot", period, 0), **{field: value}),),
+        "futures": (_item("futures", period, 1),),
+    }
+    with pytest.raises(ValueError):
+        build_polymarket_btc_history_inventory(
+            listings,
+            first_day=period,
+            last_day=period,
+            observed_at_utc="2026-02-14T00:00:00Z",
+        )
+
+
+def test_btc_history_native_listings_reject_nonrecord_duplicate_and_invalid_population():
+    period = "2026-02-12"
+    spot = _item("spot", period, 0)
+    futures = _item("futures", period, 1)
+    options = dict(
+        first_day=period, last_day=period, observed_at_utc="2026-02-14T00:00:00Z"
+    )
+    for listings in (
+        None,
+        {"spot": "not records", "futures": (futures,)},
+        {"spot": (object(),), "futures": (futures,)},
+        {"spot": (spot, spot), "futures": (futures,)},
+    ):
+        with pytest.raises(ValueError):
+            build_polymarket_btc_history_inventory(listings, **options)
+    extra = _item("spot", "2026-02-13", 2)
+    selected = build_polymarket_btc_history_inventory(
+        {"spot": (extra, spot), "futures": (futures,)},
+        **options,
+    )
+    assert selected["range"]["day_count"] == 1
+    assert selected["days"][0]["archives"][0]["expected_bytes"] == spot.size_bytes

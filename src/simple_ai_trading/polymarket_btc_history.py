@@ -64,7 +64,9 @@ def _days(first: date, last: date) -> tuple[str, ...]:
 
 
 def _utc_text(value: object, *, name: str) -> str:
-    text = str(value or "").strip()
+    if type(value) is not str:
+        raise ValueError(f"{name} must be native timestamp text")
+    text = value.strip()
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError as exc:
@@ -75,7 +77,9 @@ def _utc_text(value: object, *, name: str) -> str:
 
 
 def _etag(value: object, *, name: str) -> str:
-    text = str(value or "").strip().strip('"').lower()
+    if type(value) is not str:
+        raise ValueError(f"{name} must be native text")
+    text = value.strip().strip('"').lower()
     if (
         not text
         or len(text) > 256
@@ -90,6 +94,8 @@ def _normalized_archive(
     *,
     market_type: str,
 ) -> dict[str, object]:
+    if type(item) is not ArchiveListingItem:
+        raise ValueError("BTC history archive listing must be a native record")
     period = _parse_day(item.period, name="archive period").isoformat()
     expected_url = archive_file_url(
         symbol="BTCUSDT",
@@ -99,11 +105,16 @@ def _normalized_archive(
         cadence="daily",
         data_type="aggTrades",
     )
-    if item.url != expected_url:
+    if type(item.url) is not str or item.url != expected_url:
         raise ValueError("BTC history archive URL is not the official object")
-    expected_bytes = int(item.size_bytes)
-    checksum_bytes = int(item.checksum_size_bytes)
-    if expected_bytes <= 0 or checksum_bytes <= 0:
+    expected_bytes = item.size_bytes
+    checksum_bytes = item.checksum_size_bytes
+    if (
+        type(expected_bytes) is not int
+        or not 0 < expected_bytes < 2**63
+        or type(checksum_bytes) is not int
+        or not 0 < checksum_bytes <= 4096
+    ):
         raise ValueError("BTC history archive size metadata is missing")
     return {
         "market_type": market_type,
@@ -158,32 +169,30 @@ def build_polymarket_btc_history_inventory(
 ) -> dict[str, object]:
     """Freeze every complete official BTC spot/perpetual day in one interval."""
 
-    if set(listings) != set(POLYMARKET_BTC_HISTORY_MARKET_TYPES):
+    if not isinstance(listings, Mapping) or set(listings) != set(
+        POLYMARKET_BTC_HISTORY_MARKET_TYPES
+    ):
         raise ValueError("BTC history listings must contain spot and futures")
     first = _parse_day(first_day, name="first_day")
     last = _parse_day(last_day, name="last_day")
     periods = _days(first, last)
+    created_at = _utc_text(observed_at_utc, name="observed_at_utc")
     by_market: dict[str, dict[str, dict[str, object]]] = {}
     for market_type in POLYMARKET_BTC_HISTORY_MARKET_TYPES:
-        normalized = [
-            _normalized_archive(item, market_type=market_type)
-            for item in listings[market_type]
-        ]
-        selected = {
-            str(item["period"]): item
-            for item in normalized
-            if first <= _parse_day(item["period"], name="archive period") <= last
-        }
-        if len(selected) != len(
-            [
-                item
-                for item in normalized
-                if first
-                <= _parse_day(item["period"], name="archive period")
-                <= last
-            ]
-        ):
-            raise ValueError(f"BTC history {market_type} listing has duplicate days")
+        items = listings[market_type]
+        if not isinstance(items, Sequence) or isinstance(items, (str, bytes)):
+            raise ValueError("BTC history market listing must be a native sequence")
+        selected = {}
+        for item in items:
+            archive = _normalized_archive(item, market_type=market_type)
+            period = archive["period"]
+            if not periods[0] <= period <= periods[-1]:
+                continue
+            if period in selected:
+                raise ValueError(
+                    f"BTC history {market_type} listing has duplicate days"
+                )
+            selected[period] = archive
         missing = tuple(period for period in periods if period not in selected)
         if missing:
             raise ValueError(
@@ -210,7 +219,7 @@ def build_polymarket_btc_history_inventory(
         )
     artifact: dict[str, object] = {
         "schema_version": POLYMARKET_BTC_HISTORY_SCHEMA_VERSION,
-        "created_at_utc": _utc_text(observed_at_utc, name="observed_at_utc"),
+        "created_at_utc": created_at,
         "research_round": POLYMARKET_BTC_HISTORY_RESEARCH_ROUND,
         "venue": "polymarket",
         "asset": "BTC",
