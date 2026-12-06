@@ -468,3 +468,20 @@ def test_depth_encoder_requires_registered_thresholds_and_retains_nonfinite_poli
     assert assign_depth_stress_states(matrix, thresholds).tolist() == [0, 2]
     with pytest.raises(ValueError, match="non-finite"):
         assign_depth_stress_states(matrix, thresholds, fail_closed=False)
+
+
+def test_depth_metrics_admit_multiclass_probabilities_only_once(monkeypatch):
+    from simple_ai_trading import depth_stress_model as model
+
+    original = model._probability_matrix
+    calls = []
+
+    def admitted(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(model, "_probability_matrix", admitted)
+    probabilities = np.asarray([[0.7, 0.2, 0.1], [0.1, 0.8, 0.1]])
+    result = model.depth_stress_metrics([0, 1], probabilities)
+    assert result.accuracy == 1.0
+    assert calls == [1]

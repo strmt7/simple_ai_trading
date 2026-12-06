@@ -1100,6 +1100,8 @@ non-finite selected labels and empty eligible populations.
 
 **Recompute retained depth stress comparison arithmetic and population consistency.** Require native row/block counts, resampling controls and exact paired mean, difference, relative improvement and permutation p-value grid. Cross-bind horizon populations and challenger metrics across baselines. This is summary consistency, not raw historical reconstruction. The generated paired statistical gate arithmetic evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
 
+**Reuse admitted multiclass depth loss populations for metrics and comparisons.** Compute paired loss vectors and pooled metrics from one admitted observed and predicted population; reuse the exact losses in rolling report comparisons. Preserve original calibration and score arithmetic and complete generated CPU report evidence. Generated generated multiclass model, metrics and paired losses evidence retains exact digest 216826fff8030f8fa6823ef87316ee5b2a35531f3c8b2a4eafb413c2f549f025. Three software-only samples per implementation on 200,000 generated rows: pooled_metrics_and_losses median 46.483 to 23.361 ms, traced peak 16,067,948 to 16,067,184 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

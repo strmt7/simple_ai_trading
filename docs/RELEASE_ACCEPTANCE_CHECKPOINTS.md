@@ -1040,3 +1040,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Document rolling depth stress evaluation and gate public interfaces.** Standardize two distinct public interface contracts with explicit inputs, outputs, units, callbacks, native controls and validation errors. Preserve executable ASTs. Maintained public inventory covers 648 distinct interfaces across 75 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-rolling-depth-stress-evaluation-and-gate-public-interfaces)
+
+**Reuse admitted multiclass depth loss populations for metrics and comparisons.** Compute paired loss vectors and pooled metrics from one admitted observed and predicted population; reuse the exact losses in rolling report comparisons. Preserve original calibration and score arithmetic and complete generated CPU report evidence. Generated generated multiclass model, metrics and paired losses evidence retains exact digest 216826fff8030f8fa6823ef87316ee5b2a35531f3c8b2a4eafb413c2f549f025. Three software-only samples per implementation on 200,000 generated rows: pooled_metrics_and_losses median 46.483 to 23.361 ms, traced peak 16,067,948 to 16,067,184 bytes.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-admitted-multiclass-depth-loss-populations-for-metrics-and-comparisons)

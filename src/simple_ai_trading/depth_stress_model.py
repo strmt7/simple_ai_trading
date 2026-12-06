@@ -524,9 +524,28 @@ def depth_stress_metrics(
         ValueError: Outcome states, probability rows or computed metrics are invalid.
     """
 
+    metrics, _ = _depth_stress_metrics_and_losses(post_states, probabilities)
+    return metrics
+
+
+def _depth_stress_metrics_and_losses(
+    post_states: Sequence[int] | np.ndarray, probabilities: np.ndarray
+) -> tuple[DepthStressMetrics, dict[str, np.ndarray]]:
+    """Compute exact multiclass metrics and paired losses from one admission.
+
+    Args:
+        post_states: Observed state codes 0 through 2.
+        probabilities: Aligned normalized three-class probabilities.
+
+    Returns:
+        Pooled metrics and the exact per-row loss vectors used to compute them.
+
+    Raises:
+        ValueError: State or probability population or aggregate is invalid.
+    """
     post = _state_array(post_states, label="post")
     predicted = _probability_matrix(probabilities, rows=len(post))
-    losses = depth_stress_loss_rows(post, predicted)
+    losses = _depth_stress_loss_rows_admitted(post, predicted)
     stress_actual = (post == 2).astype(np.float64)
     stress_probability = predicted[:, 2]
     metrics = DepthStressMetrics(
@@ -540,7 +559,7 @@ def depth_stress_metrics(
     )
     if not all(math.isfinite(value) for value in asdict(metrics).values()):
         raise ValueError("depth-stress metrics are non-finite")
-    return metrics
+    return metrics, losses
 
 
 def depth_stress_loss_rows(
@@ -563,6 +582,21 @@ def depth_stress_loss_rows(
 
     post = _state_array(post_states, label="post")
     predicted = _probability_matrix(probabilities, rows=len(post))
+    return _depth_stress_loss_rows_admitted(post, predicted)
+
+
+def _depth_stress_loss_rows_admitted(
+    post: np.ndarray, predicted: np.ndarray
+) -> dict[str, np.ndarray]:
+    """Calculate per-row losses on one admitted multiclass population.
+
+    Args:
+        post: Admitted observed state codes.
+        predicted: Aligned normalized three-class probabilities.
+
+    Returns:
+        Exact per-row negative log likelihood and Brier losses.
+    """
     selected = np.clip(predicted[np.arange(len(post)), post], _PROBABILITY_FLOOR, 1.0)
     one_hot = np.eye(_STATE_COUNT, dtype=np.float64)[post]
     stress_actual = (post == 2).astype(np.float64)

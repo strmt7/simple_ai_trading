@@ -18,7 +18,7 @@ from .depth_stress_model import (
     DepthStressModelArtifact,
     _admit_depth_stress_fit_controls,
     assign_depth_stress_states,
-    depth_stress_loss_rows,
+    _depth_stress_metrics_and_losses,
     depth_stress_metrics,
     fit_depth_stress_thresholds,
     fit_depth_transition_probabilities,
@@ -306,19 +306,17 @@ def evaluate_depth_stress_symbol(
             name: np.concatenate(horizon_aggregate["probabilities"][name], axis=0)
             for name in ("challenger", *_BASELINE_NAMES)
         }
-        losses = {
-            name: depth_stress_loss_rows(post_states, values)
+        scored = {
+            name: _depth_stress_metrics_and_losses(post_states, values)
             for name, values in probabilities.items()
         }
+        losses = {name: value[1] for name, value in scored.items()}
         horizons.append(
             {
                 "horizon_seconds": horizon,
                 "test_examples": len(post_states),
                 "test_utc_days": len(np.unique(utc_days)),
-                "metrics": {
-                    name: asdict(depth_stress_metrics(post_states, values))
-                    for name, values in probabilities.items()
-                },
+                "metrics": {name: asdict(value[0]) for name, value in scored.items()},
             }
         )
         for baseline_name in _BASELINE_NAMES:
