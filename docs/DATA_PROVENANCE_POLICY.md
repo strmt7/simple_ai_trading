@@ -1046,6 +1046,8 @@ non-finite selected labels and empty eligible populations.
 
 **Require native experiment design fields and domain identity.** Validate native domain names, scales, bounds and scalar choices before sampling. Keep categorical native types distinct rather than relying on Python cross-type numeric equality. Require exact native sampling controls, calendar counts, serialized candidate indexes, domain shapes, trial counts and verified fingerprint fields before accepting experiment evidence. Preserve exact ordinary generated and serialized designs. The ordinary generated native experiment design evidence retains exact identity 9d9772cc3203764cbd051effa49aef1d15fcd272ec322f1f89a94d64e9f08390.
 
+**Admit finite native experiment stage gates and window metrics.** Require registered non-terminal stage and window records, native verification fields, finite metrics, bounded native counts, exact candidate digest and nonnegative cumulative trial burden. Reject nonfinite aggregate or derived metrics before deterministic ranking; retain the deliberate no-loss factor sentinel. Use a set for survivor membership without changing order or ranking identity. The ordinary generated research stage decision evidence retains exact identity d4d1b8a838ffdcb293346c18d8291b8993c089f927a84ade92a185fcc3ba6688.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

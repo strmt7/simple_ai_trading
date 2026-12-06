@@ -12183,3 +12183,24 @@ All 56 changed executable application lines had coverage, and all
 | Source distribution | `4992c3679a8595593e7ff7244ca97100d98d083f05805ed4db80517c46c6607b` |
 | Wheel built from source distribution | `09d5d8141027229822762631efb29feefca9d6543f1a8dee12c14e79e51980c2` |
 | Synthetic software-only parity receipt | `059f164de4debd69199ad441b83ca6cfbbc379e09f5cbbd0cea88f59f519da19` |
+
+## Admit finite native experiment stage gates and window metrics
+
+Require registered non-terminal stage and window records, native verification fields, finite metrics, bounded native counts, exact candidate digest and nonnegative cumulative trial burden. Reject nonfinite aggregate or derived metrics before deterministic ranking; retain the deliberate no-loss factor sentinel. Use a set for survivor membership without changing order or ranking identity. The ordinary generated research stage decision evidence retains exact identity d4d1b8a838ffdcb293346c18d8291b8993c089f927a84ade92a185fcc3ba6688.
+
+The prior source failed 26 of 36 selected regressions. Source passed
+all 633 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 375 supported cases without failures, skips or errors.
+All 40 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `869cc3e128b5beeeb60f925630cd32767f7d6a18c52e3b90551d95121fb087e1` |
+| Locked base JUnit | `1cfe3dc76e15bc5402a1db95feb17fada72b712f33dc2627ab4c137466159fad` |
+| Installed base wheel JUnit | `8d6914c22804d9300ade9d3c1c1ae26e86d8a7e1007b99e3e8490e04be907791` |
+| Prior-source regression JUnit | `40bf272b6e2d8dd12123008cebec78ed7a6a4ac2ae032385a3a1d736293634f4` |
+| Source distribution | `e5f698718489e9a35f6f906b20995ecc2b4284eb38ae1ab7f54c8eb3484001c0` |
+| Wheel built from source distribution | `68b88fd9715fc31194198a01dd5f5e35d5be613629177981e42bee73db5c983e` |
+| Synthetic software-only parity receipt | `35afebcbec94d90e3fe4e430b1ad12782df83b154c5ad904be5896647b0ca2dd` |

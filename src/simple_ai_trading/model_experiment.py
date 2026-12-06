@@ -576,24 +576,56 @@ class FidelityStage:
     maximum_side_share: float
 
     def __post_init__(self) -> None:
-        if not self.name.strip():
-            raise ValueError("fidelity-stage name cannot be empty")
-        if self.role not in {"viability_screen", "selection", "prequential", "full_validation"}:
+        if type(self.name) is not str or not self.name.strip():
+            raise ValueError("fidelity-stage name must be a nonempty native string")
+        if type(self.role) is not str or self.role not in {
+            "viability_screen",
+            "selection",
+            "prequential",
+            "full_validation",
+        }:
             raise ValueError("fidelity stages cannot represent terminal evaluation")
-        if not 0.0 < self.keep_fraction <= 1.0:
-            raise ValueError("fidelity-stage keep_fraction must lie in (0, 1]")
-        if min(
+        counts = (
             self.minimum_survivors,
             self.minimum_windows,
             self.minimum_symbols,
             self.minimum_closed_trades,
             self.maximum_consecutive_losses,
-        ) < 0:
-            raise ValueError("fidelity-stage count gates cannot be negative")
+        )
+        if any(type(value) is not int or value < 0 for value in counts):
+            raise ValueError(
+                "fidelity-stage count gates must be non-negative native integers"
+            )
+        numeric = (
+            self.keep_fraction,
+            self.minimum_trades_per_day,
+            self.minimum_window_pass_rate,
+            self.minimum_expectancy_bps,
+            self.minimum_profit_factor,
+            self.maximum_drawdown_bps,
+            self.maximum_side_share,
+        )
+        if not all(_finite_native_float64_number(value) for value in numeric):
+            raise ValueError(
+                "fidelity-stage metric gates must be finite native numbers"
+            )
+        if not 0.0 < self.keep_fraction <= 1.0:
+            raise ValueError("fidelity-stage keep_fraction must lie in (0, 1]")
         if not 0.0 <= self.minimum_window_pass_rate <= 1.0:
             raise ValueError("minimum_window_pass_rate must lie in [0, 1]")
         if not 0.5 <= self.maximum_side_share <= 1.0:
             raise ValueError("maximum_side_share must lie in [0.5, 1]")
+        if (
+            min(
+                self.minimum_trades_per_day,
+                self.minimum_profit_factor,
+                self.maximum_drawdown_bps,
+            )
+            < 0.0
+        ):
+            raise ValueError(
+                "fidelity-stage rate, factor and drawdown gates must be non-negative"
+            )
 
 
 @dataclass(frozen=True)
@@ -637,7 +669,7 @@ class WindowPerformance:
         """Validate recorded historical window metrics and identity.
 
         Raises:
-            ValueError: Numeric bounds, side counts or required identifiers are invalid.
+            ValueError: Native metric/count bounds, verification state, side counts or identifiers are invalid.
         """
         numeric = (
             self.calendar_days,
@@ -646,25 +678,48 @@ class WindowPerformance:
             self.max_drawdown_bps,
             self.cost_model_coverage_ratio,
         )
-        if not all(math.isfinite(float(value)) for value in numeric):
-            raise ValueError("window performance contains non-finite values")
+        if not all(_finite_native_float64_number(value) for value in numeric):
+            raise ValueError("window performance metrics must be finite native numbers")
+        counts = (
+            self.closed_trades,
+            self.max_consecutive_losses,
+            self.long_trades,
+            self.short_trades,
+            self.liquidation_events,
+        )
+        if any(
+            type(value) is not int or not 0 <= value <= 2**63 - 1 for value in counts
+        ):
+            raise ValueError(
+                "window performance counts must be non-negative native int64 integers"
+            )
+        if type(self.source_verified) is not bool or type(self.error) is not str:
+            raise ValueError(
+                "window performance source and error fields must be native"
+            )
         if (
             self.calendar_days <= 0.0
-            or self.closed_trades < 0
             or self.winning_net_bps < 0.0
             or self.losing_net_bps_abs < 0.0
             or self.max_drawdown_bps < 0.0
-            or self.max_consecutive_losses < 0
-            or self.long_trades < 0
-            or self.short_trades < 0
-            or self.liquidation_events < 0
+            or self.max_consecutive_losses > self.closed_trades
             or not 0.0 <= self.cost_model_coverage_ratio <= 1.0
         ):
             raise ValueError("window performance violates metric bounds")
         if self.long_trades + self.short_trades != self.closed_trades:
             raise ValueError("window side counts do not equal closed trades")
-        if not all((self.candidate_id, self.stage_name, self.window_id, self.symbol)):
-            raise ValueError("window performance identifiers cannot be empty")
+        if any(
+            type(value) is not str or not value.strip()
+            for value in (
+                self.candidate_id,
+                self.stage_name,
+                self.window_id,
+                self.symbol,
+            )
+        ):
+            raise ValueError(
+                "window performance identifiers must be nonempty native strings"
+            )
 
 
 @dataclass(frozen=True)
@@ -750,9 +805,15 @@ def _candidate_diagnostic(
     closed_trades = sum(item.closed_trades for item in windows)
     wins = sum(item.winning_net_bps for item in windows)
     losses = sum(item.losing_net_bps_abs for item in windows)
+    if not all(
+        _finite_native_float64_number(value) for value in (calendar_days, wins, losses)
+    ):
+        raise ValueError("candidate window aggregates are outside finite metric bounds")
     net = wins - losses
     expectancy = net / closed_trades if closed_trades else 0.0
     profit_factor = wins / losses if losses > 0.0 else (None if wins <= 0.0 else math.inf)
+    if losses > 0.0 and not _finite_native_float64_number(profit_factor):
+        raise ValueError("candidate window factor is outside finite metric bounds")
     drawdown = max((item.max_drawdown_bps for item in windows), default=0.0)
     loss_streak = max((item.max_consecutive_losses for item in windows), default=0)
     long_trades = sum(item.long_trades for item in windows)
@@ -764,6 +825,18 @@ def _candidate_diagnostic(
     )
     window_expectancies = [item.expectancy_bps for item in windows]
     lower_quartile = _quantile(window_expectancies, 0.25)
+    if not all(
+        _finite_native_float64_number(value)
+        for value in (
+            net,
+            expectancy,
+            trades_per_day,
+            side_share,
+            positive_window_rate,
+            lower_quartile,
+        )
+    ):
+        raise ValueError("candidate window derived metrics are outside finite bounds")
     if len(windows) < stage.minimum_windows:
         reasons.append(f"windows<{stage.minimum_windows}")
     if len(symbols) < stage.minimum_symbols:
@@ -837,7 +910,7 @@ def apply_successive_halving_stage(
         stage: Registered non-terminal fidelity stage and its hard thresholds.
         candidates: Unique ordered candidate population.
         results: Historical window performance records bound to candidates and stage.
-        prior_trial_burden: Previously incurred candidate evaluations.
+        prior_trial_burden: Previously incurred candidate evaluations as a non-negative native integer.
 
     Returns:
         Complete stage decision, including every evaluated candidate, survivors
@@ -847,13 +920,29 @@ def apply_successive_halving_stage(
         ValueError: Candidate population, result identity or recorded window metrics differ.
     """
 
+    if not isinstance(stage, FidelityStage):
+        raise ValueError("stage must be a registered FidelityStage")
+    if type(prior_trial_burden) is not int or prior_trial_burden < 0:
+        raise ValueError("prior_trial_burden must be a non-negative native integer")
+    if any(not isinstance(candidate, ExperimentCandidate) for candidate in candidates):
+        raise ValueError(
+            "stage candidates must be registered ExperimentCandidate records"
+        )
     candidate_ids = [candidate.candidate_id for candidate in candidates]
-    if not candidate_ids or len(candidate_ids) != len(set(candidate_ids)):
+    if (
+        not candidate_ids
+        or any(not _is_native_sha256(value) for value in candidate_ids)
+        or len(candidate_ids) != len(set(candidate_ids))
+    ):
         raise ValueError("stage candidates must be non-empty and unique")
     expected = set(candidate_ids)
     grouped: dict[str, list[WindowPerformance]] = {candidate_id: [] for candidate_id in candidate_ids}
     seen_evaluations: set[tuple[str, str, str]] = set()
     for item in results:
+        if not isinstance(item, WindowPerformance):
+            raise ValueError(
+                "window results must be registered WindowPerformance records"
+            )
         item.validate()
         if item.stage_name != stage.name:
             raise ValueError("window result stage does not match the fidelity stage")
@@ -882,9 +971,10 @@ def apply_successive_halving_stage(
         max(stage.minimum_survivors, int(math.ceil(len(passed) * stage.keep_fraction))),
     )
     survivor_ids = tuple(passed[:survivor_count])
+    survivor_set = set(survivor_ids)
     for rank, candidate_id in enumerate(passed, start=1):
         diagnostic = diagnostics_by_id[candidate_id]
-        if candidate_id in survivor_ids:
+        if candidate_id in survivor_set:
             diagnostics_by_id[candidate_id] = replace(
                 diagnostic,
                 survived=True,
@@ -897,7 +987,7 @@ def apply_successive_halving_stage(
                 reasons=(*diagnostic.reasons, "successive_halving_rank_cut"),
             )
     diagnostics = tuple(diagnostics_by_id[candidate_id] for candidate_id in candidate_ids)
-    cumulative = max(0, int(prior_trial_burden)) + len(candidate_ids)
+    cumulative = prior_trial_burden + len(candidate_ids)
     decision_payload = {
         "contract": EXPERIMENT_DESIGN_CONTRACT,
         "stage": asdict(stage),
@@ -911,7 +1001,7 @@ def apply_successive_halving_stage(
         stage=stage,
         candidate_count=len(candidate_ids),
         window_evaluation_count=len(results),
-        prior_trial_burden=max(0, int(prior_trial_burden)),
+        prior_trial_burden=prior_trial_burden,
         cumulative_trial_burden=cumulative,
         survivor_ids=survivor_ids,
         diagnostics=diagnostics,

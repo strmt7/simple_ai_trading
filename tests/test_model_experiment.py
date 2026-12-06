@@ -481,3 +481,108 @@ def test_serialized_experiment_rejects_numeric_candidate_outside_native_range():
     _rehash_design(payload)
     with pytest.raises(ValueError, match="outside a numeric domain"):
         validate_experiment_design_payload(payload)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"name": True},
+        {"role": []},
+        {"minimum_survivors": True},
+        {"minimum_windows": 2.0},
+        {"minimum_symbols": -1},
+        {"keep_fraction": float("nan")},
+        {"keep_fraction": 0.0},
+        {"minimum_window_pass_rate": 1.1},
+        {"maximum_side_share": 0.4},
+        {"minimum_trades_per_day": -1.0},
+        {"minimum_profit_factor": -1.0},
+        {"maximum_drawdown_bps": float("inf")},
+        {"minimum_expectancy_bps": "0"},
+    ],
+)
+def test_experiment_fidelity_stage_rejects_invalid_native_gates(change):
+    with pytest.raises(ValueError):
+        FidelityStage(**(_stage().__dict__ | change))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"calendar_days": "2"},
+        {"winning_net_bps": 10**400},
+        {"losing_net_bps_abs": float("nan")},
+        {"max_drawdown_bps": True},
+        {"closed_trades": 10.0},
+        {"closed_trades": 2**63},
+        {"max_consecutive_losses": 11},
+        {"long_trades": 4},
+        {"short_trades": False},
+        {"liquidation_events": -1},
+        {"source_verified": 1},
+        {"error": False},
+        {"candidate_id": True},
+        {"symbol": " "},
+    ],
+)
+def test_experiment_window_rejects_invalid_native_metrics(change):
+    result = _performance("candidate", "BTCUSDT", wins=20.0, losses=5.0)
+    with pytest.raises(ValueError):
+        WindowPerformance(**(result.__dict__ | change)).validate()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"stage": {}},
+        {"prior_trial_burden": True},
+        {"prior_trial_burden": -1},
+        {"candidates": [object()]},
+        {"results": [{}]},
+    ],
+)
+def test_experiment_stage_rejects_invalid_boundary_records(change):
+    design = generate_latin_hypercube_design(
+        (FloatDomain("x", 0.0, 1.0),), sampled_count=1, seed=3
+    )
+    result = _performance(
+        design.candidates[0].candidate_id, "BTCUSDT", wins=20.0, losses=5.0
+    )
+    options = dict(stage=_stage(), candidates=design.candidates, results=[result])
+    with pytest.raises(ValueError):
+        apply_successive_halving_stage(**(options | change))
+
+
+def test_experiment_stage_requires_native_candidate_digest():
+    from dataclasses import replace
+
+    design = generate_latin_hypercube_design(
+        (FloatDomain("x", 0.0, 1.0),), sampled_count=1, seed=3
+    )
+    mutant = replace(
+        design.candidates[0], candidate_id=design.candidates[0].candidate_id.upper()
+    )
+    with pytest.raises(ValueError, match="unique"):
+        apply_successive_halving_stage(_stage(), (mutant,), ())
+
+
+@pytest.mark.parametrize("failure", ["aggregate", "factor", "derived"])
+def test_experiment_stage_rejects_nonfinite_derived_window_metrics(failure):
+    design = generate_latin_hypercube_design(
+        (FloatDomain("x", 0.0, 1.0),), sampled_count=1, seed=3
+    )
+    candidate = design.candidates[0]
+    if failure == "aggregate":
+        records = [
+            _performance(candidate.candidate_id, symbol, wins=1e308, losses=1.0)
+            for symbol in ("BTCUSDT", "ETHUSDT")
+        ]
+    elif failure == "factor":
+        records = [
+            _performance(candidate.candidate_id, "BTCUSDT", wins=1e308, losses=1e-308)
+        ]
+    else:
+        first = _performance(candidate.candidate_id, "BTCUSDT", wins=20.0, losses=5.0)
+        records = [WindowPerformance(**(first.__dict__ | {"calendar_days": 1e-309}))]
+    with pytest.raises(ValueError, match="finite"):
+        apply_successive_halving_stage(_stage(), design.candidates, records)
