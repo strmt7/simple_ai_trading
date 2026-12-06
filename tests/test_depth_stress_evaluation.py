@@ -438,3 +438,41 @@ def test_depth_month_row_index_uses_ordered_native_span_without_population_mask(
     monkeypatch.setattr(np, "isin", unexpected)
     for span, rows in zip(spans, expected, strict=True):
         np.testing.assert_array_equal(evaluation._month_rows(values, span), rows)
+
+
+def test_depth_rolling_fit_uses_one_contiguous_training_and_tuning_feature_population(
+    monkeypatch,
+):
+    from simple_ai_trading.depth_stress_screen import DepthStressExamples
+
+    panel, months = _monthly_panel()
+    examples = {
+        horizon: build_depth_stress_examples(panel, horizon_seconds=horizon)
+        for horizon in DEPTH_STRESS_HORIZONS_SECONDS
+    }
+    original = DepthStressExamples.feature_matrix
+    calls = []
+
+    def recording(self, states, *, rows=None):
+        calls.append((self.horizon_seconds, rows.copy()))
+        return original(self, states, rows=rows)
+
+    monkeypatch.setattr(DepthStressExamples, "feature_matrix", recording)
+    report = evaluate_depth_stress_symbol(
+        panel,
+        examples,
+        eligible_month_ordinals=months,
+        compute_backend="cpu",
+        maximum_iterations=32,
+        permutation_draws=100,
+        seed=17,
+    )
+    assert len(calls) == 4
+    for index, horizon in enumerate(DEPTH_STRESS_HORIZONS_SECONDS):
+        group = report["folds"][0]["horizons"][index]
+        fitting_horizon, fitting = calls[index * 2]
+        test_horizon, held = calls[index * 2 + 1]
+        assert fitting_horizon == test_horizon == horizon
+        assert len(fitting) == group["training_examples"] + group["tuning_examples"]
+        assert len(held) == group["test_examples"]
+        assert fitting[-1] < held[0]

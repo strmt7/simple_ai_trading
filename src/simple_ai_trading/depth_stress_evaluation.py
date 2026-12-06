@@ -218,13 +218,9 @@ def evaluate_depth_stress_symbol(
                     f"{panel.symbol} {horizon}s {utc_month_label(test_month)} "
                     "has insufficient fold rows"
                 )
-            training_features = examples.feature_matrix(pre_states, rows=train_rows)
-            tuning_features = examples.feature_matrix(pre_states, rows=tuning_rows)
-            fitting_features = np.concatenate((training_features, tuning_features), axis=0)
-            fitting_labels = np.concatenate(
-                (post_states[train_rows], post_states[tuning_rows]),
-                axis=0,
-            )
+            fitting_rows = np.arange(train_rows[0], tuning_rows[-1] + 1, dtype=np.int64)
+            fitting_features = examples.feature_matrix(pre_states, rows=fitting_rows)
+            fitting_labels = post_states[fitting_rows]
             local_training = np.arange(len(train_rows), dtype=np.int64)
             local_tuning = np.arange(
                 len(train_rows),
@@ -241,8 +237,10 @@ def evaluate_depth_stress_symbol(
                 seed=seed,
                 maximum_iterations=maximum_iterations,
             )
+            del fitting_features, fitting_labels, fitting_rows
             test_features = examples.feature_matrix(pre_states, rows=test_rows)
             challenger = predict_depth_stress_challenger(artifact, test_features)
+            del test_features
             marginal_matrix = fit_depth_transition_probabilities(
                 pre_states,
                 post_states,
