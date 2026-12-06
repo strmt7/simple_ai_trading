@@ -1200,6 +1200,8 @@ non-finite selected labels and empty eligible populations.
 
 **Replay exact source fingerprints from already loaded development model inputs.** Share complete retained day source metadata admission and source audit replay. The development reader verifies exactly the native slices it will use, without another fact-table read or a terminal holdout read. Generated local corruption checks verify fail-closed behavior. The generated retained development input arrays and corpus certificates evidence retains exact identity 15ef50477ad48d81f1d1fbd110f3c4e4375707ca01234bc38523e05f81c4c994.
 
+**Reuse exact admitted per-second flow count and notional scalars.** Hoist the fixed uint32 bound and reuse each per-row integer count and squared notional rather than repeated scalar extraction or dtype lookup. Keep sequential arithmetic and complete generated flow identity. The complete generated 86,400-second flow fingerprint retains exact identity 27e8c470d8a51e238ca742c2a6421ca7d068282e57d839eea530c78e3f0a4b7e. Three software-only timing samples per implementation: median 532.743 to 444.822 ms; separate traced peak 11,979,812 to 11,979,812 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

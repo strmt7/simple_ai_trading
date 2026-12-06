@@ -292,3 +292,20 @@ def test_single_fingerprint_computes_new_flow_digest_once(tmp_path, monkeypatch)
 
     with pytest.raises(ValueError, match="flow fingerprint differs"):
         replace(flow, flow_sha256="0" * 64).validate(require_full_day=False)
+
+
+def test_row_scalar_admission_avoids_per_row_dtype_limit_lookups(tmp_path, monkeypatch):
+    from simple_ai_trading import spot_perpetual_flow as module
+
+    reference = _native_flow_fixture(tmp_path)
+    original = module.np.iinfo
+    calls = []
+
+    def observed(dtype):
+        calls.append(dtype)
+        return original(dtype)
+
+    monkeypatch.setattr(module.np, "iinfo", observed)
+    result = _native_flow_fixture(tmp_path)
+    assert result.flow_sha256 == reference.flow_sha256
+    assert not calls

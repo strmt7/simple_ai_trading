@@ -22,6 +22,7 @@ FLOW_SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
 FLOW_MARKET_TYPES = ("spot", "futures")
 SECONDS_PER_DAY = 86_400
 FLOW_SCHEMA_VERSION = "spot-perpetual-flow-day-v1"
+_UINT32_MAX = 2**32 - 1
 
 
 @dataclass(frozen=True)
@@ -215,7 +216,7 @@ class FlowDay:
             or any(
                 not np.array_equal(value[carried], expected_prices) for value in prices
             )
-            or np.any(self.last_trade_age_seconds[leading] != np.iinfo(np.uint32).max)
+            or np.any(self.last_trade_age_seconds[leading] != _UINT32_MAX)
             or np.any(
                 self.last_trade_age_seconds[carried]
                 != positions[carried] - latest[carried]
@@ -485,7 +486,7 @@ def aggregate_trade_zip(
     constituent_count = np.zeros(row_count, dtype=np.uint32)
     maximum_quote = np.zeros(row_count, dtype=np.float64)
     squared_quote_sum = np.zeros(row_count, dtype=np.float64)
-    last_trade_age = np.full(row_count, np.iinfo(np.uint32).max, dtype=np.uint32)
+    last_trade_age = np.full(row_count, _UINT32_MAX, dtype=np.uint32)
 
     source_rows = 0
     aggregate_total = 0
@@ -557,22 +558,25 @@ def aggregate_trade_zip(
                 best_match_false += int(not best_match)
                 index = (trade_time_ms - day_start_ms) // 1_000
                 quote = price * quantity
-                if not math.isfinite(quote) or not math.isfinite(quote * quote):
+                squared_quote = quote * quote
+                if not math.isfinite(quote) or not math.isfinite(squared_quote):
                     raise ValueError("aggregate-trade notional is nonfinite")
-                uint32_max = np.iinfo(np.uint32).max
-                if int(aggregate_count[index]) >= uint32_max or trade_count > (
-                    uint32_max - int(constituent_count[index])
+                second_aggregates = int(aggregate_count[index])
+                second_constituents = int(constituent_count[index])
+                if second_aggregates >= _UINT32_MAX or trade_count > (
+                    _UINT32_MAX - second_constituents
                 ):
                     raise ValueError("per-second aggregate-trade counts overflow uint32")
                 next_base = float(base_volume[index]) + quantity
                 next_quote = float(quote_volume[index]) + quote
-                next_squared_quote = float(squared_quote_sum[index]) + quote * quote
-                if not all(
-                    math.isfinite(value)
-                    for value in (next_base, next_quote, next_squared_quote)
+                next_squared_quote = float(squared_quote_sum[index]) + squared_quote
+                if (
+                    not math.isfinite(next_base)
+                    or not math.isfinite(next_quote)
+                    or not math.isfinite(next_squared_quote)
                 ):
                     raise ValueError("per-second aggregate-trade sums are nonfinite")
-                if aggregate_count[index] == 0:
+                if second_aggregates == 0:
                     open_price[index] = price
                     high_price[index] = price
                     low_price[index] = price
@@ -586,8 +590,8 @@ def aggregate_trade_zip(
                     aggressive_sell_quote[index] += quote
                 else:
                     aggressive_buy_quote[index] += quote
-                aggregate_count[index] += 1
-                constituent_count[index] += trade_count
+                aggregate_count[index] = second_aggregates + 1
+                constituent_count[index] = second_constituents + trade_count
                 maximum_quote[index] = max(maximum_quote[index], quote)
                 squared_quote_sum[index] = next_squared_quote
     if source_rows <= 0 or aggregate_total != source_rows:
