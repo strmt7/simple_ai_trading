@@ -62,6 +62,15 @@ DEFAULT_STATUS_OUTPUT = (
 
 
 def _emit(event: str, **payload: object) -> None:
+    """Emit one strict structured local progress event.
+
+    Args:
+        event: Native event identifier.
+        payload: Named event population and diagnostic fields.
+
+    Raises:
+        ValueError: Event payload cannot be represented as finite JSON.
+    """
     print(
         json.dumps(
             {"event": event, "observed_at_ms": time.time_ns() // 1_000_000, **payload},
@@ -75,6 +84,14 @@ def _emit(event: str, **payload: object) -> None:
 
 
 def _arguments() -> argparse.Namespace:
+    """Parse the standalone BTC history CLI request.
+
+    Returns:
+        Native CLI arguments for explicit status, run or status publication.
+
+    Raises:
+        SystemExit: CLI syntax or mutually exclusive controls differ.
+    """
     parser = argparse.ArgumentParser(
         description=(
             "Ingest the frozen BTC-only archive inventory one resumable UTC "
@@ -120,7 +137,19 @@ def _status_snapshot(
     *,
     verify_fingerprints: bool,
 ) -> tuple[dict[str, object], frozenset[str], tuple[dict[str, object], ...]]:
-    """Verify one complete retained subset and derive all status populations."""
+    """Verify one complete retained subset and derive all status populations.
+
+    Args:
+        store: Owned local BTC-only warehouse.
+        contract: Exact frozen BTC history source contract.
+        verify_fingerprints: Reconstruct all persisted stream fingerprints when true.
+
+    Returns:
+        Admitted status mapping, immutable completed periods and latest three receipts.
+
+    Raises:
+        ValueError: Retained source, fact, clock or population identity differs.
+    """
     rows = (
         store.connect()
         .execute(
@@ -204,6 +233,15 @@ def _status_snapshot(
 def _validate_batch_controls(
     maximum_days: object, maximum_compressed_bytes: object
 ) -> None:
+    """Admit batch limits without numeric coercion.
+
+    Args:
+        maximum_days: Native day cap; zero means unlimited.
+        maximum_compressed_bytes: Native frozen compressed-byte cap; zero means unlimited.
+
+    Raises:
+        ValueError: A limit is nonnative, negative or exceeds its bound.
+    """
     if any(
         type(value) is not int or not 0 <= value < 2**63
         for value in (maximum_days, maximum_compressed_bytes)
@@ -212,6 +250,14 @@ def _validate_batch_controls(
 
 
 def _validate_runtime(args: argparse.Namespace) -> None:
+    """Admit native runtime controls before source or warehouse access.
+
+    Args:
+        args: Parsed standalone local runtime arguments.
+
+    Raises:
+        ValueError: Phase, range, resource or timeout control differs.
+    """
     if type(args.phase) is not str or args.phase not in (
         "status",
         "run",
@@ -238,11 +284,29 @@ def _validate_runtime(args: argparse.Namespace) -> None:
 
 class _HistoryProgress:
     def __init__(self, period: str) -> None:
+        """Bind one native day progress scope.
+
+        Args:
+            period: Canonical UTC source-day period.
+
+        Raises:
+            ValueError: Period is not a canonical native UTC date.
+        """
         self._period = _status_period(period)
         self._last_phase: str | None = None
         self._last_emit: float | None = None
 
     def __call__(self, phase: str, current: int, total: int | None) -> None:
+        """Emit first and completed source progress without throttling them.
+
+        Args:
+            phase: Native source phase name.
+            current: Native completed unit count.
+            total: Native expected unit count, or None when unknown.
+
+        Raises:
+            ValueError: A progress field is nonnative or inconsistent.
+        """
         if (
             type(phase) is not str
             or not phase
@@ -276,6 +340,16 @@ class _HistoryProgress:
 def _validate_history_day_result(
     result: FlowDayIngestResult, day: FrozenFlowDay, inventory_sha256: str
 ) -> None:
+    """Admit one completed or exactly reused source-day receipt.
+
+    Args:
+        result: Native completed source-day record.
+        day: Expected frozen source-day contract.
+        inventory_sha256: Bound lowercase inventory identity.
+
+    Raises:
+        ValueError: Receipt status, source identity, counts or digest differs.
+    """
     if (
         type(result) is not FlowDayIngestResult
         or not _is_native_sha256(result.day_id)
@@ -306,6 +380,20 @@ def _select_ingestion_batch(
     maximum_days: int,
     maximum_compressed_bytes: int,
 ) -> tuple[tuple[FrozenFlowDay, ...], int]:
+    """Select a chronological bounded pending source-day batch.
+
+    Args:
+        days: Expected ordered frozen day contracts.
+        completed_periods: Already certified source-day identifiers.
+        maximum_days: Native day limit; zero means unlimited.
+        maximum_compressed_bytes: Native compressed-byte cap; the first pending day may exceed it.
+
+    Returns:
+        Ordered selected days and their total planned compressed bytes.
+
+    Raises:
+        ValueError: Native limits or day populations differ.
+    """
     _validate_batch_controls(maximum_days, maximum_compressed_bytes)
     if type(days) is not tuple or type(completed_periods) is not frozenset:
         raise ValueError("BTC history batch populations are invalid")
@@ -345,6 +433,18 @@ def _select_ingestion_batch(
 
 
 def _repository_path(path: Path, *, label: str) -> str:
+    """Resolve a local evidence path to its portable repository identity.
+
+    Args:
+        path: Requested local evidence path.
+        label: Caller-specific diagnostic label.
+
+    Returns:
+        Repository-relative POSIX path.
+
+    Raises:
+        ValueError: The resolved path is outside the repository.
+    """
     resolved = path.resolve()
     try:
         return resolved.relative_to(ROOT.resolve()).as_posix()
@@ -353,6 +453,17 @@ def _repository_path(path: Path, *, label: str) -> str:
 
 
 def _status_period(value: object) -> str:
+    """Admit a native canonical completed UTC day.
+
+    Args:
+        value: Native YYYY-MM-DD date text.
+
+    Returns:
+        The unchanged admitted canonical UTC day.
+
+    Raises:
+        ValueError: Date identity differs.
+    """
     if type(value) is not str:
         raise ValueError("BTC history completed day period must be native text")
     try:
@@ -365,6 +476,17 @@ def _status_period(value: object) -> str:
 
 
 def _status_timestamp(value: object) -> str:
+    """Admit a native canonical UTC publication timestamp.
+
+    Args:
+        value: Exact UTC ISO-8601 text ending in Z.
+
+    Returns:
+        The unchanged admitted canonical timestamp.
+
+    Raises:
+        ValueError: Timestamp identity differs.
+    """
     if type(value) is not str or not value.endswith("Z"):
         raise ValueError("BTC history status timestamp must be canonical UTC")
     try:
@@ -386,6 +508,23 @@ def _status_artifact(
     cache_root: Path,
     generated_at_utc: str,
 ) -> dict[str, object]:
+    """Build checksummed non-authoritative completed-history evidence.
+
+    Args:
+        status: Verified completed subset and source totals.
+        latest_batch: Up to three newest exact completed-day records.
+        inventory_path: Local source inventory path.
+        inventory_sha256: Exact admitted source inventory identity.
+        database_path: Local retained corpus warehouse.
+        cache_root: Archive cache expected to be empty.
+        generated_at_utc: Canonical UTC evidence timestamp.
+
+    Returns:
+        Complete local status artifact and canonical payload digest.
+
+    Raises:
+        ValueError: Source, population, timestamp, cache or path evidence differs.
+    """
     if (
         not isinstance(status, dict)
         or set(status)
@@ -518,6 +657,15 @@ def _status_artifact(
 
 
 def _write_status_artifact(path: Path, artifact: dict[str, object]) -> None:
+    """Publish synchronized strict status JSON atomically.
+
+    Args:
+        path: Local output path, not a symlink.
+        artifact: Complete finite status evidence mapping.
+
+    Raises:
+        ValueError: Destination is a symlink or evidence is nonfinite.
+    """
     if path.is_symlink():
         raise ValueError("BTC history status output cannot be a symlink")
     payload = (
@@ -540,7 +688,17 @@ def _validate_history_paths(
     cache_root: Path,
     output: Path | None,
 ) -> None:
-    """Protect input, output and owned warehouse companions before source access."""
+    """Protect input, output and warehouse companion roles before access.
+
+    Args:
+        inventory: Frozen local inventory path.
+        database: Local warehouse path.
+        cache_root: Owned raw archive cache directory.
+        output: Optional local status destination.
+
+    Raises:
+        ValueError: Paths alias or overlap protected locations.
+    """
     if output is not None and output.is_symlink():
         raise ValueError("BTC history status output cannot be a symlink")
     paths = [inventory, database, cache_root]
@@ -577,6 +735,17 @@ def _validate_status_destination(
     database: Path,
     cache_root: Path,
 ) -> None:
+    """Admit the status destination and canonical source identities.
+
+    Args:
+        output: Requested local completion status path.
+        inventory: Local source inventory path.
+        database: Local warehouse path.
+        cache_root: Owned archive cache root.
+
+    Raises:
+        ValueError: Destination aliases protected paths or canonical roles differ.
+    """
     _validate_history_paths(
         inventory=inventory, database=database, cache_root=cache_root, output=output
     )
@@ -594,6 +763,14 @@ def _validate_status_destination(
 
 
 def main() -> int:
+    """Run one explicit BTC history status or ingestion operation.
+
+    Returns:
+        Zero after the requested local operation completes.
+
+    Raises:
+        ValueError: Native inputs, retained corpus or completion evidence differs.
+    """
     args = _arguments()
     _validate_runtime(args)
     if args.phase in {"run", "publish-status"}:

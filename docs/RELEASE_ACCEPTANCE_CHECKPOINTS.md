@@ -1249,3 +1249,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Document BTC history inventory public input and output contracts.** Extend the maintained public interface inventory to both BTC history inventory functions. The runtime executable AST is unchanged.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-btc-history-inventory-public-input-and-output-contracts)
+
+**Document all standalone BTC history runner input output and error contracts.** Standardize named Args, Returns and Raises documentation for 17 standalone runner, status, admission and progress interfaces. The runtime executable AST is unchanged.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-all-standalone-btc-history-runner-input-output-and-error-contracts)

@@ -258,6 +258,40 @@ def test_history_native_runtime_stubbed_run_checks_exact_results_and_publication
     assert len(receipts) == 1
 
 
+def test_history_runner_named_contracts_cover_inputs_outputs_and_errors():
+    from inspect import getdoc, signature
+
+    runner = _tool()
+    functions = [
+        runner._emit,
+        runner._arguments,
+        runner._status_snapshot,
+        runner._validate_batch_controls,
+        runner._validate_runtime,
+        runner._HistoryProgress.__init__,
+        runner._HistoryProgress.__call__,
+        runner._validate_history_day_result,
+        runner._select_ingestion_batch,
+        runner._repository_path,
+        runner._status_period,
+        runner._status_timestamp,
+        runner._status_artifact,
+        runner._write_status_artifact,
+        runner._validate_history_paths,
+        runner._validate_status_destination,
+        runner.main,
+    ]
+    for function in functions:
+        doc = getdoc(function) or ""
+        sig = signature(function)
+        arguments = [name for name in sig.parameters if name != "self"]
+        if arguments:
+            assert "Args:" in doc and all(name + ":" in doc for name in arguments)
+        if sig.return_annotation not in (None, "None"):
+            assert "Returns:" in doc
+        assert "Raises:" in doc
+
+
 def test_history_paths_run_preflights_portable_roles_before_source(monkeypatch):
     from types import SimpleNamespace
 

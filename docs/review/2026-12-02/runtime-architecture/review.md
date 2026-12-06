@@ -14109,3 +14109,23 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `8165aef337b13767a9ab91dcbc87d51e94fc6d73ac1d318d41740b1c5ea895a5` |
 | Source distribution | `b2e350d3b706fcedc0edeb661c7679bab71ee9336854914a4e9ff8ebd3361fbe` |
 | Wheel built from source distribution | `0736762bab9cf027f2319c8be907392a11529ffb16f63af060c7b25cf9ca99ce` |
+
+## Document all standalone BTC history runner input output and error contracts
+
+Standardize named Args, Returns and Raises documentation for 17 standalone runner, status, admission and progress interfaces. The runtime executable AST is unchanged.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 1185 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 579 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel. The source AST comparison verifies this documentation-only change.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `57b4bddd097fe689c00e30f03b413831cd69ea42df0c70f5cc367994a2afb776` |
+| Locked base JUnit | `89a9a2908175ecc7cb283e6e220a07bacc70989acf3c5effddc815624f01f36d` |
+| Installed base wheel JUnit | `08111a57adb629d521673b2ee881b3ecc68cf631bee1b163667b515548f3a016` |
+| Prior-source regression JUnit | `92c3a45b288d426ce1bd6262acc77069cdf5815975672e01824438964275a4cb` |
+| Source distribution | `f01327f5ebf05761264050b4985c1fa8dba5c7dad19f9aa2c1d5991d98749390` |
+| Wheel built from source distribution | `3aee8eaf1a25e556e0e7bcdcc54350aa5ae874ae5c3bf1b8dd539449b8d16d98` |
