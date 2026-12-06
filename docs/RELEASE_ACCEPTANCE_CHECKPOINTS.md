@@ -913,3 +913,10 @@ Run the focused architecture assertion before publication.
 
 **Share strict local tape depth report decoding and canonical fingerprints.** Use the common strict JSON parser for plan, resume, screening, study, execution-design and confirmation evidence. Reject duplicate and nonfinite numeric fields without changing retained file identities or size-limit diagnostics. Reuse canonical report digests and strict native lowercase digest validation while retaining original normal evidence schemas. The canonical generated report and original static design evidence retains exact identity cc809a98b7a84bb6715576a468f3849322206a6fdaf2c5b1bb2826d077cc55b8.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-strict-local-tape-depth-report-decoding-and-canonical-fingerprints)
+
+The `d96db4d6` exact selected CPU checkpoint completed 16,737 cases
+with 16,649 passing, 80 skipped, eight original-input failures and
+zero errors. The interrupted group was rerun with its original source tree;
+the first nine verified groups retained their original receipts. The
+ninth failure from the previous checkpoint is resolved.
+[Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-tape-calendar-and-prediction-persistence-contracts)
