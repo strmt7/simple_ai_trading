@@ -13021,3 +13021,24 @@ All 18 changed executable source lines had coverage, and all
 | Source distribution | `6439f42188e2128d005341f15136bca034a2d697da2c32d082449e326df96f26` |
 | Wheel built from source distribution | `cbc2e5c7c842ba4fe40d4d38be16f6faf0b6cf0d2312729bf2523ce369c7c876` |
 | Synthetic software-only parity receipt | `b158ed435f59ae6f5e8e510e9dbd5999d3f669ad123fbc2c9fd9953f09dce3b5` |
+
+## Recompute native binary layer loss arithmetic and retained fold consistency
+
+Admit native binary diagnostics and undefined-class identities, exact prevalence majority, baseline and stress skill arithmetic, fold-loss relative improvement and positive fold counts. Compare aggregate loss against retained weighted fold means with explicit floating reduction tolerance. This verifies retained summaries, not underlying prediction vectors. The generated binary layer report and paired gate evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+
+The prior source failed 14 of 14 selected regressions. Source passed
+all 848 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 394 supported cases without failures, skips or errors.
+All 62 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `0949794f256f2de9551fae246defa226a4ee06a9742d025e96e4f4253ec3ce07` |
+| Locked base JUnit | `8bd35eec3c73d550d0c109b550b98c857b9a23691489cfa5e484f6a2a4a82864` |
+| Installed base wheel JUnit | `1ef1769bf1cd2fa9a2105f80ca44044d44da6d3c2a753fe780e9871f4c90f2fa` |
+| Prior-source regression JUnit | `c49f758357ee7931e4b823e174d4d910f02a245c8dc543412ef9f6e41f854a78` |
+| Source distribution | `5f92947e33b22e595e95dca50b7b72e1f32168d198587de33f9aa96de69e3dd0` |
+| Wheel built from source distribution | `b444e8fdd9c29d33a785e089001bbea8cacfc5bf7c11e92cc933100f86d62999` |
+| Synthetic software-only parity receipt | `8df700cf41a5fa538b4bc9cca720ca056326943fe1195a78fff701c0c7c66f35` |

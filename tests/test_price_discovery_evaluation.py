@@ -955,3 +955,78 @@ def test_price_feature_comparison_retains_degenerate_zero_loss_baseline():
     assert result["relative_improvement"] is None
     assert result["one_sided_p_value"] == 1.0
     assert result["blocks"] == 30
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "majority",
+        "coercive_prevalence",
+        "mcc_range",
+        "auc_missing",
+        "calibration_error",
+        "stress_delay",
+        "pooled_model",
+        "baseline_relative",
+        "fold_improved",
+        "fold_relative",
+        "fold_mean",
+        "positive_folds",
+        "stress_skill",
+        "missing_fold_metric",
+    ],
+)
+def test_price_binary_report_rejects_inconsistent_layer_evidence(
+    change, _synthetic_evaluation_report
+):
+    from copy import deepcopy
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    report = deepcopy(_synthetic_evaluation_report)
+    layer = report["layer_reports"][0]
+    metrics = layer["metrics"]
+    comparison = layer["prevalence_comparison"]["log_loss"]
+    fold = layer["folds"][0]["losses"]["log_loss"]
+    stress = layer["stress_comparison"]["log_loss"]
+    if change == "majority":
+        metrics["majority_accuracy"] = 0.75
+    elif change == "coercive_prevalence":
+        metrics["positive_prevalence"] = "0.5"
+    elif change == "mcc_range":
+        metrics["MCC"] = 1.1
+    elif change == "auc_missing":
+        metrics["ROC_AUC"] = None
+    elif change == "calibration_error":
+        metrics["expected_calibration_error"] = -0.1
+    elif change == "stress_delay":
+        layer["stress_delay_seconds"] = 6
+    elif change == "pooled_model":
+        comparison["model"] += 0.1
+    elif change == "baseline_relative":
+        comparison["relative_improvement"] += 0.1
+    elif change == "fold_improved":
+        fold["improved"] = not fold["improved"]
+    elif change == "fold_relative":
+        fold["relative_improvement"] += 0.1
+    elif change == "fold_mean":
+        fold["model"] *= 0.9
+        fold["relative_improvement"] = (
+            fold["training_prevalence_baseline"] - fold["model"]
+        ) / fold["training_prevalence_baseline"]
+    elif change == "positive_folds":
+        comparison["positive_folds"] = 0
+    elif change == "stress_skill":
+        stress["skill"] += 0.1
+    else:
+        fold.pop("model")
+    report.pop("report_sha256")
+    report["report_sha256"] = canonical_json_sha256(report)
+    with pytest.raises(ValueError):
+        evaluation.validate_price_discovery_evaluation(report)
+
+
+def test_price_fold_mean_comparison_rejects_nonfinite_weighted_reduction():
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    assert evaluation._fold_mean_matches(1.0, [(1, 1e308), (1, 1e308)], rows=1) is False

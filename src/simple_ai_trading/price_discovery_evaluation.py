@@ -1017,6 +1017,149 @@ def _report_count(value: object, *, minimum: int = 1, maximum: int = 2**63 - 1) 
     return value
 
 
+def _bounded_report_metric(
+    value: object, minimum: float, maximum: float, *, undefined: bool = False
+) -> float | None:
+    """Admit a metric within its registered numerical range.
+
+    Args:
+        value: Retained native metric or explicitly undefined value.
+        minimum: Inclusive lower numerical bound.
+        maximum: Inclusive upper numerical bound.
+        undefined: Whether the schema permits None.
+
+    Returns:
+        Admitted exact finite number or None.
+
+    Raises:
+        ValueError: A value is missing, coercive or outside the bounds.
+    """
+    if value is None and undefined:
+        return None
+    number = _report_number(value)
+    if not minimum <= number <= maximum:
+        raise ValueError("Round 72 evaluation metric is outside its registered bounds")
+    return number
+
+
+def _fold_mean_matches(
+    pooled: float, values: list[tuple[int, float]], rows: int
+) -> bool:
+    """Check pooled loss against independently retained fold mean evidence.
+
+    Args:
+        pooled: Native finite pooled mean from the layer report.
+        values: Ordered fold row counts and finite nonnegative means.
+        rows: Total admitted population count.
+
+    Returns:
+        Whether weighted fold means agree within floating reduction tolerance.
+    """
+    try:
+        expected = math.fsum(value * (count / rows) for count, value in values)
+    except OverflowError:
+        return False
+    # The original pooled loss uses a direct reduction over rows, not a
+    # reduction over rounded fold means. Permit only numerical roundoff.
+    return math.isclose(
+        pooled, expected, rel_tol=1e-12, abs_tol=len(values) * math.ulp(0.0)
+    )
+
+
+def _validate_binary_layer_metrics(
+    layer: Mapping[str, object], folds: list[dict[str, object]], rows: int
+) -> None:
+    """Cross-check every native binary layer metric and retained fold comparison.
+
+    Args:
+        layer: One ordered binary layer report.
+        folds: Already admitted six fold reports with exact row counts.
+        rows: Aligned pooled primary row count.
+
+    Raises:
+        ValueError: Metric ranges, loss arithmetic or fold summaries differ.
+    """
+    label = "Round 72 binary layer metric or fold evidence differs"
+    try:
+        metrics = layer["metrics"]
+        prevalence = _bounded_report_metric(metrics["positive_prevalence"], 0.0, 1.0)
+        majority = _bounded_report_metric(metrics["majority_accuracy"], 0.5, 1.0)
+        if majority != max(prevalence, 1.0 - prevalence):
+            raise ValueError(label)
+        for name in (
+            "accuracy",
+            "mean_predicted_probability",
+            "expected_calibration_error",
+        ):
+            _bounded_report_metric(metrics[name], 0.0, 1.0)
+        _bounded_report_metric(metrics["MCC"], -1.0, 1.0)
+        for name in ("balanced_accuracy", "ROC_AUC", "precision_recall_AUC"):
+            metric = _bounded_report_metric(metrics[name], 0.0, 1.0, undefined=True)
+            defined = (
+                prevalence > 0.0
+                if name == "precision_recall_AUC"
+                else 0.0 < prevalence < 1.0
+            )
+            if (metric is not None) != defined:
+                raise ValueError(label)
+        if _report_count(layer["stress_delay_seconds"]) != 5:
+            raise ValueError(label)
+        for metric in PRIMARY_LOSS_METRICS["binary_direction"]:
+            maximum = 1.0 if metric == "brier_score" else math.inf
+            pooled = _bounded_report_metric(metrics[metric], 0.0, maximum)
+            comparison = layer["prevalence_comparison"][metric]
+            model = _bounded_report_metric(comparison["model"], 0.0, maximum)
+            baseline = _bounded_report_metric(
+                comparison["training_prevalence_baseline"], 0.0, maximum
+            )
+            if (
+                model != pooled
+                or baseline <= 0.0
+                or _report_number(comparison["relative_improvement"])
+                != (baseline - model) / baseline
+            ):
+                raise ValueError(label)
+            positive = 0
+            models, baselines = [], []
+            for fold in folds:
+                evidence = fold["losses"][metric]
+                fold_model = _bounded_report_metric(evidence["model"], 0.0, maximum)
+                fold_baseline = _bounded_report_metric(
+                    evidence["training_prevalence_baseline"], 0.0, maximum
+                )
+                improved = fold_model < fold_baseline
+                if (
+                    fold_baseline <= 0.0
+                    or _report_number(evidence["relative_improvement"])
+                    != (fold_baseline - fold_model) / fold_baseline
+                    or evidence["improved"] is not improved
+                ):
+                    raise ValueError(label)
+                positive += int(improved)
+                models.append((fold["rows"], fold_model))
+                baselines.append((fold["rows"], fold_baseline))
+            if (
+                _report_count(comparison["positive_folds"], minimum=0, maximum=6)
+                != positive
+                or not _fold_mean_matches(model, models, rows)
+                or not _fold_mean_matches(baseline, baselines, rows)
+            ):
+                raise ValueError(label)
+            stress = layer["stress_comparison"][metric]
+            stress_model = _bounded_report_metric(stress["model"], 0.0, maximum)
+            stress_baseline = _bounded_report_metric(
+                stress["training_prevalence_baseline"], 0.0, maximum
+            )
+            if (
+                stress_baseline <= 0.0
+                or _report_number(stress["skill"])
+                != 1.0 - stress_model / stress_baseline
+            ):
+                raise ValueError(label)
+    except (KeyError, TypeError) as exc:
+        raise ValueError(label) from exc
+
+
 def _component_reasons(
     binary: Mapping[str, object], continuous: Mapping[str, object]
 ) -> list[str]:
@@ -1544,6 +1687,8 @@ def validate_price_discovery_evaluation(report: dict[str, object]) -> None:
             )
         ):
             raise ValueError("Round 72 evaluation layer population differs")
+        if key[-1] == "binary_direction":
+            _validate_binary_layer_metrics(layer, folds, rows)
     expected_run = _run_fingerprint(
         schema_version=PRICE_DISCOVERY_MODEL_RUN_SCHEMA,
         implementation_sha256=report["implementation_sha256"],

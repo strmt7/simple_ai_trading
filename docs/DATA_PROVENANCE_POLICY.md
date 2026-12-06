@@ -1122,6 +1122,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bound price discovery evaluation to one component loss population at a time.** Compare each exact symbol/horizon component immediately after its four registered layer and head reports while preserving original report and family order, deterministic seeds and progress identities. Retain only comparison loss/day arrays and release completed components before the next. Generated complete bounded component report evidence retains exact digest 6d9a54226fcb91f6538006b02009892b1b3389b9c8c9cd917a75da808f627d83. Three software-only samples per implementation on 221,184 generated rows: component_report median 588.735 to 478.257 ms, traced peak 8,918,371 to 1,642,579 bytes.
 
+**Recompute native binary layer loss arithmetic and retained fold consistency.** Admit native binary diagnostics and undefined-class identities, exact prevalence majority, baseline and stress skill arithmetic, fold-loss relative improvement and positive fold counts. Compare aggregate loss against retained weighted fold means with explicit floating reduction tolerance. This verifies retained summaries, not underlying prediction vectors. The generated binary layer report and paired gate evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
