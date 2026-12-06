@@ -1453,63 +1453,84 @@ class MicrostructureWarehouse:
     ) -> Mapping[str, object] | None:
         """Reuse only evidence ingested after the currently listed S3 object version."""
 
-        modified_ms = _listing_last_modified_ms(expected_last_modified)
-        checksum_modified_ms = _listing_last_modified_ms(checksum_last_modified)
-        normalized_etag = _normalize_s3_etag(expected_etag)
-        normalized_checksum_etag = _normalize_s3_etag(checksum_etag)
-        if (
-            modified_ms is None
-            or checksum_modified_ms is None
-            or int(expected_bytes) <= 0
-            or int(checksum_expected_bytes) <= 0
-            or not normalized_etag
-            or not normalized_checksum_etag
-        ):
-            return None
+        item = {
+            "period": period,
+            "url": url,
+            "expected_bytes": expected_bytes,
+            "last_modified": expected_last_modified,
+            "etag": _normalize_s3_etag(expected_etag),
+            "checksum_expected_bytes": checksum_expected_bytes,
+            "checksum_last_modified": checksum_last_modified,
+            "checksum_etag": _normalize_s3_etag(checksum_etag),
+        }
+        return self._unchanged_listing_manifests(
+            symbol=symbol, data_type=data_type, items=(item,)
+        ).get(period)
+
+    def _unchanged_listing_manifests(
+        self,
+        *,
+        symbol: str,
+        data_type: str,
+        items: Sequence[Mapping[str, object]],
+    ) -> dict[str, Mapping[str, object]]:
+        """Select exactly one current manifest per fully versioned listing item."""
+        eligible = {}
+        for item in items:
+            modified_ms = _listing_last_modified_ms(item["last_modified"])
+            checksum_modified_ms = _listing_last_modified_ms(
+                item["checksum_last_modified"]
+            )
+            if (
+                modified_ms is None
+                or checksum_modified_ms is None
+                or item["expected_bytes"] <= 0
+                or item["checksum_expected_bytes"] <= 0
+                or not item["etag"]
+                or not item["checksum_etag"]
+            ):
+                continue
+            eligible[item["period"]] = (item, max(modified_ms, checksum_modified_ms))
+        if not eligible:
+            return {}
         conn = self.connect()
         rows = conn.execute(
             """
-            SELECT * FROM archive_manifest
-            WHERE symbol = ? AND data_type = ? AND period = ? AND url = ?
+            SELECT *, count(*) OVER (PARTITION BY period) AS current_count
+            FROM archive_manifest
+            WHERE symbol = ? AND data_type = ?
               AND status = 'complete' AND is_current
-              AND schema_version = ?
-              AND expected_bytes = ? AND compressed_bytes = ?
-              AND checksum_status = 'verified'
-              AND regexp_full_match(source_sha256, '[0-9a-f]{64}')
-              AND source_sha256 = expected_sha256
-              AND official_etag = ?
-              AND checksum_object_size_bytes = ?
-              AND checksum_last_modified = ?
-              AND checksum_etag = ?
-              AND ingested_at_ms >= ?
-              AND NOT EXISTS (
-                  SELECT 1 FROM archive_manifest other
-                  WHERE other.symbol = archive_manifest.symbol
-                    AND other.data_type = archive_manifest.data_type
-                    AND other.period = archive_manifest.period
-                    AND other.status = 'complete' AND other.is_current
-                    AND other.archive_id != archive_manifest.archive_id
-              )
+              AND period IN (SELECT unnest(?::VARCHAR[]))
             """,
-            [
-                symbol,
-                data_type,
-                period,
-                url,
-                TICK_WAREHOUSE_SCHEMA_VERSION,
-                int(expected_bytes),
-                int(expected_bytes),
-                normalized_etag,
-                int(checksum_expected_bytes),
-                checksum_last_modified,
-                normalized_checksum_etag,
-                max(modified_ms, checksum_modified_ms),
-            ],
+            [symbol, data_type, list(eligible)],
         ).fetchall()
-        if len(rows) != 1:
-            return None
-        columns = [item[0] for item in conn.description]
-        return dict(zip(columns, rows[0], strict=True))
+        columns = [column[0] for column in conn.description]
+        result = {}
+        for row in rows:
+            manifest = dict(zip(columns, row, strict=True))
+            if manifest.pop("current_count") != 1:
+                continue
+            period = manifest["period"]
+            item, modified_ms = eligible[period]
+            source_hash = manifest["source_sha256"]
+            if (
+                manifest["url"] != item["url"]
+                or manifest["schema_version"] != TICK_WAREHOUSE_SCHEMA_VERSION
+                or manifest["expected_bytes"] != item["expected_bytes"]
+                or manifest["compressed_bytes"] != item["expected_bytes"]
+                or manifest["checksum_status"] != "verified"
+                or re.fullmatch(r"[0-9a-f]{64}", source_hash) is None
+                or source_hash != manifest["expected_sha256"]
+                or manifest["official_etag"] != item["etag"]
+                or manifest["checksum_object_size_bytes"]
+                != item["checksum_expected_bytes"]
+                or manifest["checksum_last_modified"] != item["checksum_last_modified"]
+                or manifest["checksum_etag"] != item["checksum_etag"]
+                or manifest["ingested_at_ms"] < modified_ms
+            ):
+                continue
+            result[period] = manifest
+        return {period: result[period] for period in eligible if period in result}
 
     def _physical_archive_stats(
         self,
@@ -1790,29 +1811,10 @@ class MicrostructureWarehouse:
             data_type=normalized_type,
             require_complete=False,
         )
-        for item in normalized_items:
-            normalized_period = item["period"]
-            url = item["url"]
-            expected_bytes = item["expected_bytes"]
-            last_modified = item["last_modified"]
-            etag = item["etag"]
-            checksum_size_bytes = item["checksum_expected_bytes"]
-            checksum_last_modified = item["checksum_last_modified"]
-            checksum_etag = item["checksum_etag"]
-            manifest = self._unchanged_listing_manifest(
-                symbol=normalized_symbol,
-                data_type=normalized_type,
-                period=normalized_period,
-                url=url,
-                expected_bytes=expected_bytes,
-                expected_last_modified=last_modified,
-                expected_etag=etag,
-                checksum_expected_bytes=checksum_size_bytes,
-                checksum_last_modified=checksum_last_modified,
-                checksum_etag=checksum_etag,
-            )
-            if manifest is None:
-                continue
+        manifests = self._unchanged_listing_manifests(
+            symbol=normalized_symbol, data_type=normalized_type, items=normalized_items
+        )
+        for normalized_period, manifest in manifests.items():
             if any(
                 int(manifest.get(name) or 0) != 0
                 for name in (
@@ -1829,22 +1831,11 @@ class MicrostructureWarehouse:
         if not candidates:
             return output
 
-        physical: dict[str, dict[str, int]] = {}
-        if len(candidates) <= 16:
-            for candidate in candidates:
-                archive_id = str(candidate[1].get("archive_id") or "")
-                physical.update(
-                    self._physical_archive_stats(
-                        symbol=normalized_symbol,
-                        data_type=normalized_type,
-                        archive_id=archive_id,
-                    )
-                )
-        else:
-            physical = self._physical_archive_stats(
-                symbol=normalized_symbol,
-                data_type=normalized_type,
-            )
+        physical = self._physical_archive_stats(
+            symbol=normalized_symbol,
+            data_type=normalized_type,
+            archive_ids=tuple(manifest["archive_id"] for _, manifest in candidates),
+        )
 
         for normalized_period, manifest in candidates:
             stats = physical.get(str(manifest.get("archive_id") or ""), {})

@@ -1274,3 +1274,18 @@ and byte population as separate evidence.
 
 [RFC 9110 section 8.8.2](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.2)
 · [RFC 9110 section 8.8.3](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.3)
+
+## Exact native warehouse selection in bounded grouped queries, reviewed 2026-12-06
+
+DuckDB's Python client documents prepared-statement parameter conversion,
+native list conversion, and unnesting list values in a subquery. A typed
+list parameter expresses the exact period or archive identity population
+without expanding SQL text per item. A window count over the selected
+current records rejects ambiguous periods before source version matching.
+Group physical fact checks only over admitted archive identities; preserve
+the original input order when assembling the public receipts.
+
+[DuckDB Python DB-API](https://duckdb.org/docs/current/clients/python/dbapi)
+· [Python conversion](https://duckdb.org/docs/current/clients/python/conversion)
+· [Unnesting](https://duckdb.org/docs/current/sql/query_syntax/unnest)
+· [Window functions](https://duckdb.org/docs/current/sql/functions/window_functions)

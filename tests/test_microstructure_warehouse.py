@@ -2491,3 +2491,58 @@ def test_reuse_exact_version_rejects_ambiguous_current_and_noncanonical_source_h
             )
             == {}
         )
+
+
+def test_reuse_batch_scope_scans_only_exact_admitted_archive_ids(tmp_path, monkeypatch):
+    from datetime import date, timedelta
+
+    periods = [(date(2026, 7, 1) + timedelta(days=i)).isoformat() for i in range(19)]
+    items = [
+        dict(
+            _generated_native_listing(period),
+            last_modified=f"{period}T00:00:00Z",
+            checksum_last_modified=f"{period}T00:00:00Z",
+        )
+        for period in periods
+    ]
+    with MicrostructureWarehouse(
+        tmp_path / "generated.duckdb", threads=1, memory_limit="256MB"
+    ) as warehouse:
+        for item in items:
+            _insert_certified_manifest(
+                warehouse,
+                symbol="BTCUSDT",
+                data_type="trades",
+                period=item["period"],
+                size_bytes=item["size_bytes"],
+                hash_character="a",
+            )
+        original = warehouse._physical_archive_stats
+        calls = []
+
+        def scoped(**kwargs):
+            calls.append(kwargs)
+            return original(**kwargs)
+
+        monkeypatch.setattr(warehouse, "_physical_archive_stats", scoped)
+        selected = list(reversed(items[:17]))
+        reused = warehouse.reusable_official_archives(
+            symbol="BTCUSDT", data_type="trades", items=selected
+        )
+        assert list(reused) == [item["period"] for item in selected]
+        assert calls == [
+            {
+                "symbol": "BTCUSDT",
+                "data_type": "trades",
+                "archive_ids": tuple(receipt.archive_id for receipt in reused.values()),
+            }
+        ]
+        calls.clear()
+        changed = dict(items[0], etag="changed")
+        assert (
+            warehouse.reusable_official_archives(
+                symbol="BTCUSDT", data_type="trades", items=[changed]
+            )
+            == {}
+        )
+        assert calls == []

@@ -1252,6 +1252,8 @@ non-finite selected labels and empty eligible populations.
 
 **Require exact immutable version metadata for read-only tick archive reuse.** Reuse only native exact persisted checksum and ZIP object-version fields, canonical lowercase source hashes and a unique current manifest. Remove implicit legacy metadata promotion and all writes from the reuse path. Preserve the retained database on read-only reuse or failed qualification. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity daffd71060aad7a6585a38f953bfb6ff54f054120c3572a9a4d1404ea0dfc729.
 
+**Batch tick archive manifest admission and scope physical verification precisely.** Select current manifests for the exact requested native period population in one parameterized query; reject ambiguous current rows before physical verification. Perform grouped physical verification once for the exact admitted archive identities, not one query per archive or a whole-stream scan. Preserve listing order and ordinary evidence identity. Exact generated receipts for 21 of 30 retained archives have parity identity b09e518c76ace2278b2e750213b8127b3e05f8aff645ce193af9cf68e2ce0349. Three single-threaded CPU samples per implementation: median 90.712 to 15.286 ms.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
