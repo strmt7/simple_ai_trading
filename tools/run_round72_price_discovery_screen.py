@@ -38,6 +38,7 @@ from simple_ai_trading.spot_perpetual_corpus import (
     load_frozen_round72_contract,
 )
 from simple_ai_trading.storage import (
+    path_overlaps_duckdb_storage,
     paths_refer_to_same_file,
     write_bytes_atomic,
     write_json_atomic,
@@ -270,10 +271,13 @@ def _screen_paths(arguments: argparse.Namespace) -> dict[str, Path]:
     paths = {
         name: Path(getattr(arguments, name)).resolve() for name in _SCREEN_PATH_FIELDS
     }
-    protected = paths["warehouse"].with_name(paths["warehouse"].name + ".wal")
     if any(
         paths_refer_to_same_file(left, right)
-        for left, right in combinations((*paths.values(), protected), 2)
+        for left, right in combinations(paths.values(), 2)
+    ) or any(
+        path_overlaps_duckdb_storage(path, Path(arguments.warehouse))
+        for name, path in paths.items()
+        if name != "warehouse"
     ):
         raise ValueError("Round 72 screen paths must be distinct")
     return paths

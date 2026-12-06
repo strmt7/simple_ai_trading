@@ -14402,3 +14402,24 @@ All 6 changed executable source lines had coverage, and all
 | Source distribution | `66a12dc36733489339869cac6831a3b2cdb7f4f074d64377393e23e3cf50b9f9` |
 | Wheel built from source distribution | `38401ddda28715d31d9f3339cfd69d31a7c7b1b677fbd510a3a1fc47b8843e31` |
 | Synthetic software-only parity receipt | `02ff59df44adde4ee737b60a999be10bb39af080cb3b4dada4a327143495a207` |
+
+## Protect all owned DuckDB companion roles before Round 72 screen output
+
+Use the common requested and resolved warehouse storage boundary across all screen path roles, including terminal failure progress. Preserve generated owned lock, recovery and spill evidence. The generated ordinary Round 72 screen report and progress evidence retains exact identity 6507164cd0f538cd4b4bf9fd94cdca0ec725d3d18abcef046c7c86a3170d30bc.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 1347 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 722 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `4486b0c1112279c7dd51835dcc8075514efde81af3f8ea11da0f5a029443c5e1` |
+| Locked base JUnit | `5f00d0de4cdd2484d10782e323aebf032e0098f37e07a8181f959bbd2932cad9` |
+| Installed base wheel JUnit | `ecdcb3154b274126cb2bfa4c7086027e52a112d9422ba4f24e6c87e3fcc95344` |
+| Prior-source regression JUnit | `ff7dc98e18da9bc06f188af3467d0a4189851be2a523912ba1adc64425355626` |
+| Source distribution | `e1a7a1ca737a71ad797ec831d75b3001313fdb7e48f8756dd4b6dba5d1eeb354` |
+| Wheel built from source distribution | `7cde79630d3b85fcdf1114b3ac1b7ea1ef6c2d827835d136a90076dba24992ee` |
+| Synthetic software-only parity receipt | `0b16c5374c4b5f7ed1000856f90b055a93f43b7705dee11fa7bf038ec8ff8084` |

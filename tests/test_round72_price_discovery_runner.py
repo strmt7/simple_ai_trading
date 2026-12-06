@@ -553,3 +553,33 @@ def test_round72_screen_progress_uses_shared_atomic_writer():
     from tools.run_round72_price_discovery_screen import ProgressWriter
 
     assert issubclass(ProgressWriter, AtomicProgressWriter)
+
+
+@pytest.mark.parametrize("suffix", [".writer.lock", ".writer.lock.recovery", ".tmp"])
+def test_round72_screen_companion_roles_preserve_owned_evidence_on_terminal_failure(
+    tmp_path, suffix
+):
+    from tools.run_round72_price_discovery_screen import main
+
+    warehouse = tmp_path / "warehouse.duckdb"
+    warehouse.write_bytes(b"generated warehouse")
+    progress = warehouse.with_name(warehouse.name + suffix)
+    if suffix == ".tmp":
+        progress.mkdir()
+        progress = progress / "spill.json"
+    progress.write_bytes(b"retained companion")
+    assert (
+        main(
+            [
+                "--design",
+                str(tmp_path / "missing-design.json"),
+                "--warehouse",
+                str(warehouse),
+                "--progress",
+                str(progress),
+            ]
+        )
+        == 1
+    )
+    assert progress.read_bytes() == b"retained companion"
+    assert warehouse.read_bytes() == b"generated warehouse"

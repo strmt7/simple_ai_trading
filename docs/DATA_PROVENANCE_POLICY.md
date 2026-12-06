@@ -1242,6 +1242,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reject certified warehouse merge aliases and document the full merge contract.** Apply common storage identity protection bidirectionally before either warehouse is opened, including hardlinks and companion paths. Document the complete public transactional merge interface. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 59f7de08d51658ba6f5ae85a4a4b69344939145f42f743546c367c2dbd55777f.
 
+**Protect all owned DuckDB companion roles before Round 72 screen output.** Use the common requested and resolved warehouse storage boundary across all screen path roles, including terminal failure progress. Preserve generated owned lock, recovery and spill evidence. The generated ordinary Round 72 screen report and progress evidence retains exact identity 6507164cd0f538cd4b4bf9fd94cdca0ec725d3d18abcef046c7c86a3170d30bc.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
