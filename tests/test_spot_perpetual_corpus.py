@@ -33,7 +33,7 @@ PERIOD = "2024-01-02"
 DAY_START_MS = int(datetime(2024, 1, 2, tzinfo=UTC).timestamp() * 1_000)
 
 
-def _verified_day(tmp_path: Path):
+def _verified_day(tmp_path: Path, *, first_trade_offset_ms: int = 0):
     verified = []
     archives = []
     for market_index, market_type in enumerate(FLOW_MARKET_TYPES):
@@ -48,7 +48,11 @@ def _verified_day(tmp_path: Path):
             )
             path = tmp_path / Path(url).name
             price = 100.0 + market_index * 10 + symbol_index
-            timestamp = DAY_START_MS + (market_index + symbol_index + 1) * 100
+            timestamp = (
+                DAY_START_MS
+                + first_trade_offset_ms
+                + (market_index + symbol_index + 1) * 100
+            )
             columns = f"1,{price},2,10,11,{timestamp},false"
             if market_type == "spot":
                 columns += ",true"
@@ -853,3 +857,77 @@ def test_physical_invariants_reject_invalid_facts_in_day_and_corpus(tmp_path):
                 conn.execute("ROLLBACK")
         assert store.certify_day(day, inventory_sha256=inventory) == certificate
         assert store.certify_corpus(contract) == corpus
+
+
+def test_exact_fact_hash_reconstructs_retained_streams_and_audit(tmp_path):
+    day, sources = _verified_day(tmp_path, first_trade_offset_ms=2000)
+    inventory = "a" * 64
+    contract = FrozenFlowContract(
+        design_sha256="b" * 64,
+        inventory_sha256=inventory,
+        inventory_file_sha256="c" * 64,
+        selected_compressed_bytes=day.compressed_bytes,
+        days=(day,),
+    )
+    with SpotPerpetualCorpusStore(
+        tmp_path / "generated.duckdb", memory_limit="512MB", threads=1
+    ) as store:
+        result = store.commit_verified_day(
+            day, inventory_sha256=inventory, sources=sources
+        )
+        day_certificate = store.certify_day(day, inventory_sha256=inventory)
+        corpus_certificate = store.certify_corpus(contract)
+        assert (
+            store.certify_corpus(contract, verify_fingerprints=True)
+            == corpus_certificate
+        )
+        with pytest.raises(ValueError, match="native boolean"):
+            store.certify_corpus(contract, verify_fingerprints="true")
+        conn = store.connect()
+        for query in (
+            "UPDATE spot_perpetual_flow_1s SET spot_open = 101, spot_high = 101, spot_low = 101, spot_close = 101 WHERE day_id = ? AND symbol = 'BTCUSDT' AND spot_close IS NOT NULL",
+            "UPDATE spot_perpetual_flow_source_manifest SET member_name = 'synthetic-other.csv' WHERE day_id = ?",
+        ):
+            conn.execute("BEGIN TRANSACTION")
+            try:
+                conn.execute(query, [result.day_id])
+                assert store.certify_corpus(contract) == corpus_certificate
+                with pytest.raises(ValueError, match="retained fact fingerprint"):
+                    store.certify_day(day, inventory_sha256=inventory)
+                with pytest.raises(ValueError, match="retained fact fingerprint"):
+                    store.certify_corpus(contract, verify_fingerprints=True)
+            finally:
+                conn.execute("ROLLBACK")
+        assert store.certify_day(day, inventory_sha256=inventory) == day_certificate
+
+
+def test_exact_fact_hash_rejects_malformed_bounded_fetch():
+    import numpy as np
+    from simple_ai_trading import spot_perpetual_corpus as corpus
+
+    day = load_frozen_round72_contract(DESIGN_PATH, INVENTORY_PATH).days[0]
+    row = ["a" * 64, "b" * 64, "spot", "BTCUSDT"] + [1] * 26
+
+    class Conn:
+        def execute(self, query, values):
+            return self
+
+        def fetchnumpy(self):
+            return self.result
+
+    conn = Conn()
+    conn.result = {}
+    with pytest.raises(ValueError, match="population differs"):
+        corpus._verify_retained_flow_fingerprints(conn, day, "a" * 64, [tuple(row)])
+    cols = (
+        "second_ms",
+        *(
+            f"{prefix}_{field}"
+            for prefix in ("spot", "perpetual")
+            for field in corpus._FLOW_FACT_FIELDS
+        ),
+    )
+    conn.result = {key: np.zeros(SECONDS_PER_DAY) for key in cols}
+    conn.result["second_ms"] = np.ma.masked_all(SECONDS_PER_DAY, dtype=np.int64)
+    with pytest.raises(ValueError, match="missing values"):
+        corpus._verify_retained_flow_fingerprints(conn, day, "a" * 64, [tuple(row)])

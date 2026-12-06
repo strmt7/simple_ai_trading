@@ -32,6 +32,8 @@ from .spot_perpetual_flow import (
     FLOW_SYMBOLS,
     SECONDS_PER_DAY,
     FlowDay,
+    FlowSourceAudit,
+    _flow_sha256,
     aggregate_trade_zip,
 )
 
@@ -706,7 +708,10 @@ _SOURCE_MANIFEST_COLUMNS = """
     expected_bytes, compressed_bytes, uncompressed_bytes, last_modified, etag,
     checksum_expected_bytes, checksum_last_modified, checksum_etag,
     expected_sha256, source_sha256, flow_sha256, raw_archive_retained,
-    source_rows, aggregate_trade_count, constituent_trade_count
+    source_rows, aggregate_trade_count, constituent_trade_count,
+    first_aggregate_trade_id, last_aggregate_trade_id, aggregate_trade_id_gaps,
+    constituent_trade_id_gaps, first_trade_time_ms, last_trade_time_ms,
+    best_match_false_count, header_present, member_name
 """
 
 
@@ -855,6 +860,93 @@ def _source_counts_by_symbol(
         symbol: (*counts["spot", symbol], *counts["futures", symbol])
         for symbol in sorted({row[3] for row in rows})
     }
+
+
+_FLOW_FACT_FIELDS = (
+    "open",
+    "high",
+    "low",
+    "close",
+    "base_volume",
+    "quote_volume",
+    "aggressive_buy_quote",
+    "aggressive_sell_quote",
+    "aggregate_count",
+    "constituent_trade_count",
+    "maximum_aggregate_quote",
+    "squared_aggregate_quote_sum",
+    "last_trade_age_seconds",
+)
+
+
+def _verify_retained_flow_fingerprints(
+    conn,
+    day: FrozenFlowDay,
+    day_id: str,
+    source_rows: Sequence[tuple],
+) -> None:
+    """Reconstruct the exact original stream fingerprints one symbol at a time."""
+    by_key = {(row[2], row[3]): row for row in source_rows}
+    columns = (
+        "second_ms",
+        *(
+            f"{prefix}_{field}"
+            for prefix in ("spot", "perpetual")
+            for field in _FLOW_FACT_FIELDS
+        ),
+    )
+    for symbol in sorted({row[3] for row in source_rows}):
+        result = conn.execute(
+            f"SELECT {','.join(columns)} FROM spot_perpetual_flow_1s "
+            "WHERE day_id = ? AND symbol = ? ORDER BY second_ms",
+            [day_id, symbol],
+        ).fetchnumpy()
+        if set(result) != set(columns) or any(
+            not isinstance(value, np.ndarray) or value.shape != (SECONDS_PER_DAY,)
+            for value in result.values()
+        ):
+            raise ValueError(
+                f"{day.period} {symbol} retained fact fingerprint population differs"
+            )
+        for market_type, prefix in (("spot", "spot"), ("futures", "perpetual")):
+            row = by_key[market_type, symbol]
+            audit = FlowSourceAudit(
+                source_rows=row[18],
+                aggregate_trade_count=row[19],
+                constituent_trade_count=row[20],
+                first_aggregate_trade_id=row[21],
+                last_aggregate_trade_id=row[22],
+                aggregate_trade_id_gaps=row[23],
+                constituent_trade_id_gaps=row[24],
+                first_trade_time_ms=row[25],
+                last_trade_time_ms=row[26],
+                best_match_false_count=row[27],
+                header_present=row[28],
+                member_name=row[29],
+                member_uncompressed_bytes=row[8],
+            )
+            arrays = {}
+            for field in ("second_ms", *_FLOW_FACT_FIELDS):
+                value = result[field if field == "second_ms" else f"{prefix}_{field}"]
+                if np.ma.is_masked(value):
+                    if field not in ("open", "high", "low", "close"):
+                        raise ValueError(
+                            f"{day.period} {symbol} retained fact fingerprint contains missing values"
+                        )
+                    value = value.filled(np.nan)
+                arrays[field] = np.asarray(value)
+            flow = FlowDay(
+                symbol=symbol,
+                market_type=market_type,
+                period=day.period,
+                audit=audit,
+                flow_sha256=row[16],
+                **arrays,
+            )
+            if _flow_sha256(flow) != row[16]:
+                raise ValueError(
+                    f"{day.period} {market_type}:{symbol} retained fact fingerprint differs"
+                )
 
 
 class SpotPerpetualCorpusStore:
@@ -1155,23 +1247,8 @@ class SpotPerpetualCorpusStore:
         if not np.array_equal(spot.second_ms, perpetual.second_ms):
             raise ValueError("spot and perpetual seconds are not identical")
         output: dict[str, np.ndarray] = {"second_ms": spot.second_ms}
-        fields = (
-            "open",
-            "high",
-            "low",
-            "close",
-            "base_volume",
-            "quote_volume",
-            "aggressive_buy_quote",
-            "aggressive_sell_quote",
-            "aggregate_count",
-            "constituent_trade_count",
-            "maximum_aggregate_quote",
-            "squared_aggregate_quote_sum",
-            "last_trade_age_seconds",
-        )
         for prefix, flow in (("spot", spot), ("perpetual", perpetual)):
-            for field in fields:
+            for field in _FLOW_FACT_FIELDS:
                 output[f"{prefix}_{field}"] = getattr(flow, field)
         return output
 
@@ -1572,7 +1649,7 @@ class SpotPerpetualCorpusStore:
         *,
         inventory_sha256: str,
     ) -> dict[str, object]:
-        """Verify one retained day against native metadata and physical rows.
+        """Verify one retained day against native metadata and exact physical fingerprints.
 
         Args:
             day: Registered expected selected day and ordered archive contract.
@@ -1659,6 +1736,7 @@ class SpotPerpetualCorpusStore:
             )
         ):
             raise ValueError(f"{day.period} physical spot/perpetual rows are invalid")
+        _verify_retained_flow_fingerprints(conn, day, day_id, source_rows)
         return {
             "day_id": day_id,
             "period": day.period,
@@ -1669,11 +1747,18 @@ class SpotPerpetualCorpusStore:
             "combined_flow_sha256": str(manifest[6]),
         }
 
-    def certify_corpus(self, contract: FrozenFlowContract) -> dict[str, object]:
+    def certify_corpus(
+        self,
+        contract: FrozenFlowContract,
+        *,
+        verify_fingerprints: bool = False,
+    ) -> dict[str, object]:
         """Certify the complete expected corpus with one fact-table scan.
 
         Args:
             contract: Complete expected selected source and symbol population.
+            verify_fingerprints: Reconstruct all persisted stream digests with
+                bounded per-symbol reads after the single grouped fact summary.
 
         Returns:
             Native corpus certificate with source and manifest fingerprints,
@@ -1683,6 +1768,8 @@ class SpotPerpetualCorpusStore:
             ValueError: Registered source, metadata, clock or fact population differs.
         """
 
+        if type(verify_fingerprints) is not bool:
+            raise ValueError("verify_fingerprints must be a native boolean")
         if contract.symbols != self.symbols:
             raise ValueError("corpus contract symbols differ from the store")
         inventory_sha256 = _require_sha256(
@@ -1799,6 +1886,12 @@ class SpotPerpetualCorpusStore:
                 row[2:], start_ms=start_ms, source_counts=source_counts[row[0]][row[1]]
             ):
                 raise ValueError(f"{day.period} {row[1]} fact partition is invalid")
+
+        if verify_fingerprints:
+            for day_id, day in expected_days.items():
+                _verify_retained_flow_fingerprints(
+                    conn, day, day_id, sources_by_day[day_id]
+                )
 
         manifest_fingerprint = _canonical_sha256(
             [

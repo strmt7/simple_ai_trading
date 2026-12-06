@@ -1188,6 +1188,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share exact physical flow invariants and grouped source totals across corpus certificates.** Share finite and nonnegative flow, trade counts, OHLC and age constraints; compare partition counts with source audit metadata and use one grouped fact scan rather than two day fact scans. DuckDB 2.0 numeric isfinite semantics are documented by the upstream reference. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
 
+**Reconstruct exact retained stream fingerprints in bounded corpus partitions.** Reconstruct original source audit and physical array digest in one native symbol partition at a time. Require exact fingerprint replay before retained-day reuse and support explicit full corpus fingerprint verification without changing the ordinary certificate schema or opening real economic populations. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
