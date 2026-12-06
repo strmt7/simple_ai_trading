@@ -115,10 +115,12 @@ class TickArchiveIngestResult:
 
 
 def _corpus_types(values: Sequence[str], field: str) -> tuple[str, ...]:
+    """Normalize native product names, preserving first occurrence order."""
     if (
         not isinstance(values, Sequence)
         or isinstance(values, (str, bytes, bytearray))
-        or any(not isinstance(value, str) for value in values)
+        or len(values) > _MAX_CERTIFICATE_CALENDAR_DAYS
+        or any(type(value) is not str for value in values)
     ):
         raise ValueError(f"{field} must be an ordered sequence of product names")
     return tuple(dict.fromkeys(value.strip() for value in values))
@@ -2075,7 +2077,8 @@ class MicrostructureWarehouse:
 
         Args:
             symbol: Selected supported futures symbol.
-            required_data_types: Required official archive products.
+            required_data_types: Ordered native official archive product names;
+                duplicate names are collapsed in first-occurrence order.
             required_start_ms: Optional inclusive first requested UTC millisecond.
             required_end_ms: Optional inclusive final requested UTC millisecond.
                 Supply both bounds or neither. The inclusive requested
@@ -2093,6 +2096,8 @@ class MicrostructureWarehouse:
             ValueError: Product selection or requested interval is invalid.
         """
 
+        if type(symbol) is not str:
+            raise ValueError("corpus certificate symbol must be native text")
         normalized = normalize_symbol(symbol, default="")
         if not is_supported_major_symbol(normalized):
             raise ValueError("unsupported corpus certificate symbol")

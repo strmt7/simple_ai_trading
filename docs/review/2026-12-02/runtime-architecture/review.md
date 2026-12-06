@@ -14559,3 +14559,24 @@ All 28 changed executable source lines had coverage, and all
 | Source distribution | `f98b44440b64320b49da5808b3ee50c75918ff2ccea797ba0d9630c5b67e8bf1` |
 | Wheel built from source distribution | `5b9bae15d71aa35de7ffe47df0ec4714a7fe39d49956ffebc00242510a6bc863` |
 | Synthetic software-only parity receipt | `5228e5188a6fae15f1400bce5fe84937b8f6aaeb19469d7ddfe3e5173c0daff5` |
+
+## Admit native bounded certificate selectors before retained source access
+
+Reject coercive symbol and product selection objects and oversized product lists before connecting. Preserve first-occurrence ordering and existing native string deduplication. Document the compatibility contract. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 5e0ae0463ac1700be79752532624b4ae89e02008be9e9435508d585146dbbcfa.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 1376 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 745 supported cases without failures, skips or errors.
+All 2 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `989f599ba1f7734be59cf2e19262b5eb9dba758e1a99b4052af9c05601c55232` |
+| Locked base JUnit | `02db4788e39a72106646839896a635fc90e87447030499919c8c7f78366a7280` |
+| Installed base wheel JUnit | `718a127a85362e6e07e6066cb630679f036c5c90ed4d7e0d7e613456b91a6b60` |
+| Prior-source regression JUnit | `3a41fcaafd7866dc1a86fa325cde1740f2af0f239ad0d2c751fea75224e4397b` |
+| Source distribution | `85db18113dcb6c165aa66e1dfb3cf5b1af2ed9f6c483e3d022753783e4890ea4` |
+| Wheel built from source distribution | `f767629012474b0adceba2cd6c665e6123b3f52120cb615e18f8bdf84e16fb73` |
+| Synthetic software-only parity receipt | `c74fa6e5f509796dd30ccaeb3f38806f00a78360d7335cf82917a9df1ab47ecb` |

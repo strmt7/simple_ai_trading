@@ -1256,6 +1256,8 @@ non-finite selected labels and empty eligible populations.
 
 **Require complete retained tick inventory and manifest source identities.** Admit retained provider, market, stream, canonical object version, official URL and bounded calendar identities before interpreting retained dates or querying physical facts. Return failed certificates rather than calendar exceptions on malformed persisted inventory. Reject noncanonical source digests and retained manifest versions without changing ordinary certified evidence. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity c53f055ec33f4dd0d7dcf826312447aee459b1aad75fd5b0c0f719f8c99d786a.
 
+**Admit native bounded certificate selectors before retained source access.** Reject coercive symbol and product selection objects and oversized product lists before connecting. Preserve first-occurrence ordering and existing native string deduplication. Document the compatibility contract. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 5e0ae0463ac1700be79752532624b4ae89e02008be9e9435508d585146dbbcfa.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

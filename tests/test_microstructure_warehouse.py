@@ -2649,3 +2649,26 @@ def test_certificate_source_identity_rejects_noncanonical_manifest(
             )
             == {}
         )
+
+
+def test_certificate_native_request_rejects_coercion_and_oversized_selection(
+    tmp_path, monkeypatch
+):
+    class TextSubclass(str):
+        pass
+
+    class Stringable:
+        def __str__(self):
+            return "BTCUSDT"
+
+    warehouse = MicrostructureWarehouse(tmp_path / "generated.duckdb")
+    monkeypatch.setattr(
+        warehouse, "connect", lambda: pytest.fail("invalid request opened database")
+    )
+    for symbol in (TextSubclass("BTCUSDT"), Stringable()):
+        with pytest.raises(ValueError, match="native text"):
+            warehouse.corpus_certificate(symbol)
+    for field in ("required_data_types", "allow_official_gap_data_types"):
+        for selection in ([TextSubclass("trades")], ["trades"] * 36_601):
+            with pytest.raises(ValueError, match=field):
+                warehouse.corpus_certificate("BTCUSDT", **{field: selection})
