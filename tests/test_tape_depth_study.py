@@ -3,7 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from simple_ai_trading.model_experiment import ChoiceDomain, generate_latin_hypercube_design
+from simple_ai_trading import tape_depth_study as study
 from simple_ai_trading.tape_depth_study import run_tape_depth_screening_study
 
 
@@ -122,7 +125,7 @@ def test_screening_study_runs_sequentially_and_resumes_verified_reports(
         symbols=("BTCUSDT", "ETHUSDT", "SOLUSDT"),
         design_path=design_path,
         output_dir=output_dir,
-        compute_backend="directml",
+        compute_backend=" DIRECTML ",
     )
 
     assert first["status"] == "winner_frozen"
@@ -130,6 +133,7 @@ def test_screening_study_runs_sequentially_and_resumes_verified_reports(
     assert len(calls) == design.trial_burden
     assert all(call["study_stage"] == "screening" for call in calls)
     assert all(call["max_folds"] == 4 for call in calls)
+    assert all(call["compute_backend"] == "directml" for call in calls)
     assert selection_calls[0]["design_path"] == design_path.resolve()
 
     calls.clear()
@@ -145,3 +149,135 @@ def test_screening_study_runs_sequentially_and_resumes_verified_reports(
     assert resumed["status"] == "winner_frozen"
     assert calls == []
     assert all(item["reused"] is True for item in resumed["candidate_results"])
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"symbols": "BTCUSDT"}, "symbol sequence"),
+        ({"symbols": ("BTCUSDT", True)}, "native string"),
+        ({"symbols": ("BTCUSDT", "btcusdt")}, "duplicated"),
+        ({"symbols": ("UNKNOWN",)}, "unsupported"),
+        ({"max_folds": 4.0}, "native 4"),
+        ({"max_folds": "4"}, "native 4"),
+        ({"dataset_cache": 1}, "native booleans"),
+        ({"resume": "yes"}, "native booleans"),
+        ({"plan_only": 1}, "native booleans"),
+        ({"resume": True}, "cannot be combined"),
+        ({"maximum_cached_rows": 0}, "row controls"),
+        ({"minimum_segment_rows": 128.0}, "row controls"),
+        ({"training_window_days": "730"}, "native integers"),
+        ({"maximum_rows": 0}, "maximum_rows"),
+        ({"total_latency_ms": True}, "native integers"),
+        ({"compute_backend": "unknown"}, "compute_backend"),
+        ({"progress": True}, "callable"),
+    ],
+)
+def test_screening_study_admits_controls_before_io(tmp_path, change, message):
+    design_path = tmp_path / "design.json"
+    design_path.write_text(json.dumps(_design().asdict()), encoding="utf-8")
+    destination = tmp_path / "study"
+    options = dict(
+        symbols=("BTCUSDT",),
+        design_path=design_path,
+        output_dir=destination,
+        plan_only=True,
+    )
+    with pytest.raises(ValueError, match=message):
+        run_tape_depth_screening_study(None, **(options | change))
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize(
+    "name, value, message",
+    [
+        ("extra", 1, "parameters are invalid"),
+        ("risk_level", 1, "native strings"),
+        ("model_profile", "REGULARIZED", "canonical identifiers"),
+        ("feature_set", "invalid", "feature_set"),
+        ("horizon_seconds", 15.5, "native integers"),
+        ("horizon_seconds", -1, "horizon_seconds"),
+        ("decision_cadence_seconds", 7, "divide 60"),
+        ("maximum_depth_age_ms", 999, "maximum_depth_age_ms"),
+    ],
+)
+def test_screening_study_validates_all_candidate_parameters_before_output(
+    tmp_path, name, value, message
+):
+    parameters = dict(_design().candidates[0].parameters)
+    parameters[name] = value
+    design = generate_latin_hypercube_design(
+        tuple(ChoiceDomain(key, (item,)) for key, item in parameters.items()),
+        sampled_count=1,
+        seed=101,
+    )
+    design_path = tmp_path / "design.json"
+    design_path.write_text(json.dumps(design.asdict()), encoding="utf-8")
+    destination = tmp_path / "study"
+    with pytest.raises(ValueError, match=message):
+        run_tape_depth_screening_study(
+            None,
+            symbols=("BTCUSDT",),
+            design_path=design_path,
+            output_dir=destination,
+            plan_only=True,
+        )
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"completed_folds": "12"}, "incomplete"),
+        ({"completed_folds": 12.5}, "incomplete"),
+        ({"completed_folds": False, "total_folds": False}, "incomplete"),
+        ({"completed_folds": 0, "total_folds": 0}, "incomplete"),
+        ({"config": {"dataset_cache": 1}}, "configuration changed"),
+    ],
+)
+def test_screening_resume_requires_exact_native_report_fields(
+    tmp_path, monkeypatch, change, message
+):
+    config = {"dataset_cache": True}
+    report = {
+        "config": config,
+        "completed_folds": 12,
+        "total_folds": 12,
+        "trading_authority": False,
+        "execution_claim": False,
+        "profitability_claim": False,
+    }
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps(report | change), encoding="utf-8")
+    monkeypatch.setattr(study, "verify_tape_depth_prequential_report", lambda *a: None)
+    with pytest.raises(ValueError, match=message):
+        study._load_verified_resume_report(path, expected_config=config)
+
+
+def test_screening_study_rejects_completed_report_with_coercive_config(
+    tmp_path, monkeypatch
+):
+    design_path = tmp_path / "design.json"
+    design_path.write_text(json.dumps(_design().asdict()), encoding="utf-8")
+
+    def run(_warehouse, **options):
+        config = {
+            key: value
+            for key, value in options.items()
+            if key not in {"output_dir", "resume", "progress"}
+        }
+        config["symbols"] = list(config["symbols"])
+        config["fold_start"] = 0
+        config["selection_lock_sha256"] = None
+        config["dataset_cache"] = 1
+        return {"config": config}
+
+    monkeypatch.setattr(study, "run_tape_depth_prequential", run)
+    monkeypatch.setattr(study, "verify_tape_depth_prequential_report", lambda *a: None)
+    with pytest.raises(ValueError, match="differs from its design candidate"):
+        run_tape_depth_screening_study(
+            None,
+            symbols=("BTCUSDT",),
+            design_path=design_path,
+            output_dir=tmp_path / "study",
+        )

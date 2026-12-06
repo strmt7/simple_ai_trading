@@ -920,3 +920,6 @@ zero errors. The interrupted group was rerun with its original source tree;
 the first nine verified groups retained their original receipts. The
 ninth failure from the previous checkpoint is resolved.
 [Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-tape-calendar-and-prediction-persistence-contracts)
+
+**Admit complete tape depth screening studies before output.** Share supported symbol and compute request admission with the rolling evaluator. Validate exact study switches, calendar/count limits and every design candidate's registered native parameters before creating a destination. Do not silently coerce an unsupported design field. Compare resume configuration by canonical JSON identity, enforce native completed/total fold counts, and normalize compute requests consistently. Preserve ordinary offline plan identity. The ordinary generated screening study plan evidence retains exact identity fc40519d6b5586cb11b68455bca1721774110d9b81d116c839d79c4f8a1e061f.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-complete-tape-depth-screening-studies-before-output)

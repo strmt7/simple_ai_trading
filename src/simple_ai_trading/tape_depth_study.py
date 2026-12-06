@@ -5,13 +5,18 @@ from __future__ import annotations
 from datetime import UTC, datetime
 import hashlib
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Mapping, Sequence, TypedDict
 
-from .json_contract import decode_strict_json
+from .json_contract import canonical_json_text, decode_strict_json
 from .model_experiment import validate_experiment_design_payload
 from .storage import write_json_atomic
 from .tape_depth_comparison import load_and_select_tape_depth_reports
+from .tape_depth_features import _admit_tape_depth_controls
+from .tape_depth_model import _admit_tape_model_profiles
 from .tape_depth_prequential import (
+    _admit_tape_compute_backend,
+    _admit_tape_plan_controls,
+    _admit_tape_symbols,
     run_tape_depth_prequential,
     verify_tape_depth_prequential_report,
 )
@@ -49,24 +54,64 @@ def _read_json_object(
     return payload, raw
 
 
-def _candidate_options(candidate: Mapping[str, object]) -> dict[str, object]:
+class _ScreeningCandidateOptions(TypedDict):
+    risk_level: str
+    horizon_seconds: int
+    decision_cadence_seconds: int
+    maximum_depth_age_ms: int
+    model_profile: str
+    feature_set: str
+
+
+def _candidate_options(
+    candidate: Mapping[str, object], *, total_latency_ms: int
+) -> _ScreeningCandidateOptions:
+    """Admit exact registered parameters without altering design identity.
+
+    Args:
+        candidate: Validated serialized experiment candidate.
+        total_latency_ms: Shared native decision-to-entry latency.
+
+    Returns:
+        Exact registered native parameters forwarded to the rolling evaluator.
+
+    Raises:
+        ValueError: Candidate parameters differ from the supported native contract.
+    """
     parameters = candidate.get("parameters")
-    if not isinstance(parameters, Mapping):
+    if not isinstance(parameters, Mapping) or set(parameters) != set(
+        _ScreeningCandidateOptions.__annotations__
+    ):
         raise ValueError("experiment candidate parameters are invalid")
+    risk = parameters["risk_level"]
+    profile = parameters["model_profile"]
+    features = parameters["feature_set"]
+    horizon = parameters["horizon_seconds"]
+    cadence = parameters["decision_cadence_seconds"]
+    depth_age = parameters["maximum_depth_age_ms"]
+    if any(type(value) is not str for value in (risk, profile, features)):
+        raise ValueError("experiment candidate profiles must be native strings")
+    if any(type(value) is not int for value in (horizon, cadence, depth_age)):
+        raise ValueError("experiment candidate controls must be native integers")
+    if (risk, profile, features) != _admit_tape_model_profiles(risk, profile, features):
+        raise ValueError("experiment candidate profiles must use canonical identifiers")
+    _admit_tape_depth_controls(horizon, total_latency_ms, cadence, depth_age)
+    if 60 % cadence:
+        raise ValueError("experiment candidate decision_cadence_seconds must divide 60")
     return {
-        "risk_level": str(parameters["risk_level"]),
-        "horizon_seconds": int(parameters["horizon_seconds"]),
-        "decision_cadence_seconds": int(parameters["decision_cadence_seconds"]),
-        "maximum_depth_age_ms": int(parameters["maximum_depth_age_ms"]),
-        "model_profile": str(parameters["model_profile"]),
-        "feature_set": str(parameters["feature_set"]),
+        "risk_level": risk,
+        "horizon_seconds": horizon,
+        "decision_cadence_seconds": cadence,
+        "maximum_depth_age_ms": depth_age,
+        "model_profile": profile,
+        "feature_set": features,
     }
 
 
 def _expected_report_config(
     *,
     symbols: Sequence[str],
-    candidate_options: Mapping[str, object],
+    candidate_options: _ScreeningCandidateOptions,
     training_window_days: int,
     tuning_window_days: int,
     calibration_window_days: int,
@@ -81,27 +126,20 @@ def _expected_report_config(
 ) -> dict[str, object]:
     return {
         "symbols": list(symbols),
-        "training_window_days": int(training_window_days),
-        "tuning_window_days": int(tuning_window_days),
-        "calibration_window_days": int(calibration_window_days),
-        "evaluation_window_days": int(evaluation_window_days),
-        "horizon_seconds": int(candidate_options["horizon_seconds"]),
-        "total_latency_ms": int(total_latency_ms),
-        "decision_cadence_seconds": int(
-            candidate_options["decision_cadence_seconds"]
-        ),
-        "maximum_depth_age_ms": int(candidate_options["maximum_depth_age_ms"]),
-        "maximum_rows": int(maximum_rows),
-        "maximum_cached_rows": int(maximum_cached_rows),
-        "dataset_cache": bool(dataset_cache),
+        "training_window_days": training_window_days,
+        "tuning_window_days": tuning_window_days,
+        "calibration_window_days": calibration_window_days,
+        "evaluation_window_days": evaluation_window_days,
+        **candidate_options,
+        "total_latency_ms": total_latency_ms,
+        "maximum_rows": maximum_rows,
+        "maximum_cached_rows": maximum_cached_rows,
+        "dataset_cache": dataset_cache,
         "study_stage": "screening",
         "fold_start": 0,
-        "max_folds": int(max_folds),
-        "risk_level": str(candidate_options["risk_level"]),
-        "model_profile": str(candidate_options["model_profile"]),
-        "feature_set": str(candidate_options["feature_set"]),
-        "compute_backend": str(compute_backend),
-        "minimum_segment_rows": int(minimum_segment_rows),
+        "max_folds": max_folds,
+        "compute_backend": compute_backend,
+        "minimum_segment_rows": minimum_segment_rows,
         "selection_lock_sha256": None,
     }
 
@@ -117,13 +155,20 @@ def _load_verified_resume_report(
         maximum_bytes=_MAX_REPORT_BYTES,
     )
     verify_tape_depth_prequential_report(path, report)
-    if report.get("config") != dict(expected_config):
+    if canonical_json_text(report.get("config")) != canonical_json_text(
+        dict(expected_config)
+    ):
         raise ValueError(f"screening resume report configuration changed: {path}")
+    completed_folds = report.get("completed_folds")
+    total_folds = report.get("total_folds")
     if (
         report.get("trading_authority") is not False
         or report.get("execution_claim") is not False
         or report.get("profitability_claim") is not False
-        or int(report.get("completed_folds", -1)) != int(report.get("total_folds", -2))
+        or type(completed_folds) is not int
+        or type(total_folds) is not int
+        or total_folds <= 0
+        or completed_folds != total_folds
     ):
         raise ValueError(f"screening resume report is incomplete or unsafe: {path}")
     return report
@@ -180,12 +225,33 @@ def run_tape_depth_screening_study(
         ValueError: Design, symbols, controls or retained candidate evidence differs.
     """
 
-    normalized_symbols = tuple(str(symbol).strip().upper() for symbol in symbols)
-    if not normalized_symbols or len(set(normalized_symbols)) != len(normalized_symbols):
-        raise ValueError("screening study symbols are empty or duplicated")
-    folds = int(max_folds)
-    if folds not in {4, 6, 8, 10}:
-        raise ValueError("screening study max_folds must be 4, 6, 8, or 10")
+    normalized_symbols = _admit_tape_symbols(symbols)
+    if type(max_folds) is not int or max_folds not in {4, 6, 8, 10}:
+        raise ValueError("screening study max_folds must be a native 4, 6, 8, or 10")
+    if any(type(value) is not bool for value in (dataset_cache, resume, plan_only)):
+        raise ValueError("screening study switches must be native booleans")
+    if plan_only and resume:
+        raise ValueError("screening study plan_only cannot be combined with resume")
+    if (
+        type(maximum_cached_rows) is not int
+        or maximum_cached_rows < 1
+        or type(minimum_segment_rows) is not int
+        or minimum_segment_rows < 128
+    ):
+        raise ValueError("screening study row controls must be bounded native integers")
+    if progress is not None and not callable(progress):
+        raise ValueError("screening study progress must be callable")
+    compute_backend = _admit_tape_compute_backend(compute_backend)
+    _admit_tape_plan_controls(
+        training_window_days=training_window_days,
+        tuning_window_days=tuning_window_days,
+        calibration_window_days=calibration_window_days,
+        evaluation_window_days=evaluation_window_days,
+        total_latency_ms=total_latency_ms,
+        maximum_rows=maximum_rows,
+        max_folds=max_folds,
+    )
+    folds = max_folds
     resolved_design = Path(design_path).resolve()
     design_payload, design_raw = _read_json_object(
         resolved_design,
@@ -193,12 +259,16 @@ def run_tape_depth_screening_study(
         maximum_bytes=_MAX_DESIGN_BYTES,
     )
     design = validate_experiment_design_payload(design_payload)
+    candidates = tuple(dict(candidate) for candidate in design["candidates"])  # type: ignore[arg-type]
+    admitted_options = tuple(
+        _candidate_options(candidate, total_latency_ms=total_latency_ms)
+        for candidate in candidates
+    )
     destination = Path(output_dir).resolve()
     destination.mkdir(parents=True, exist_ok=True)
-    candidates = tuple(dict(candidate) for candidate in design["candidates"])  # type: ignore[arg-type]
     candidate_plan: list[dict[str, object]] = []
     for candidate in candidates:
-        candidate_id = str(candidate["candidate_id"])
+        candidate_id = candidate["candidate_id"]
         candidate_plan.append(
             {
                 "candidate_id": candidate_id,
@@ -261,9 +331,10 @@ def run_tape_depth_screening_study(
         )
 
     persist("running")
-    for candidate_index, candidate in enumerate(candidates, start=1):
-        candidate_id = str(candidate["candidate_id"])
-        options = _candidate_options(candidate)
+    for candidate_index, (candidate, options) in enumerate(
+        zip(candidates, admitted_options, strict=True), start=1
+    ):
+        candidate_id = candidate["candidate_id"]
         candidate_dir = destination / "candidates" / candidate_id
         report_path = candidate_dir / "report.json"
         expected_config = _expected_report_config(
@@ -299,18 +370,18 @@ def run_tape_depth_screening_study(
                 tuning_window_days=tuning_window_days,
                 calibration_window_days=calibration_window_days,
                 evaluation_window_days=evaluation_window_days,
-                horizon_seconds=int(options["horizon_seconds"]),
+                horizon_seconds=options["horizon_seconds"],
                 total_latency_ms=total_latency_ms,
-                decision_cadence_seconds=int(options["decision_cadence_seconds"]),
-                maximum_depth_age_ms=int(options["maximum_depth_age_ms"]),
+                decision_cadence_seconds=options["decision_cadence_seconds"],
+                maximum_depth_age_ms=options["maximum_depth_age_ms"],
                 maximum_rows=maximum_rows,
                 maximum_cached_rows=maximum_cached_rows,
                 dataset_cache=dataset_cache,
                 study_stage="screening",
                 max_folds=folds,
-                risk_level=str(options["risk_level"]),
-                model_profile=str(options["model_profile"]),
-                feature_set=str(options["feature_set"]),
+                risk_level=options["risk_level"],
+                model_profile=options["model_profile"],
+                feature_set=options["feature_set"],
                 compute_backend=compute_backend,
                 minimum_segment_rows=minimum_segment_rows,
                 resume=resume,
@@ -325,8 +396,12 @@ def run_tape_depth_screening_study(
                 ),
             )
             verify_tape_depth_prequential_report(report_path, report)
-            if report.get("config") != expected_config:
-                raise ValueError("completed screening report differs from its design candidate")
+            if canonical_json_text(report.get("config")) != canonical_json_text(
+                expected_config
+            ):
+                raise ValueError(
+                    "completed screening report differs from its design candidate"
+                )
         report_paths.append(report_path)
         candidate_results.append(
             {

@@ -1036,6 +1036,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share strict local tape depth report decoding and canonical fingerprints.** Use the common strict JSON parser for plan, resume, screening, study, execution-design and confirmation evidence. Reject duplicate and nonfinite numeric fields without changing retained file identities or size-limit diagnostics. Reuse canonical report digests and strict native lowercase digest validation while retaining original normal evidence schemas. The canonical generated report and original static design evidence retains exact identity cc809a98b7a84bb6715576a468f3849322206a6fdaf2c5b1bb2826d077cc55b8.
 
+**Admit complete tape depth screening studies before output.** Share supported symbol and compute request admission with the rolling evaluator. Validate exact study switches, calendar/count limits and every design candidate's registered native parameters before creating a destination. Do not silently coerce an unsupported design field. Compare resume configuration by canonical JSON identity, enforce native completed/total fold counts, and normalize compute requests consistently. Preserve ordinary offline plan identity. The ordinary generated screening study plan evidence retains exact identity fc40519d6b5586cb11b68455bca1721774110d9b81d116c839d79c4f8a1e061f.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

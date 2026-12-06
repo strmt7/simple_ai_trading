@@ -1113,3 +1113,14 @@ resume boundaries, while preserving explicit file-size errors and
 the original canonical report and design digest formats.
 
 [Python 3.11 JSON interoperability](https://docs.python.org/3.11/library/json.html#standard-compliance-and-interoperability)
+
+## Native candidate configuration contracts, reviewed 2026-12-06
+
+The Python typing documentation distinguishes TypedDict key and value
+annotations from runtime validation. A report's canonical JSON identity
+retains scalar distinctions that ordinary Python equality can erase.
+Admit the entire registered native screening request before creating
+output and compare the persisted exact configuration.
+
+[Python 3.14 typing](https://docs.python.org/3.14/library/typing.html#typing.TypedDict) ·
+[Python 3.14 built-in types](https://docs.python.org/3.14/library/stdtypes.html#mapping-types-dict)

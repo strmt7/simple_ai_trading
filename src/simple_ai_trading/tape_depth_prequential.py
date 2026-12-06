@@ -390,6 +390,54 @@ def plan_tape_depth_folds(
     )
 
 
+def _admit_tape_symbols(symbols: Sequence[str]) -> tuple[str, ...]:
+    """Admit and normalize a complete ordered supported symbol selection.
+
+    Args:
+        symbols: Native sequence of unique supported market identifiers.
+
+    Returns:
+        Canonical uppercase symbol identifiers in requested order.
+
+    Raises:
+        ValueError: Symbols are empty, duplicated, unsupported or coercive.
+    """
+    if not isinstance(symbols, Sequence) or isinstance(
+        symbols, (str, bytes, bytearray)
+    ):
+        raise ValueError("tape/depth symbols must be a native symbol sequence")
+    normalized_symbols = tuple(
+        normalize_symbol(_native_tape_symbol(symbol)) for symbol in symbols
+    )
+    if (
+        not normalized_symbols
+        or len(set(normalized_symbols)) != len(normalized_symbols)
+        or any(not is_supported_major_symbol(symbol) for symbol in normalized_symbols)
+    ):
+        raise ValueError("tape/depth symbols are empty, duplicated or unsupported")
+    return normalized_symbols
+
+
+def _admit_tape_compute_backend(compute_backend: str) -> str:
+    """Normalize a registered compute request without probing hardware.
+
+    Args:
+        compute_backend: Requested host-neutral compute backend.
+
+    Returns:
+        Normalized registered backend identifier.
+
+    Raises:
+        ValueError: The backend request is not a supported native string.
+    """
+    if (
+        type(compute_backend) is not str
+        or compute_backend.strip().lower() not in SUPPORTED_COMPUTE_BACKENDS
+    ):
+        raise ValueError("tape/depth compute_backend is unsupported")
+    return compute_backend.strip().lower()
+
+
 def plan_tape_depth_warehouse(
     warehouse: MicrostructureWarehouse,
     *,
@@ -411,19 +459,7 @@ def plan_tape_depth_warehouse(
     """
 
     _admit_tape_plan_controls(**options)
-    if not isinstance(symbols, Sequence) or isinstance(
-        symbols, (str, bytes, bytearray)
-    ):
-        raise ValueError("tape/depth symbols must be a native symbol sequence")
-    normalized_symbols = tuple(
-        normalize_symbol(_native_tape_symbol(symbol)) for symbol in symbols
-    )
-    if (
-        not normalized_symbols
-        or len(set(normalized_symbols)) != len(normalized_symbols)
-        or any(not is_supported_major_symbol(symbol) for symbol in normalized_symbols)
-    ):
-        raise ValueError("tape/depth symbols are empty, duplicated or unsupported")
+    normalized_symbols = _admit_tape_symbols(symbols)
     plans: list[TapeDepthSymbolPlan] = []
     for symbol in normalized_symbols:
         row = warehouse.connect().execute(
@@ -1368,12 +1404,7 @@ def run_tape_depth_prequential(
         raise ValueError(
             "tape/depth run counts and clocks must be native integers within their bounds"
         )
-    if (
-        type(compute_backend) is not str
-        or compute_backend.strip().lower() not in SUPPORTED_COMPUTE_BACKENDS
-    ):
-        raise ValueError("tape/depth compute_backend is unsupported")
-    compute_backend = compute_backend.strip().lower()
+    compute_backend = _admit_tape_compute_backend(compute_backend)
     if selection_lock is not None and not isinstance(selection_lock, (str, Path)):
         raise ValueError("tape/depth selection_lock must be a local path")
     requested_fold_start = 0
