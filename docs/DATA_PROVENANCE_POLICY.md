@@ -1186,6 +1186,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind retained corpus certificates to complete source manifest and aggregate identities.** Share the source admission boundary between both certificates, recompute the original ordered combined flow fingerprint, reconcile native source audit totals and verify manifest clocks. Generated local transactions test invalid evidence. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
 
+**Share exact physical flow invariants and grouped source totals across corpus certificates.** Share finite and nonnegative flow, trade counts, OHLC and age constraints; compare partition counts with source audit metadata and use one grouped fact scan rather than two day fact scans. DuckDB 2.0 numeric isfinite semantics are documented by the upstream reference. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

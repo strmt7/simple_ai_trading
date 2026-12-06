@@ -771,6 +771,92 @@ def _validate_source_manifest(
         raise ValueError(f"{day.period} source-manifest totals differ")
 
 
+def _invalid_flow_sql(prefix: str) -> str:
+    """Build a fixed schema predicate for one registered physical stream."""
+    fields = (
+        "base_volume",
+        "quote_volume",
+        "aggressive_buy_quote",
+        "aggressive_sell_quote",
+        "maximum_aggregate_quote",
+        "squared_aggregate_quote_sum",
+    )
+    numeric = " OR ".join(
+        f"{prefix}_{name} IS NULL OR NOT isfinite({prefix}_{name}) OR {prefix}_{name} < 0"
+        for name in fields
+    )
+    zero = " OR ".join(f"{prefix}_{name} != 0" for name in fields)
+    prices = " OR ".join(
+        f"{prefix}_{name} IS NULL OR NOT isfinite({prefix}_{name}) OR {prefix}_{name} <= 0"
+        for name in ("open", "high", "low", "close")
+    )
+    return f"""(
+        {numeric}
+        OR {prefix}_aggregate_count IS NULL
+        OR {prefix}_constituent_trade_count IS NULL
+        OR {prefix}_last_trade_age_seconds IS NULL
+        OR {prefix}_constituent_trade_count < {prefix}_aggregate_count
+        OR abs({prefix}_aggressive_buy_quote + {prefix}_aggressive_sell_quote
+               - {prefix}_quote_volume) > greatest(1e-8, {prefix}_quote_volume * 1e-10)
+        OR ({prefix}_aggregate_count > 0 AND (
+            {prices}
+            OR {prefix}_high < greatest({prefix}_open, {prefix}_close)
+            OR {prefix}_low > least({prefix}_open, {prefix}_close)
+            OR {prefix}_last_trade_age_seconds != 0))
+        OR ({prefix}_aggregate_count = 0 AND (
+            {zero} OR {prefix}_constituent_trade_count != 0
+            OR {prefix}_last_trade_age_seconds = 0
+            OR {prefix}_open IS DISTINCT FROM {prefix}_close
+            OR {prefix}_high IS DISTINCT FROM {prefix}_close
+            OR {prefix}_low IS DISTINCT FROM {prefix}_close
+            OR ({prefix}_close IS NULL AND {prefix}_last_trade_age_seconds != 4294967295)
+            OR ({prefix}_close IS NOT NULL AND (
+                NOT isfinite({prefix}_close) OR {prefix}_close <= 0
+                OR {prefix}_last_trade_age_seconds = 4294967295))))
+    )"""
+
+
+_PHYSICAL_SUMMARY_SQL = f"""
+    count(*)::UBIGINT, count(DISTINCT second_ms)::UBIGINT,
+    min(second_ms), max(second_ms),
+    count(*) FILTER (WHERE second_ms % 1000 != 0)::UBIGINT,
+    count(*) FILTER (
+        WHERE {_invalid_flow_sql("spot")} OR {_invalid_flow_sql("perpetual")}
+    )::UBIGINT,
+    sum(spot_aggregate_count), sum(spot_constituent_trade_count),
+    sum(perpetual_aggregate_count), sum(perpetual_constituent_trade_count)
+"""
+
+
+def _physical_partition_valid(
+    row: tuple,
+    *,
+    start_ms: int,
+    source_counts: tuple[int, int, int, int],
+) -> bool:
+    """Compare one physical grid and both stream counts to retained source audit."""
+    return row == (
+        SECONDS_PER_DAY,
+        SECONDS_PER_DAY,
+        start_ms,
+        start_ms + (SECONDS_PER_DAY - 1) * 1_000,
+        0,
+        0,
+        *source_counts,
+    )
+
+
+def _source_counts_by_symbol(
+    rows: Sequence[tuple],
+) -> dict[str, tuple[int, int, int, int]]:
+    """Project the already admitted source counts in physical column order."""
+    counts = {(row[2], row[3]): (row[19], row[20]) for row in rows}
+    return {
+        symbol: (*counts["spot", symbol], *counts["futures", symbol])
+        for symbol in sorted({row[3] for row in rows})
+    }
+
+
 class SpotPerpetualCorpusStore:
     """Atomic one-writer storage for verified spot/perpetual flow days."""
 
@@ -1553,69 +1639,22 @@ class SpotPerpetualCorpusStore:
             expected_combined_sha256=manifest[6],
             expected_totals=(manifest[13], manifest[18], manifest[19], manifest[20]),
         )
-        physical = conn.execute(
-            """
-            SELECT count(*)::UBIGINT,
-                   count(DISTINCT symbol)::UBIGINT,
-                   count(*) - count(DISTINCT (symbol, second_ms)),
-                   min(second_ms), max(second_ms),
-                   count(*) FILTER (WHERE second_ms % 1000 != 0)::UBIGINT,
-                   count(*) FILTER (
-                       WHERE spot_base_volume IS NULL OR spot_base_volume < 0
-                          OR spot_quote_volume IS NULL OR spot_quote_volume < 0
-                          OR spot_aggressive_buy_quote IS NULL
-                          OR spot_aggressive_sell_quote IS NULL
-                          OR abs(spot_aggressive_buy_quote + spot_aggressive_sell_quote
-                                 - spot_quote_volume)
-                             > greatest(1e-8, spot_quote_volume * 1e-10)
-                          OR perpetual_base_volume IS NULL OR perpetual_base_volume < 0
-                          OR perpetual_quote_volume IS NULL OR perpetual_quote_volume < 0
-                          OR perpetual_aggressive_buy_quote IS NULL
-                          OR perpetual_aggressive_sell_quote IS NULL
-                          OR abs(perpetual_aggressive_buy_quote
-                                 + perpetual_aggressive_sell_quote
-                                 - perpetual_quote_volume)
-                             > greatest(1e-8, perpetual_quote_volume * 1e-10)
-                          OR (spot_aggregate_count > 0 AND (
-                              spot_open IS NULL OR spot_high IS NULL OR spot_low IS NULL
-                              OR spot_close IS NULL OR spot_low <= 0
-                              OR spot_high < greatest(spot_open, spot_close)
-                              OR spot_low > least(spot_open, spot_close)
-                              OR spot_last_trade_age_seconds != 0))
-                          OR (perpetual_aggregate_count > 0 AND (
-                              perpetual_open IS NULL OR perpetual_high IS NULL
-                              OR perpetual_low IS NULL OR perpetual_close IS NULL
-                              OR perpetual_low <= 0
-                              OR perpetual_high < greatest(perpetual_open, perpetual_close)
-                              OR perpetual_low > least(perpetual_open, perpetual_close)
-                              OR perpetual_last_trade_age_seconds != 0))
-                   )::UBIGINT
-            FROM spot_perpetual_flow_1s WHERE day_id = ?
-            """,
-            [day_id],
-        ).fetchone()
         by_symbol = conn.execute(
-            """
-            SELECT symbol, count(*)::UBIGINT, min(second_ms), max(second_ms)
+            f"""
+            SELECT symbol, {_PHYSICAL_SUMMARY_SQL}
             FROM spot_perpetual_flow_1s WHERE day_id = ?
             GROUP BY symbol ORDER BY symbol
             """,
             [day_id],
         ).fetchall()
-        if physical is None or (
-            int(physical[0]) != expected_rows
-            or int(physical[1]) != len(self.symbols)
-            or int(physical[2]) != 0
-            or int(physical[3]) != day_start_ms
-            or int(physical[4]) != day_start_ms + (SECONDS_PER_DAY - 1) * 1_000
-            or int(physical[5]) != 0
-            or int(physical[6]) != 0
-            or len(by_symbol) != len(self.symbols)
-            or {str(row[0]) for row in by_symbol} != set(self.symbols)
+        source_counts = _source_counts_by_symbol(source_rows)
+        if (
+            len(by_symbol) != len(self.symbols)
+            or {row[0] for row in by_symbol} != set(self.symbols)
             or any(
-                int(row[1]) != SECONDS_PER_DAY
-                or int(row[2]) != day_start_ms
-                or int(row[3]) != day_start_ms + (SECONDS_PER_DAY - 1) * 1_000
+                not _physical_partition_valid(
+                    row[1:], start_ms=day_start_ms, source_counts=source_counts[row[0]]
+                )
                 for row in by_symbol
             )
         ):
@@ -1725,52 +1764,15 @@ class SpotPerpetualCorpusStore:
             )
 
         facts = conn.execute(
-            """
-            SELECT f.day_id, f.symbol, count(*)::UBIGINT,
-                   count(DISTINCT f.second_ms)::UBIGINT,
-                   min(f.second_ms), max(f.second_ms),
-                   count(*) FILTER (WHERE f.second_ms % 1000 != 0)::UBIGINT,
-                   count(*) FILTER (
-                       WHERE f.spot_base_volume IS NULL OR f.spot_base_volume < 0
-                          OR f.spot_quote_volume IS NULL OR f.spot_quote_volume < 0
-                          OR f.spot_aggressive_buy_quote IS NULL
-                          OR f.spot_aggressive_sell_quote IS NULL
-                          OR abs(f.spot_aggressive_buy_quote
-                                 + f.spot_aggressive_sell_quote
-                                 - f.spot_quote_volume)
-                             > greatest(1e-8, f.spot_quote_volume * 1e-10)
-                          OR f.perpetual_base_volume IS NULL
-                          OR f.perpetual_base_volume < 0
-                          OR f.perpetual_quote_volume IS NULL
-                          OR f.perpetual_quote_volume < 0
-                          OR f.perpetual_aggressive_buy_quote IS NULL
-                          OR f.perpetual_aggressive_sell_quote IS NULL
-                          OR abs(f.perpetual_aggressive_buy_quote
-                                 + f.perpetual_aggressive_sell_quote
-                                 - f.perpetual_quote_volume)
-                             > greatest(1e-8, f.perpetual_quote_volume * 1e-10)
-                          OR (f.spot_aggregate_count > 0 AND (
-                              f.spot_open IS NULL OR f.spot_high IS NULL
-                              OR f.spot_low IS NULL OR f.spot_close IS NULL
-                              OR f.spot_low <= 0
-                              OR f.spot_high < greatest(f.spot_open, f.spot_close)
-                              OR f.spot_low > least(f.spot_open, f.spot_close)
-                              OR f.spot_last_trade_age_seconds != 0))
-                          OR (f.perpetual_aggregate_count > 0 AND (
-                              f.perpetual_open IS NULL OR f.perpetual_high IS NULL
-                              OR f.perpetual_low IS NULL OR f.perpetual_close IS NULL
-                              OR f.perpetual_low <= 0
-                              OR f.perpetual_high
-                                 < greatest(f.perpetual_open, f.perpetual_close)
-                              OR f.perpetual_low
-                                 > least(f.perpetual_open, f.perpetual_close)
-                              OR f.perpetual_last_trade_age_seconds != 0))
-                   )::UBIGINT
-            FROM spot_perpetual_flow_1s f
-            JOIN spot_perpetual_flow_day_manifest d USING (day_id)
-            WHERE d.inventory_sha256 = ?
-            GROUP BY f.day_id, f.symbol
-            ORDER BY f.day_id, f.symbol
+            f"""
+            SELECT day_id, symbol, {_PHYSICAL_SUMMARY_SQL}
+            FROM spot_perpetual_flow_1s
+            WHERE day_id IN (
+                SELECT day_id FROM spot_perpetual_flow_day_manifest
+                WHERE inventory_sha256 = ?
+            )
+            GROUP BY day_id, symbol
+            ORDER BY day_id, symbol
             """,
             [inventory_sha256],
         ).fetchall()
@@ -1783,19 +1785,18 @@ class SpotPerpetualCorpusStore:
             (str(row[0]), str(row[1])) for row in facts
         } != expected_fact_keys:
             raise ValueError("Round 72 corpus fact partition set differs")
+        source_counts = {
+            day_id: _source_counts_by_symbol(rows)
+            for day_id, rows in sources_by_day.items()
+        }
         for row in facts:
-            day = expected_days[str(row[0])]
+            day = expected_days[row[0]]
             start_ms = int(
                 datetime.fromisoformat(day.period).replace(tzinfo=UTC).timestamp()
                 * 1_000
             )
-            if (
-                int(row[2]) != SECONDS_PER_DAY
-                or int(row[3]) != SECONDS_PER_DAY
-                or int(row[4]) != start_ms
-                or int(row[5]) != start_ms + (SECONDS_PER_DAY - 1) * 1_000
-                or int(row[6]) != 0
-                or int(row[7]) != 0
+            if not _physical_partition_valid(
+                row[2:], start_ms=start_ms, source_counts=source_counts[row[0]][row[1]]
             ):
                 raise ValueError(f"{day.period} {row[1]} fact partition is invalid")
 

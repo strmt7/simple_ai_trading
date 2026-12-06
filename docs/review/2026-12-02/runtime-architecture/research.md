@@ -1225,3 +1225,9 @@ temporary-alias cleanup failure.
 
 [POSIX.1-2024 link](https://pubs.opengroup.org/onlinepubs/9799919799/functions/link.html) ·
 [Python 3.14 os.link](https://docs.python.org/3.14/library/os.html#os.link)
+
+## Retained physical flow finite-value admission, reviewed 2026-12-06
+
+DuckDB 2.0 documents isfinite(x) as true only for finite floating-point values. Use it alongside explicit null and nonnegative checks in a shared grouped fact predicate. Source audit counts and exact day clocks are reconciled independently.
+
+[DuckDB 2.0 numeric functions](https://duckdb.org/docs/2.0/sql/functions/numeric.html#isfinitex)

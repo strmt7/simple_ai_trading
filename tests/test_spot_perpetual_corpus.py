@@ -807,3 +807,49 @@ def test_manifest_agreement_binds_both_certificates_to_source_identity_and_total
             conn.execute("ROLLBACK")
         assert store.certify_day(day, inventory_sha256=inventory) == certificate
         assert store.certify_corpus(contract) == corpus
+
+
+def test_physical_invariants_reject_invalid_facts_in_day_and_corpus(tmp_path):
+    day, sources = _verified_day(tmp_path)
+    inventory = "a" * 64
+    contract = FrozenFlowContract(
+        design_sha256="b" * 64,
+        inventory_sha256=inventory,
+        inventory_file_sha256="c" * 64,
+        selected_compressed_bytes=day.compressed_bytes,
+        days=(day,),
+    )
+    with SpotPerpetualCorpusStore(
+        tmp_path / "generated.duckdb", memory_limit="512MB", threads=1
+    ) as store:
+        result = store.commit_verified_day(
+            day, inventory_sha256=inventory, sources=sources
+        )
+        conn = store.connect()
+        certificate = store.certify_day(day, inventory_sha256=inventory)
+        corpus = store.certify_corpus(contract)
+        for field, value, second in (
+            ("spot_quote_volume", float("inf"), DAY_START_MS),
+            ("perpetual_maximum_aggregate_quote", float("nan"), DAY_START_MS),
+            ("spot_aggressive_buy_quote", -1.0, DAY_START_MS),
+            ("spot_aggregate_count", 2, DAY_START_MS),
+            ("perpetual_constituent_trade_count", 3, DAY_START_MS),
+            ("spot_close", float("inf"), DAY_START_MS),
+            ("spot_base_volume", 1.0, DAY_START_MS + 1000),
+            ("perpetual_last_trade_age_seconds", 0, DAY_START_MS + 1000),
+            ("spot_close", 999.0, DAY_START_MS + 1000),
+        ):
+            conn.execute("BEGIN TRANSACTION")
+            try:
+                conn.execute(
+                    f"UPDATE spot_perpetual_flow_1s SET {field} = ? WHERE day_id = ? AND symbol = 'BTCUSDT' AND second_ms = ?",
+                    [value, result.day_id, second],
+                )
+                with pytest.raises(ValueError, match="physical spot/perpetual rows"):
+                    store.certify_day(day, inventory_sha256=inventory)
+                with pytest.raises(ValueError, match="fact partition"):
+                    store.certify_corpus(contract)
+            finally:
+                conn.execute("ROLLBACK")
+        assert store.certify_day(day, inventory_sha256=inventory) == certificate
+        assert store.certify_corpus(contract) == corpus
