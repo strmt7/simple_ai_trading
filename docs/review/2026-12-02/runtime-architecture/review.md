@@ -13733,3 +13733,24 @@ All 24 changed executable source lines had coverage, and all
 | Source distribution | `95e36600844b0b9376adda05bf5cd50807bf27353d5c5e7c202e71e34cfa59e0` |
 | Wheel built from source distribution | `df8091e7672d84c2124d1ca2a97dd9d4121b60cbc97a835ce492794ed3f37e0b` |
 | Synthetic software-only parity receipt | `b1283a78103748eeec8fd8ae734541d7970c04807ea49861f7580c5a29ee6178` |
+
+## Bind retained corpus certificates to complete source manifest and aggregate identities
+
+Share the source admission boundary between both certificates, recompute the original ordered combined flow fingerprint, reconcile native source audit totals and verify manifest clocks. Generated local transactions test invalid evidence. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 1118 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 448 supported cases without failures, skips or errors.
+All 26 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `37b40428c8b02133e65018e896dfb192117f7481e56a37f85fb8174c9b142c62` |
+| Locked base JUnit | `f95bd40ee00d2a705353610be92c71f26a9d224528d7526bf31c12ff1245c324` |
+| Installed base wheel JUnit | `8afbfd0994c90e0aec4a7a60caaa82010ccc255b7cfb25e35754452b1df959b0` |
+| Prior-source regression JUnit | `07d6a1781d37c83d60cf60a012d023defc075d74f1100a549edfa3faa3d11a88` |
+| Source distribution | `774ea5cf98dc39f6a414334beab65493a0b0182b83ca24df1e69e7b88ba00ebd` |
+| Wheel built from source distribution | `24c028da9799ec73fad06b976f8fa375e5a2393a41401d6b4d7898761abe1c4a` |
+| Synthetic software-only parity receipt | `b1283a78103748eeec8fd8ae734541d7970c04807ea49861f7580c5a29ee6178` |

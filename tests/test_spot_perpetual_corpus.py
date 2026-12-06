@@ -737,3 +737,73 @@ def test_native_ingest_generated_request_and_progress_path(tmp_path, monkeypatch
     assert result.status == "complete"
     assert len(events) == 24
     assert closed == [True]
+
+
+def test_manifest_agreement_binds_both_certificates_to_source_identity_and_totals(
+    tmp_path,
+):
+    day, sources = _verified_day(tmp_path)
+    inventory = "a" * 64
+    contract = FrozenFlowContract(
+        design_sha256="b" * 64,
+        inventory_sha256=inventory,
+        inventory_file_sha256="c" * 64,
+        selected_compressed_bytes=day.compressed_bytes,
+        days=(day,),
+    )
+    with SpotPerpetualCorpusStore(
+        tmp_path / "generated.duckdb", memory_limit="512MB", threads=1
+    ) as store:
+        store.commit_verified_day(day, inventory_sha256=inventory, sources=sources)
+        conn = store.connect()
+        certificate = store.certify_day(day, inventory_sha256=inventory)
+        corpus = store.certify_corpus(contract)
+        day_id = certificate["day_id"]
+        for table, field, replacement, error in (
+            (
+                "spot_perpetual_flow_day_manifest",
+                "combined_flow_sha256",
+                "d" * 64,
+                "fingerprint",
+            ),
+            ("spot_perpetual_flow_day_manifest", "uncompressed_bytes", 1, "totals"),
+            ("spot_perpetual_flow_source_manifest", "etag", "different", "identity"),
+            (
+                "spot_perpetual_flow_source_manifest",
+                "flow_sha256",
+                "e" * 64,
+                "fingerprint",
+            ),
+            ("spot_perpetual_flow_source_manifest", "source_rows", 0, "identity"),
+            ("spot_perpetual_flow_source_manifest", "uncompressed_bytes", 1, "totals"),
+            ("spot_perpetual_flow_day_manifest", "source_rows", 1, "totals"),
+        ):
+            # Each generated local mutation is reverted inside its transaction.
+            conn.execute("BEGIN TRANSACTION")
+            try:
+                conn.execute(
+                    f"UPDATE {table} SET {field} = ? WHERE day_id = ?",
+                    [replacement, day_id],
+                )
+                for check in (
+                    lambda: store.certify_day(day, inventory_sha256=inventory),
+                    lambda: store.certify_corpus(contract),
+                ):
+                    with pytest.raises(ValueError, match=error):
+                        check()
+            finally:
+                conn.execute("ROLLBACK")
+        conn.execute("BEGIN TRANSACTION")
+        try:
+            conn.execute(
+                "DELETE FROM spot_perpetual_flow_source_manifest WHERE day_id = ? AND symbol = 'BTCUSDT'",
+                [day_id],
+            )
+            with pytest.raises(ValueError, match="source-manifest cardinality"):
+                store.certify_day(day, inventory_sha256=inventory)
+            with pytest.raises(ValueError, match="source-manifest cardinality"):
+                store.certify_corpus(contract)
+        finally:
+            conn.execute("ROLLBACK")
+        assert store.certify_day(day, inventory_sha256=inventory) == certificate
+        assert store.certify_corpus(contract) == corpus

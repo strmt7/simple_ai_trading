@@ -1184,6 +1184,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit complete corpus day and native ingestion controls before request or mutation.** Reject read-only mutation, nonnative bounds and invalid day identities before source operations; retain caller-owned falsey request sessions, native verified records and exact UTC clocks. All request paths are stubbed. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
 
+**Bind retained corpus certificates to complete source manifest and aggregate identities.** Share the source admission boundary between both certificates, recompute the original ordered combined flow fingerprint, reconcile native source audit totals and verify manifest clocks. Generated local transactions test invalid evidence. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

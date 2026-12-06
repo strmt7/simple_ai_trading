@@ -701,6 +701,76 @@ def _fetch_verified_checksum(
     return match.group(1).lower()
 
 
+_SOURCE_MANIFEST_COLUMNS = """
+    day_id, source_contract_sha256, market_type, symbol, period, url,
+    expected_bytes, compressed_bytes, uncompressed_bytes, last_modified, etag,
+    checksum_expected_bytes, checksum_last_modified, checksum_etag,
+    expected_sha256, source_sha256, flow_sha256, raw_archive_retained,
+    source_rows, aggregate_trade_count, constituent_trade_count
+"""
+
+
+def _validate_source_manifest(
+    day: FrozenFlowDay,
+    rows: Sequence[tuple],
+    *,
+    expected_combined_sha256: str,
+    expected_totals: tuple[int, int, int, int],
+) -> None:
+    """Validate complete retained source identities and their day aggregates."""
+    expected = {archive.source_key: archive for archive in day.archives}
+    if len(rows) != len(expected) or {f"{row[2]}:{row[3]}" for row in rows} != set(
+        expected
+    ):
+        raise ValueError(f"{day.period} source-manifest cardinality differs")
+    combined = []
+    totals = [0, 0, 0, 0]
+    for row in rows:
+        key = f"{row[2]}:{row[3]}"
+        archive = expected[key]
+        if (
+            row[1] != archive.contract_sha256
+            or row[4] != archive.period
+            or row[5] != archive.url
+            or row[6] != archive.expected_bytes
+            or row[7] != archive.expected_bytes
+            or row[9] != archive.last_modified
+            or row[10] != archive.etag
+            or row[11] != archive.checksum_expected_bytes
+            or row[12] != archive.checksum_last_modified
+            or row[13] != archive.checksum_etag
+            or not _is_native_sha256(row[14])
+            or row[14] != row[15]
+            or not _is_native_sha256(row[16])
+            or row[17] is not False
+            or any(
+                type(row[index]) is not int or not 0 < row[index] < 2**63
+                for index in (8, 18, 19, 20)
+            )
+            or row[18] != row[19]
+            or row[20] < row[19]
+        ):
+            raise ValueError(f"{day.period} source-manifest identity differs")
+        combined.append(
+            {
+                "expected_sha256": row[14],
+                "flow_sha256": row[16],
+                "source_contract_sha256": row[1],
+                "source_key": key,
+                "source_sha256": row[15],
+            }
+        )
+        for index, value in enumerate((row[8], row[18], row[19], row[20])):
+            totals[index] += value
+    if (
+        _canonical_sha256(sorted(combined, key=lambda value: value["source_key"]))
+        != expected_combined_sha256
+    ):
+        raise ValueError(f"{day.period} combined source-manifest fingerprint differs")
+    if tuple(totals) != expected_totals:
+        raise ValueError(f"{day.period} source-manifest totals differ")
+
+
 class SpotPerpetualCorpusStore:
     """Atomic one-writer storage for verified spot/perpetual flow days."""
 
@@ -1439,7 +1509,8 @@ class SpotPerpetualCorpusStore:
                    inventory_sha256, source_contract_sha256, combined_flow_sha256,
                    source_count, symbol_count, seconds_per_symbol, flow_rows,
                    expected_compressed_bytes, compressed_bytes, uncompressed_bytes,
-                   first_second_ms, last_second_ms, status, is_current
+                   first_second_ms, last_second_ms, status, is_current,
+                   source_rows, aggregate_trade_count, constituent_trade_count
             FROM spot_perpetual_flow_day_manifest WHERE day_id = ?
             """,
             [day_id],
@@ -1469,39 +1540,19 @@ class SpotPerpetualCorpusStore:
         ):
             raise ValueError(f"{day.period} spot/perpetual day manifest is not reusable")
         source_rows = conn.execute(
-            """
-            SELECT source_contract_sha256, market_type, symbol, period, url,
-                   expected_bytes, compressed_bytes, last_modified, etag,
-                   checksum_expected_bytes, checksum_last_modified, checksum_etag,
-                   expected_sha256, source_sha256, flow_sha256, raw_archive_retained
+            f"""
+            SELECT {_SOURCE_MANIFEST_COLUMNS}
             FROM spot_perpetual_flow_source_manifest
             WHERE day_id = ? ORDER BY market_type, symbol
             """,
             [day_id],
         ).fetchall()
-        expected_by_key = {value.source_key: value for value in day.archives}
-        if len(source_rows) != len(expected_by_key):
-            raise ValueError(f"{day.period} source-manifest cardinality differs")
-        for row in source_rows:
-            key = f"{row[1]}:{row[2]}"
-            archive = expected_by_key.get(key)
-            if archive is None or (
-                str(row[0]) != archive.contract_sha256
-                or str(row[3]) != archive.period
-                or str(row[4]) != archive.url
-                or int(row[5]) != archive.expected_bytes
-                or int(row[6]) != archive.expected_bytes
-                or str(row[7]) != archive.last_modified
-                or str(row[8]) != archive.etag
-                or int(row[9]) != archive.checksum_expected_bytes
-                or str(row[10]) != archive.checksum_last_modified
-                or str(row[11]) != archive.checksum_etag
-                or str(row[12]) != str(row[13])
-                or not _SHA256_RE.fullmatch(str(row[12]))
-                or not _SHA256_RE.fullmatch(str(row[14]))
-                or bool(row[15]) is not False
-            ):
-                raise ValueError(f"{day.period} source-manifest identity differs")
+        _validate_source_manifest(
+            day,
+            source_rows,
+            expected_combined_sha256=manifest[6],
+            expected_totals=(manifest[13], manifest[18], manifest[19], manifest[20]),
+        )
         physical = conn.execute(
             """
             SELECT count(*)::UBIGINT,
@@ -1608,7 +1659,8 @@ class SpotPerpetualCorpusStore:
                    combined_flow_sha256, source_count, symbol_count,
                    seconds_per_symbol, flow_rows, expected_compressed_bytes,
                    compressed_bytes, uncompressed_bytes, status, is_current,
-                   schema_version, research_round
+                   schema_version, research_round, first_second_ms, last_second_ms,
+                   source_rows, aggregate_trade_count, constituent_trade_count
             FROM spot_perpetual_flow_day_manifest
             WHERE inventory_sha256 = ? ORDER BY period
             """,
@@ -1621,6 +1673,10 @@ class SpotPerpetualCorpusStore:
         manifest_by_id = {str(row[0]): row for row in manifests}
         for day_id, day in expected_days.items():
             row = manifest_by_id[day_id]
+            start_ms = int(
+                datetime.fromisoformat(day.period).replace(tzinfo=UTC).timestamp()
+                * 1_000
+            )
             if (
                 str(row[1]) != day.period
                 or str(row[2]) != day.month
@@ -1637,43 +1693,36 @@ class SpotPerpetualCorpusStore:
                 or bool(row[13]) is not True
                 or str(row[14]) != SPOT_PERPETUAL_CORPUS_SCHEMA
                 or int(row[15]) != self.research_round
+                or row[16] != start_ms
+                or row[17] != start_ms + (SECONDS_PER_DAY - 1) * 1_000
             ):
                 raise ValueError(f"{day.period} corpus manifest differs")
 
         sources = conn.execute(
-            """
-            SELECT s.day_id, s.market_type, s.symbol, s.source_contract_sha256,
-                   s.expected_bytes, s.compressed_bytes, s.expected_sha256,
-                   s.source_sha256, s.flow_sha256, s.raw_archive_retained
-            FROM spot_perpetual_flow_source_manifest s
-            JOIN spot_perpetual_flow_day_manifest d USING (day_id)
-            WHERE d.inventory_sha256 = ?
-            ORDER BY s.day_id, s.market_type, s.symbol
+            f"""
+            SELECT {_SOURCE_MANIFEST_COLUMNS}
+            FROM spot_perpetual_flow_source_manifest
+            WHERE day_id IN (
+                SELECT day_id FROM spot_perpetual_flow_day_manifest
+                WHERE inventory_sha256 = ?
+            )
+            ORDER BY day_id, market_type, symbol
             """,
             [inventory_sha256],
         ).fetchall()
-        expected_sources = {
-            (day_id, archive.market_type, archive.symbol): archive
-            for day_id, day in expected_days.items()
-            for archive in day.archives
+        sources_by_day: dict[str, list[tuple]] = {
+            day_id: [] for day_id in expected_days
         }
-        if len(sources) != contract.expected_files or {
-            (str(row[0]), str(row[1]), str(row[2])) for row in sources
-        } != set(expected_sources):
-            raise ValueError("Round 72 corpus source-manifest set differs")
         for row in sources:
-            key = (str(row[0]), str(row[1]), str(row[2]))
-            archive = expected_sources[key]
-            if (
-                str(row[3]) != archive.contract_sha256
-                or int(row[4]) != archive.expected_bytes
-                or int(row[5]) != archive.expected_bytes
-                or str(row[6]) != str(row[7])
-                or not _SHA256_RE.fullmatch(str(row[6]))
-                or not _SHA256_RE.fullmatch(str(row[8]))
-                or bool(row[9]) is not False
-            ):
-                raise ValueError("Round 72 corpus source identity differs")
+            sources_by_day[row[0]].append(row)
+        for day_id, day in expected_days.items():
+            row = manifest_by_id[day_id]
+            _validate_source_manifest(
+                day,
+                sources_by_day[day_id],
+                expected_combined_sha256=row[4],
+                expected_totals=(row[11], row[18], row[19], row[20]),
+            )
 
         facts = conn.execute(
             """
@@ -1764,10 +1813,10 @@ class SpotPerpetualCorpusStore:
             [
                 {
                     "day_id": str(row[0]),
-                    "flow_sha256": str(row[8]),
-                    "market_type": str(row[1]),
-                    "source_sha256": str(row[7]),
-                    "symbol": str(row[2]),
+                    "flow_sha256": str(row[16]),
+                    "market_type": str(row[2]),
+                    "source_sha256": str(row[15]),
+                    "symbol": str(row[3]),
                 }
                 for row in sources
             ]
@@ -1781,7 +1830,7 @@ class SpotPerpetualCorpusStore:
             "source_count": len(sources),
             "symbol_count": len(self.symbols),
             "flow_rows": sum(int(row[2]) for row in facts),
-            "compressed_bytes": sum(int(row[5]) for row in sources),
+            "compressed_bytes": sum(row[7] for row in sources),
             "uncompressed_bytes": sum(int(row[11]) for row in manifests),
             "first_period": contract.days[0].period,
             "last_period": contract.days[-1].period,
