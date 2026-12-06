@@ -128,3 +128,122 @@ def test_round72_age_and_exact_trade_target_gates_are_independent() -> None:
     ).shape[0] - 1
     assert not np.any(np.asarray(built["ETHUSDT"]["primary_valid"])[0])
     assert np.any(np.asarray(built["ETHUSDT"]["stress_valid"])[0])
+
+
+@pytest.mark.parametrize(
+    "period", [True, "2024-01-02T03:00:00", "20240102", "2024-1-2", "2024-02-30"]
+)
+def test_price_discovery_day_requires_native_canonical_period(period, monkeypatch):
+    from simple_ai_trading import price_discovery_dataset as dataset
+
+    streams = {key: {} for key in _streams()}
+    monkeypatch.setattr(
+        dataset,
+        "_market_features",
+        lambda *a: pytest.fail("invalid period reached feature build"),
+    )
+    with pytest.raises(ValueError, match="period"):
+        build_price_discovery_day(period=period, flow_by_stream=streams)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "list",
+        "float_count",
+        "masked",
+        "wrong_size",
+        "wrong_dtype",
+        "missing_field",
+        "non_mapping",
+    ],
+)
+def test_price_discovery_day_admits_every_stream_before_feature_build(
+    kind, monkeypatch
+):
+    from simple_ai_trading import price_discovery_dataset as dataset
+
+    stream = _flow(np.ones(SECONDS_PER_DAY, dtype=np.float64))
+    streams = {
+        (market, symbol): dict(stream)
+        for market in ("spot", "futures")
+        for symbol in FLOW_SYMBOLS
+    }
+    last = streams[("futures", FLOW_SYMBOLS[-1])]
+    if kind == "list":
+        last["close"] = last["close"].tolist()
+    elif kind == "float_count":
+        last["aggregate_count"] = last["aggregate_count"].astype(np.float64)
+    elif kind == "masked":
+        last["close"] = np.ma.array(last["close"], mask=False)
+    elif kind == "wrong_size":
+        last["close"] = last["close"][:-1]
+    elif kind == "wrong_dtype":
+        last["close"] = last["close"].astype(np.float32)
+    elif kind == "missing_field":
+        last.pop("close")
+    else:
+        streams[("futures", FLOW_SYMBOLS[-1])] = []
+    monkeypatch.setattr(
+        dataset,
+        "_market_features",
+        lambda *a: pytest.fail("incomplete request reached feature build"),
+    )
+    with pytest.raises(ValueError, match="flow fields|native full-day"):
+        build_price_discovery_day(period=PERIOD, flow_by_stream=streams)
+
+
+def _synthetic_flow_corpus_columns():
+    from simple_ai_trading import price_discovery_dataset as dataset
+    from datetime import UTC, datetime
+
+    start = int(datetime.fromisoformat(PERIOD).replace(tzinfo=UTC).timestamp() * 1000)
+    rows = len(FLOW_SYMBOLS) * SECONDS_PER_DAY
+    columns = {
+        "symbol": np.repeat(np.array(FLOW_SYMBOLS, dtype=object), SECONDS_PER_DAY),
+        "second_ms": np.tile(
+            start + np.arange(SECONDS_PER_DAY, dtype=np.int64) * 1000, len(FLOW_SYMBOLS)
+        ),
+    }
+    numeric = np.full(rows, 100.0, dtype=np.float64)
+    counts = np.ones(rows, dtype=np.uint32)
+    for prefix in ("spot", "perpetual"):
+        for field in dataset._FLOW_FIELDS:
+            columns[f"{prefix}_{field}"] = (
+                counts if dataset._flow_field_dtype(field) == np.uint32 else numeric
+            )
+    return columns
+
+
+def _read_synthetic_flow_corpus(columns):
+    from simple_ai_trading import price_discovery_dataset as dataset
+
+    class Day:
+        period = PERIOD
+
+        def contract_sha256(self, inventory):
+            assert inventory == "a" * 64
+            return "b" * 64
+
+    class Store:
+        def connect(self):
+            return self
+
+        def execute(self, query, params):
+            assert "ORDER BY symbol, second_ms" in query
+            assert params == ["b" * 64]
+            return self
+
+        def fetchnumpy(self):
+            return columns
+
+    return dataset._load_flow_day(Store(), Day(), inventory_sha256="a" * 64)
+
+
+def test_price_discovery_corpus_loads_registered_numeric_field_dtypes():
+    columns = _synthetic_flow_corpus_columns()
+    result = _read_synthetic_flow_corpus(columns)
+    for stream in result.values():
+        assert stream["open"].dtype == np.float64
+        assert stream["aggregate_count"].dtype == np.uint32
+        assert stream["last_trade_age_seconds"].shape == (SECONDS_PER_DAY,)

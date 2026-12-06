@@ -39,7 +39,7 @@ from .spot_perpetual_corpus import (
     FrozenFlowDay,
     SpotPerpetualCorpusStore,
 )
-from .spot_perpetual_flow import FLOW_SYMBOLS, SECONDS_PER_DAY
+from .spot_perpetual_flow import FLOW_SYMBOLS, SECONDS_PER_DAY, _period_bounds_ms
 
 
 PRICE_DISCOVERY_DATASET_SCHEMA = "round-072-price-discovery-dataset-v1"
@@ -62,6 +62,22 @@ _FLOW_FIELDS = (
     "squared_aggregate_quote_sum",
     "last_trade_age_seconds",
 )
+
+_COUNT_FLOW_FIELDS = frozenset(
+    ("aggregate_count", "constituent_trade_count", "last_trade_age_seconds")
+)
+
+
+def _flow_field_dtype(field: str):
+    """Resolve the retained native numeric dtype of a registered flow field.
+
+    Args:
+        field: Registered one-second flow field.
+
+    Returns:
+        Unsigned 32-bit count/age dtype or binary64 numeric dtype.
+    """
+    return np.uint32 if field in _COUNT_FLOW_FIELDS else np.float64
 
 
 def _canonical_json(value: object) -> str:
@@ -671,24 +687,33 @@ def build_price_discovery_day(
         for market_type in ("spot", "futures")
         for symbol in FLOW_SYMBOLS
     }
-    if set(flow_by_stream) != required:
+    if not isinstance(flow_by_stream, Mapping) or set(flow_by_stream) != required:
         raise ValueError("Round 72 day requires all six spot/perpetual streams")
+    if type(period) is not str:
+        raise ValueError("Round 72 day period must be a native YYYY-MM-DD string")
     try:
-        day_start_ms = int(
-            datetime.fromisoformat(period).replace(tzinfo=UTC).timestamp() * 1_000
-        )
+        day_start_ms, _ = _period_bounds_ms(period)
     except ValueError as exc:
         raise ValueError("Round 72 day period is invalid") from exc
+    for key, values in flow_by_stream.items():
+        if not isinstance(values, Mapping) or set(values) != set(_FLOW_FIELDS):
+            raise ValueError(f"{key} Round 72 flow fields differ")
+        if any(
+            not isinstance(value, np.ndarray)
+            or isinstance(value, np.ma.MaskedArray)
+            or value.shape != (SECONDS_PER_DAY,)
+            or value.dtype != _flow_field_dtype(field)
+            for field, value in values.items()
+        ):
+            raise ValueError(
+                f"{key} Round 72 flow arrays differ from the native full-day contract"
+            )
     anchors = _day_anchors()
     absolute_anchors = day_start_ms + anchors * 1_000
     clock = _clock_features(absolute_anchors)
-    market_blocks: dict[tuple[str, str], _MarketFeatures] = {}
-    for key, values in flow_by_stream.items():
-        if set(values) != set(_FLOW_FIELDS):
-            raise ValueError(f"{key} Round 72 flow fields differ")
-        if any(np.asarray(value).shape != (SECONDS_PER_DAY,) for value in values.values()):
-            raise ValueError(f"{key} Round 72 flow arrays do not span one day")
-        market_blocks[key] = _market_features(values, anchors)
+    market_blocks = {
+        key: _market_features(values, anchors) for key, values in flow_by_stream.items()
+    }
     perpetual_blocks = [
         market_blocks[("futures", symbol)] for symbol in FLOW_SYMBOLS
     ]
@@ -774,16 +799,7 @@ def _load_flow_day(
         for market_type, prefix in (("spot", "spot"), ("futures", "perpetual")):
             values: dict[str, np.ndarray] = {}
             for field in _FLOW_FIELDS:
-                dtype = (
-                    np.uint32
-                    if field
-                    in {
-                        "aggregate_count",
-                        "constituent_trade_count",
-                        "last_trade_age_seconds",
-                    }
-                    else np.float64
-                )
+                dtype = _flow_field_dtype(field)
                 values[field] = _plain_array(
                     result[f"{prefix}_{field}"][selected], dtype=dtype
                 )
