@@ -1002,3 +1002,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Admit native resampling populations and reject nonfinite derived statistics.** Share native nonnegative integer and finite float64 population admission. Verify paired loss, block sums, permutation and bootstrap arithmetic before accepting derived statistics. Preserve ordinary random draws and exact output identities. The generated paired loss, bootstrap and report evidence retains exact identity bd1c7ab29b95a54c43e26f2945c8eb43529385f17cce12415f12657652b4a98f.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-native-resampling-populations-and-reject-nonfinite-derived-statistics)
+
+**Document depth stress example and statistical screen interfaces.** Standardize seven distinct depth stress public interfaces including the two revised statistical boundaries, five newly documented in this documentation-only batch. The maintained public contract inventory covers 646 distinct interfaces across 74 modules. Preserve executable ASTs.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-depth-stress-example-and-statistical-screen-interfaces)

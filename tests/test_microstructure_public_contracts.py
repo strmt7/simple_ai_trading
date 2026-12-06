@@ -84,6 +84,7 @@ _PUBLIC_MODULES = (
     "tape_depth_execution_confirmation",
     "tape_depth_study",
     "model_experiment",
+    "depth_stress_screen",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 

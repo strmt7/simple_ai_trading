@@ -66,6 +66,17 @@ def _month_ordinals(timestamp_ms: np.ndarray) -> np.ndarray:
 
 
 def utc_month_label(month_ordinal: int) -> str:
+    """Convert a Unix-epoch-relative month ordinal to its UTC calendar label.
+
+    Args:
+        month_ordinal: Months elapsed since January 1970.
+
+    Returns:
+        Calendar month in YYYY-MM representation.
+
+    Raises:
+        ValueError: The ordinal cannot be represented as a calendar month.
+    """
     value = int(month_ordinal)
     try:
         return str(np.datetime64("1970-01", "M") + np.timedelta64(value, "M"))
@@ -107,10 +118,20 @@ class DepthStressPanel:
 
     @property
     def month_ordinals(self) -> np.ndarray:
+        """Derive UTC calendar month identifiers for retained snapshots.
+
+        Returns:
+            Int64 vector of month ordinals relative to January 1970.
+        """
         return _month_ordinals(self.timestamp_ms)
 
     @property
     def panel_sha256(self) -> str:
+        """Compute the source-bound exact depth descriptor panel fingerprint.
+
+        Returns:
+            Lowercase SHA-256 of the registered metadata and ordered clock/descriptor bytes.
+        """
         digest = hashlib.sha256(
             _canonical_json(
                 {
@@ -198,6 +219,18 @@ class DepthStressExamples:
         *,
         rows: Sequence[int] | np.ndarray | None = None,
     ) -> np.ndarray:
+        """Insert registered pre-state codes into the retained causal feature population.
+
+        Args:
+            pre_states: Aligned state codes zero, one or two for each complete example.
+            rows: Optional ordered row indexes; omission selects the complete population.
+
+        Returns:
+            Float32 matrix in registered descriptor/state/clock feature order.
+
+        Raises:
+            ValueError: State or row index population is invalid.
+        """
         states = np.asarray(pre_states, dtype=np.int8)
         if states.shape != (len(self.anchor_time_ms),) or np.any(
             (states < 0) | (states > 2)
@@ -277,7 +310,21 @@ def build_depth_stress_examples(
     maximum_snapshot_age_seconds: int = 45,
     maximum_gap_seconds: int = 90,
 ) -> DepthStressExamples:
-    """Build non-overlapping causal examples without crossing month or data gaps."""
+    """Build non-overlapping causal examples without crossing month or data gaps.
+
+    Args:
+        panel: Source-bound immutable depth snapshot panel.
+        horizon_seconds: Registered observation horizon in seconds, 60 or 300.
+        maximum_snapshot_age_seconds: Inclusive tolerated snapshot age in seconds.
+        maximum_gap_seconds: Largest contiguous source gap in seconds.
+
+    Returns:
+        Immutable aligned anchor/pre/post indexes, UTC identifiers, causal
+        descriptors and exact source-bound example fingerprint.
+
+    Raises:
+        ValueError: Timing contract or complete causal example population is invalid.
+    """
 
     horizon = int(horizon_seconds)
     maximum_age = int(maximum_snapshot_age_seconds)
