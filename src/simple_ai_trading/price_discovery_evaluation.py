@@ -42,6 +42,9 @@ from .price_discovery_spec import (
     load_round72_implementation,
 )
 from .spot_perpetual_flow import FLOW_SYMBOLS
+from .spot_perpetual_corpus import (
+    validate_frozen_round72_certificate as _validated_corpus_certificate,
+)
 
 
 PRICE_DISCOVERY_EVALUATION_SCHEMA = "round-072-price-discovery-evaluation-v1"
@@ -1003,60 +1006,6 @@ def _model_summaries(run: PriceDiscoveryPredictionRun) -> list[dict[str, object]
         }
         for block in run.blocks
     ]
-
-
-def _validated_corpus_certificate(
-    certificate: Mapping[str, object],
-    *,
-    inventory_sha256: str,
-) -> tuple[dict[str, object], str]:
-    """Admit the exact frozen corpus certificate without coercive metadata.
-
-    Args:
-        certificate: Native persisted source population certificate.
-        inventory_sha256: Expected frozen lowercase inventory identity.
-
-    Returns:
-        Verified independent certificate mapping and canonical SHA-256 digest.
-
-    Raises:
-        ValueError: Certificate identity, counts, dates or native fields differ.
-    """
-    if not isinstance(certificate, Mapping) or not _is_native_sha256(inventory_sha256):
-        raise ValueError("Round 72 corpus certificate or inventory identity is invalid")
-    value = dict(certificate)
-    counts = {
-        "research_round": 72,
-        "day_count": 69,
-        "source_count": 414,
-        "symbol_count": 3,
-        "flow_rows": 17_884_800,
-        "compressed_bytes": 5_964_131_852,
-    }
-    if (
-        value.get("schema_version") != "spot-perpetual-corpus-certificate-v1"
-        or value.get("status") != "complete"
-        or not _is_native_sha256(value.get("inventory_sha256"))
-        or value.get("inventory_sha256") != inventory_sha256
-        or any(
-            type(value.get(name)) is not int or value[name] != expected
-            for name, expected in counts.items()
-        )
-        or type(value.get("uncompressed_bytes")) is not int
-        or not counts["compressed_bytes"] < value["uncompressed_bytes"] < 2**63
-        or value.get("first_period") != "2020-10-19"
-        or value.get("last_period") != "2026-06-01"
-        or any(
-            not _is_native_sha256(value.get(name))
-            for name in ("manifest_fingerprint", "source_fingerprint")
-        )
-    ):
-        raise ValueError("Round 72 corpus certificate is invalid")
-    try:
-        digest = _canonical_sha256(value)
-    except (ValueError, TypeError, OverflowError) as exc:
-        raise ValueError("Round 72 corpus certificate is invalid") from exc
-    return value, digest
 
 
 def _report_number(value: object) -> float:

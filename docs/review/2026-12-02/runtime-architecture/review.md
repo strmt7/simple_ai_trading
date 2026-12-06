@@ -13399,3 +13399,24 @@ All 9 changed executable source lines had coverage, and all
 | Source distribution | `10ca0184165bba4db1eba659b0468b301a57fdd51bd81e21daf5014d8a1c0dbe` |
 | Wheel built from source distribution | `816e8f652a5d05483e9fec03a587e5a8d38a6377f5b5f2d0b182721b5ef31ca5` |
 | Synthetic software-only parity receipt | `330bcf0e113097c865c55493592f1ab4bf4e8fb1f37ca47693153b297fbc342b` |
+
+## Centralize frozen Round 72 certificate admission and correct the actual selected endpoint
+
+Move the shared source certificate validator to the corpus contract and retain the evaluation compatibility alias. Correct the final selected day from June 1 to June 22 using the original static inventory; update synthetic fixtures and compare unchanged numerical report populations separately from the intentional certificate metadata correction. Corrected the selected ending day from 2026-06-01 to 2026-06-22 against the static original inventory. The complete generated report excluding only the intentionally corrected certificate and its two enclosing fingerprints retains exact identity 8b7b3615b9664780c0fa6f02e40a1ca43052a063e0d52912d508ed55aad24ec5. No original economic population was read.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 971 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 417 supported cases without failures, skips or errors.
+All 14 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `29a4847ed3db0ed62185e5683c9673e4ecc91a8d4815bc043c880388db454a06` |
+| Locked base JUnit | `1cbd3ec98c1c5238990a0c65053edf9507f570d775a875d405e7dbe1950d6751` |
+| Installed base wheel JUnit | `2d478248a13e8b38618001d68bef3cd2a44f77f1eb5ff42fd98fa576973aa149` |
+| Prior-source regression JUnit | `a3d0a412f7a976344bcc32947dcd48f2adc9408487ccea89c15734031001450e` |
+| Source distribution | `a418450c51f4e2aa24a8335725e040528af4ca22810cc647ebeadc4a31d29ead` |
+| Wheel built from source distribution | `2258d3d480664c08d0f9995509f3523fb18673dff8424a8771b6ffe509aced49` |
+| Synthetic software-only parity receipt | `966ce241ae473bbc77198d52a979beb98fbb46a00665d7c4beb765414bf58a3f` |

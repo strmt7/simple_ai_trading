@@ -291,3 +291,37 @@ def test_checksum_sidecar_is_bound_to_frozen_metadata_and_filename() -> None:
     Response.headers["ETag"] = '"different"'
     with pytest.raises(ValueError, match="ETag differs"):
         _fetch_verified_checksum(Session(), archive, timeout_seconds=10.0)
+
+
+def test_round72_certificate_endpoints_match_exact_frozen_source_calendar():
+    from simple_ai_trading.spot_perpetual_corpus import (
+        validate_frozen_round72_certificate,
+    )
+
+    contract = load_frozen_round72_contract(DESIGN_PATH, INVENTORY_PATH)
+    certificate = {
+        "schema_version": "spot-perpetual-corpus-certificate-v1",
+        "research_round": 72,
+        "inventory_sha256": contract.inventory_sha256,
+        "status": "complete",
+        "day_count": len(contract.days),
+        "source_count": contract.expected_files,
+        "symbol_count": len(contract.symbols),
+        "flow_rows": contract.expected_rows,
+        "compressed_bytes": contract.selected_compressed_bytes,
+        "uncompressed_bytes": contract.selected_compressed_bytes * 2,
+        "first_period": contract.days[0].period,
+        "last_period": contract.days[-1].period,
+        "manifest_fingerprint": "a" * 64,
+        "source_fingerprint": "b" * 64,
+    }
+    assert certificate["last_period"] == "2026-06-22"
+    admitted, _ = validate_frozen_round72_certificate(
+        certificate, inventory_sha256=contract.inventory_sha256
+    )
+    assert admitted == certificate
+    with pytest.raises(ValueError, match="corpus certificate"):
+        validate_frozen_round72_certificate(
+            certificate | {"last_period": "2026-06-01"},
+            inventory_sha256=contract.inventory_sha256,
+        )

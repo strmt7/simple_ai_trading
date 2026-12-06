@@ -32,7 +32,7 @@ def _certificate() -> dict[str, object]:
         "compressed_bytes": 5_964_131_852,
         "uncompressed_bytes": 10_000_000_000,
         "first_period": "2020-10-19",
-        "last_period": "2026-06-01",
+        "last_period": "2026-06-22",
         "manifest_fingerprint": "a" * 64,
         "source_fingerprint": "b" * 64,
     }

@@ -49,7 +49,7 @@ def _certificate() -> dict[str, object]:
         "compressed_bytes": 5_964_131_852,
         "uncompressed_bytes": 10_000_000_000,
         "first_period": "2020-10-19",
-        "last_period": "2026-06-01",
+        "last_period": "2026-06-22",
         "manifest_fingerprint": "b" * 64,
         "source_fingerprint": "c" * 64,
     }
@@ -1309,3 +1309,45 @@ def test_price_fold_baseline_fills_one_exact_allocated_vector(monkeypatch):
     )
     assert actual.dtype == expected.dtype
     assert actual.tobytes() == expected.tobytes()
+
+
+def test_round72_corpus_certificate_validation_has_one_source_contract():
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+    from simple_ai_trading import spot_perpetual_corpus as corpus
+
+    assert (
+        evaluation._validated_corpus_certificate
+        is corpus.validate_frozen_round72_certificate
+    )
+    certificate = _certificate()
+    admitted, identity = corpus.validate_frozen_round72_certificate(
+        certificate, inventory_sha256=certificate["inventory_sha256"]
+    )
+    assert admitted == certificate and admitted is not certificate
+    assert (
+        identity
+        == hashlib.sha256(
+            json.dumps(
+                certificate, sort_keys=True, separators=(",", ":"), allow_nan=False
+            ).encode()
+        ).hexdigest()
+    )
+
+
+def test_round72_certificate_matches_frozen_source_period():
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+    from simple_ai_trading.spot_perpetual_corpus import load_frozen_round72_contract
+
+    contract = load_frozen_round72_contract(
+        ROOT
+        / "docs/model-research/action-value/round-072-spot-perpetual-price-discovery-design.json",
+        ROOT
+        / "docs/model-research/action-value/round-072-spot-perpetual-inventory.json",
+    )
+    certificate = _certificate()
+    assert certificate["first_period"] == contract.days[0].period
+    assert certificate["last_period"] == contract.days[-1].period == "2026-06-22"
+    admitted, _ = evaluation._validated_corpus_certificate(
+        certificate, inventory_sha256=contract.inventory_sha256
+    )
+    assert admitted == certificate

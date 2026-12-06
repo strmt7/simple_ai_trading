@@ -1156,6 +1156,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit exact native Round 72 ingestion backend resource and retry controls.** Validate native memory, thread, retry, heartbeat, timeout and uncompressed-size controls before source loading; reuse normalized values throughout. Exercise retry and final publication only with fully stubbed local source operations. The generated fully stubbed ingestion and static contract evidence retains exact identity 18b2e7de4526ab673ef2b7a025e24c6f25e015db6696ed14d8bf7db48b4a6ec3.
 
+**Centralize frozen Round 72 certificate admission and correct the actual selected endpoint.** Move the shared source certificate validator to the corpus contract and retain the evaluation compatibility alias. Correct the final selected day from June 1 to June 22 using the original static inventory; update synthetic fixtures and compare unchanged numerical report populations separately from the intentional certificate metadata correction. Corrected the selected ending day from 2026-06-01 to 2026-06-22 against the static original inventory. The complete generated report excluding only the intentionally corrected certificate and its two enclosing fingerprints retains exact identity 8b7b3615b9664780c0fa6f02e40a1ca43052a063e0d52912d508ed55aad24ec5. No original economic population was read.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
