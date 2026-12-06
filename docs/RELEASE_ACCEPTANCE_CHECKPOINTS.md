@@ -1055,3 +1055,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Stream exact depth stress threshold fit evidence and admit finite derived quantiles.** Reuse bounded little-endian payload writing for the original shape-prefixed threshold fingerprint and admit finite quantiles before digesting. Preserve exact training-only generated threshold and model identities. The generated threshold fitting and CPU report evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#stream-exact-depth-stress-threshold-fit-evidence-and-admit-finite-derived-quantiles)
+
+**Admit exact native multiclass probabilities and finite transition totals.** Check matrix shape before exact float64 admission, reject lossy extended precision and nonfinite aggregate transition sums before normalization. Preserve original ordinary native probability and generated CPU report identities. The generated native probabilities and CPU report evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-exact-native-multiclass-probabilities-and-finite-transition-totals)

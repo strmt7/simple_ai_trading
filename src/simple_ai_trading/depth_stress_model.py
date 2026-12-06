@@ -82,15 +82,15 @@ def _state_array(values: Sequence[int] | np.ndarray, *, label: str) -> np.ndarra
 
 
 def _probability_matrix(values: np.ndarray, *, rows: int) -> np.ndarray:
-    admitted = _real_numeric_array(values, 2, "depth-stress probabilities are invalid")
-    probabilities = np.asarray(admitted, dtype=np.float64)
-    if (
-        probabilities.shape != (rows, _STATE_COUNT)
-        or not np.all(np.isfinite(probabilities))
-        or np.any(probabilities < 0.0)
-        or np.any(probabilities > 1.0)
-    ):
-        raise ValueError("depth-stress probabilities are invalid")
+    label = "depth-stress probabilities are invalid"
+    admitted = _real_numeric_array(values, 2, label)
+    if admitted.shape != (rows, _STATE_COUNT):
+        raise ValueError(label)
+    probabilities = _exact_float64_vector(admitted.reshape(-1), label).reshape(
+        admitted.shape
+    )
+    if np.any(probabilities < 0.0) or np.any(probabilities > 1.0):
+        raise ValueError(label)
     totals = np.sum(probabilities, axis=1)
     if not np.allclose(totals, 1.0, rtol=0.0, atol=1.0e-8):
         raise ValueError("depth-stress probability rows must sum to one")
@@ -484,7 +484,10 @@ def fit_depth_transition_probabilities(
         marginal = np.full(_STATE_COUNT, float(alpha), dtype=np.float64)
         np.add.at(marginal, post[indexes], 1.0)
         counts[:] = marginal
-    probabilities = counts / np.sum(counts, axis=1, keepdims=True)
+    with np.errstate(over="ignore", invalid="ignore"):
+        totals = np.sum(counts, axis=1, keepdims=True)
+    _require_finite_values(totals, "depth-stress transition totals are non-finite")
+    probabilities = counts / totals
     return _probability_matrix(probabilities, rows=_STATE_COUNT)
 
 

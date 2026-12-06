@@ -523,3 +523,22 @@ def test_depth_threshold_fit_rejects_nonfinite_derived_quantile(monkeypatch):
     monkeypatch.setattr(np, "quantile", lambda *args, **kwargs: np.full(3, np.inf))
     with pytest.raises(ValueError, match="derived thresholds are non-finite"):
         model.fit_depth_stress_thresholds(_descriptors(), np.arange(90))
+
+
+def test_depth_probability_rows_reject_inexact_extended_float_population():
+    if np.finfo(np.longdouble).nmant <= np.finfo(np.float64).nmant:
+        pytest.skip("extended precision is not available on this platform")
+    probabilities = np.asarray([[0.5, 0.25, 0.25]], dtype=np.longdouble)
+    probabilities[0, 0] = np.nextafter(probabilities[0, 0], np.longdouble(1))
+    with pytest.raises(ValueError, match="probabilities are invalid"):
+        depth_stress_loss_rows([0], probabilities)
+
+
+def test_depth_transition_rejects_nonfinite_derived_totals():
+    with pytest.raises(ValueError, match="transition totals are non-finite"):
+        fit_depth_transition_probabilities([0], [0], alpha=1e308)
+
+
+def test_depth_probability_rows_reject_mismatched_matrix_shape():
+    with pytest.raises(ValueError, match="probabilities are invalid"):
+        depth_stress_loss_rows([0, 1], np.asarray([[0.5, 0.25, 0.25]]))

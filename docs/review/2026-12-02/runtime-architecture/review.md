@@ -12895,3 +12895,24 @@ All 6 changed executable application lines had coverage, and all
 | Source distribution | `db3da3c67dadb834b4084bbbc8caea8428878e835b4682e5dc03f6122e3effdf` |
 | Wheel built from source distribution | `0e06f62040b1c90356cab2a0a6d34aa765fad3649b8b9e003c3b0a2f61fb9af1` |
 | Synthetic software-only parity receipt | `be940e75ab842d2be0b2e19090daa1f1a4ec568b38db6f3b0c0f927eb1d34f73` |
+
+## Admit exact native multiclass probabilities and finite transition totals
+
+Check matrix shape before exact float64 admission, reject lossy extended precision and nonfinite aggregate transition sums before normalization. Preserve original ordinary native probability and generated CPU report identities. The generated native probabilities and CPU report evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 815 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 394 supported cases without failures, skips or errors.
+All 11 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `705ceb8b49caf8004844b9fa5656fe5af28b02c5ab0023326f200b1bbf9982b2` |
+| Locked base JUnit | `0830b3a36776030ba943ccb57d02d548f3ef92300eabdfc63d904d8a4af5d950` |
+| Installed base wheel JUnit | `9b5646b65c9606d304d9dab2a14fd323b2356e3bb1f5df0c949ee02cffdfdebe` |
+| Prior-source regression JUnit | `a600214a09156f219eea28a98c44be7a862b2cd4f923afd26264c822a35a30bf` |
+| Source distribution | `a69274e5745adc8f86db9396233b3ed5a0c57e91d5138e2c0bf68a7113cf9464` |
+| Wheel built from source distribution | `ebf8286076f8ab3c2df76902a258ce585b8ecdc8bf914400325f853ceac4d113` |
+| Synthetic software-only parity receipt | `be940e75ab842d2be0b2e19090daa1f1a4ec568b38db6f3b0c0f927eb1d34f73` |
