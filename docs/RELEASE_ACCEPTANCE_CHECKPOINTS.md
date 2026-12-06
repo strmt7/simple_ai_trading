@@ -1075,3 +1075,6 @@ The `fac77bfe` exact selected CPU checkpoint completed 17,235 cases with
 17,147 passing, 80 skipped, eight original-input failures and zero
 errors. The unchanged failure identity matches the previous source scope.
 [Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-complete-causal-depth-stress-model-contracts)
+
+**Bound price discovery evaluation to one component loss population at a time.** Compare each exact symbol/horizon component immediately after its four registered layer and head reports while preserving original report and family order, deterministic seeds and progress identities. Retain only comparison loss/day arrays and release completed components before the next. Generated complete bounded component report evidence retains exact digest 6d9a54226fcb91f6538006b02009892b1b3389b9c8c9cd917a75da808f627d83. Three software-only samples per implementation on 221,184 generated rows: component_report median 588.735 to 478.257 ms, traced peak 8,918,371 to 1,642,579 bytes.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bound-price-discovery-evaluation-to-one-component-loss-population-at-a-time)

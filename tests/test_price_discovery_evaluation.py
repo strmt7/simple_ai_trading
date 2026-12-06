@@ -910,3 +910,48 @@ def test_price_discovery_component_reasons_cover_each_failed_gate(
         "Spearman_day_bootstrap_lower_not_above_0",
     ]
     assert evaluation._component_reasons(binary, continuous) == expected
+
+
+def test_price_evaluation_releases_completed_component_loss_populations(monkeypatch):
+    import weakref
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    original = evaluation._binary_layer_report
+    first = None
+    completed = 0
+
+    def recording(*args, **kwargs):
+        nonlocal first, completed
+        if completed == 2:
+            assert first() is None, "completed component losses retained"
+        report, arrays = original(*args, **kwargs)
+        if completed == 0:
+            first = weakref.ref(arrays["log_loss"])
+        completed += 1
+        return report, arrays
+
+    monkeypatch.setattr(evaluation, "_binary_layer_report", recording)
+    report = evaluate_price_discovery_primary(
+        _run(paired_improves=True),
+        implementation_path=IMPLEMENTATION,
+        corpus_certificate=_certificate(),
+    )
+    assert completed == 18
+    assert report["primary_gate_passed"] is True
+
+
+def test_price_feature_comparison_retains_degenerate_zero_loss_baseline():
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    days = np.arange(30, dtype=np.int32)
+    result = evaluation._feature_comparison(
+        {"mean_squared_error": np.zeros(30), "utc_day": days},
+        {"mean_squared_error": np.ones(30), "utc_day": days},
+        key=("BTCUSDT", 30, "continuous_return_bps", "mean_squared_error"),
+        index=2,
+        permutation_draws=100,
+    )
+    assert result["degenerate_baseline"] is True
+    assert result["relative_improvement"] is None
+    assert result["one_sided_p_value"] == 1.0
+    assert result["blocks"] == 30

@@ -1107,6 +1107,63 @@ def _ordered_report_rows(
     return value
 
 
+def _feature_comparison(
+    baseline: Mapping[str, np.ndarray],
+    challenger: Mapping[str, np.ndarray],
+    *,
+    key: tuple[str, int, str, str],
+    index: int,
+    permutation_draws: int,
+) -> dict[str, object]:
+    """Compare one admitted paired feature-layer loss population.
+
+    Args:
+        baseline: Exact pooled perpetual-only loss and UTC-day arrays.
+        challenger: Aligned paired-layer loss and UTC-day arrays.
+        key: Registered symbol, horizon, head and metric identity.
+        index: Exact family position defining the deterministic seed.
+        permutation_draws: Registered blocked permutation draw count.
+
+    Returns:
+        Native paired comparison evidence including degenerate-baseline status.
+    """
+    symbol, horizon, head, metric = key
+    baseline_mean = float(np.mean(baseline[metric]))
+    challenger_mean = float(np.mean(challenger[metric]))
+    if baseline_mean > 0.0:
+        comparison_payload: dict[str, object] = asdict(
+            paired_blocked_permutation_test(
+                baseline[metric],
+                challenger[metric],
+                baseline["utc_day"],
+                draws=permutation_draws,
+                seed=ROUND72_SEED + index,
+            )
+        )
+        comparison_payload["degenerate_baseline"] = False
+    else:
+        comparison_payload = {
+            "rows": len(baseline[metric]),
+            "blocks": len(np.unique(baseline["utc_day"])),
+            "baseline_mean_loss": baseline_mean,
+            "challenger_mean_loss": challenger_mean,
+            "mean_loss_difference": challenger_mean - baseline_mean,
+            "relative_improvement": None,
+            "one_sided_p_value": 1.0,
+            "permutation_draws": permutation_draws,
+            "seed": ROUND72_SEED + index,
+            "degenerate_baseline": True,
+        }
+    return {
+        "family_index": index,
+        "symbol": symbol,
+        "horizon_seconds": horizon,
+        "head": head,
+        "metric": metric,
+        **comparison_payload,
+    }
+
+
 def evaluate_price_discovery_primary(
     run: PriceDiscoveryPredictionRun,
     *,
@@ -1165,7 +1222,7 @@ def evaluate_price_discovery_primary(
     groups = _paired_fold_groups(run)
 
     layer_reports: list[dict[str, object]] = []
-    cache: dict[tuple[str, int, str, str], dict[str, np.ndarray]] = {}
+    comparisons: list[dict[str, object]] = []
     report_by_key: dict[tuple[str, int, str, str], dict[str, object]] = {}
     total_groups = len(FLOW_SYMBOLS) * len(HORIZONS_SECONDS) * len(
         PRIMARY_FEATURE_LAYERS
@@ -1173,6 +1230,7 @@ def evaluate_price_discovery_primary(
     completed = 0
     for symbol in FLOW_SYMBOLS:
         for horizon in HORIZONS_SECONDS:
+            cache: dict[tuple[str, str], dict[str, np.ndarray]] = {}
             for layer in PRIMARY_FEATURE_LAYERS:
                 for head in PRICE_DISCOVERY_HEADS:
                     blocks = groups[(symbol, horizon, layer, head)]
@@ -1206,7 +1264,11 @@ def evaluate_price_discovery_primary(
                         **report,
                     }
                     layer_reports.append(complete_report)
-                    cache[(symbol, horizon, layer, head)] = arrays
+                    cache[(layer, head)] = {
+                        name: arrays[name]
+                        for name in (*PRIMARY_LOSS_METRICS[head], "utc_day")
+                    }
+                    del arrays
                     report_by_key[(symbol, horizon, layer, head)] = complete_report
                     completed += 1
                     if progress:
@@ -1222,46 +1284,19 @@ def evaluate_price_discovery_primary(
                             },
                         )
 
-    comparisons: list[dict[str, object]] = []
-    for index, (symbol, horizon, head, metric) in enumerate(family):
-        baseline = cache[(symbol, horizon, "perpetual_only", head)]
-        challenger = cache[(symbol, horizon, "spot_perpetual", head)]
-        baseline_mean = float(np.mean(baseline[metric]))
-        challenger_mean = float(np.mean(challenger[metric]))
-        if baseline_mean > 0.0:
-            comparison_payload: dict[str, object] = asdict(
-                paired_blocked_permutation_test(
-                    baseline[metric],
-                    challenger[metric],
-                    baseline["utc_day"],
-                    draws=permutation_draws,
-                    seed=ROUND72_SEED + index,
-                )
-            )
-            comparison_payload["degenerate_baseline"] = False
-        else:
-            comparison_payload = {
-                "rows": len(baseline[metric]),
-                "blocks": len(np.unique(baseline["utc_day"])),
-                "baseline_mean_loss": baseline_mean,
-                "challenger_mean_loss": challenger_mean,
-                "mean_loss_difference": challenger_mean - baseline_mean,
-                "relative_improvement": None,
-                "one_sided_p_value": 1.0,
-                "permutation_draws": permutation_draws,
-                "seed": ROUND72_SEED + index,
-                "degenerate_baseline": True,
-            }
-        comparisons.append(
-            {
-                "family_index": index,
-                "symbol": symbol,
-                "horizon_seconds": horizon,
-                "head": head,
-                "metric": metric,
-                **comparison_payload,
-            }
-        )
+            for head in PRICE_DISCOVERY_HEADS:
+                for metric in PRIMARY_LOSS_METRICS[head]:
+                    key = (symbol, horizon, head, metric)
+                    comparisons.append(
+                        _feature_comparison(
+                            cache[("perpetual_only", head)],
+                            cache[("spot_perpetual", head)],
+                            key=key,
+                            index=family_index[key],
+                            permutation_draws=permutation_draws,
+                        )
+                    )
+            cache.clear()
     q_values = benjamini_hochberg_q_values(
         [float(value["one_sided_p_value"]) for value in comparisons]
     )

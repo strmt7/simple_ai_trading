@@ -1120,6 +1120,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind depth stress evaluation to complete source-selected causal example populations.** Share the exact frozen anchor, pre/post and causal reference selection between the builder and verifier. Recompute the complete eligible example population from the already supplied panel, not a separate historical corpus, and reject omitted or extra rows even when retained row digests are internally consistent. Preserve complete ordinary generated model and report evidence. The generated complete causal population and CPU report evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
 
+**Bound price discovery evaluation to one component loss population at a time.** Compare each exact symbol/horizon component immediately after its four registered layer and head reports while preserving original report and family order, deterministic seeds and progress identities. Retain only comparison loss/day arrays and release completed components before the next. Generated complete bounded component report evidence retains exact digest 6d9a54226fcb91f6538006b02009892b1b3389b9c8c9cd917a75da808f627d83. Three software-only samples per implementation on 221,184 generated rows: component_report median 588.735 to 478.257 ms, traced peak 8,918,371 to 1,642,579 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
