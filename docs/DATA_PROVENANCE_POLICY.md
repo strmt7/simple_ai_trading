@@ -1144,6 +1144,8 @@ non-finite selected labels and empty eligible populations.
 
 **Support atomic no-clobber publication in shared JSON and byte storage.** Add an explicit native replacement policy while preserving the existing replacement default. Use a same-directory hard link to publish a completed file only to an unused name; fail closed when unsupported or occupied and retain precise cleanup diagnostics when publication has already succeeded. Verify exact ordinary bytes and competing synthetic evidence. The generated ordinary atomic storage and runner artifacts evidence retains exact identity 64532dbedf629aa27474a19fce37b30b536c5e76b1f00c32a7c627c95f40c807.
 
+**Publish Round 72 metrics and final report without replacing retained evidence.** Reuse the shared exact byte writer for ordered UTF-8 metrics CSV and strict JSON no-clobber publication. Publish metrics first and the complete evaluation report as the final evidence marker; never remove retained or competing files on partial publication. Verify exact generated local bytes. The generated exact local metrics and report output evidence retains exact identity b93b747381f73302870d122ef8ba0ed2ae58288b7137472aa6a25c7d9d4c04d9.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -327,6 +327,62 @@ def test_round72_runner_preserves_occupied_report_and_prior_progress(
     assert occupied.read_bytes() == b"retained synthetic report"
     assert progress.read_bytes() == b"retained synthetic progress"
 
+def test_round72_runner_metrics_csv_retains_exact_bytes_and_never_clobbers(tmp_path):
+    from tools import run_round72_price_discovery_screen as runner
+
+    target = tmp_path / "metrics.csv"
+    rows = [
+        {"symbol": "BTC,USDT", "value": "é"},
+        {"symbol": "ETHUSDT", "value": "line\nvalue"},
+    ]
+    runner._write_csv_atomic(target, rows)
+    expected = 'symbol,value\n"BTC,USDT",é\nETHUSDT,"line\nvalue"\n'.encode()
+    assert target.read_bytes() == expected
+    with pytest.raises(FileExistsError):
+        runner._write_csv_atomic(target, rows)
+    assert target.read_bytes() == expected
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_round72_runner_final_report_is_publication_marker_and_preserves_competing_file(
+    tmp_path, monkeypatch
+):
+    from tools import run_round72_price_discovery_screen as runner
+
+    output, metrics = tmp_path / "report.json", tmp_path / "metrics.csv"
+    report = {"report_sha256": "a" * 64, "primary_gate_passed": False}
+    monkeypatch.setattr(
+        runner, "_metrics_rows", lambda *args: [{"metric": "synthetic", "value": 1}]
+    )
+    original = runner._write_csv_atomic
+
+    def competing(path, rows):
+        assert not output.exists()
+        original(path, rows)
+        output.write_bytes(b"competing synthetic evidence")
+
+    monkeypatch.setattr(runner, "_write_csv_atomic", competing)
+    with pytest.raises(FileExistsError):
+        runner._publish_screen_outputs(output, metrics, report)
+    assert metrics.read_bytes() == b"metric,value\nsynthetic,1\n"
+    assert output.read_bytes() == b"competing synthetic evidence"
+    monkeypatch.setattr(runner, "_write_csv_atomic", original)
+    output = tmp_path / "report2.json"
+    metrics = tmp_path / "metrics2.csv"
+    runner._publish_screen_outputs(output, metrics, report)
+    assert json.loads(output.read_text(encoding="utf-8")) == report
+    assert metrics.read_bytes() == b"metric,value\nsynthetic,1\n"
+
+
+@pytest.mark.parametrize("rows", [[], [{"a": 1}, {"b": 2}]])
+def test_round72_runner_rejects_incomplete_metrics_before_publication(tmp_path, rows):
+    from tools import run_round72_price_discovery_screen as runner
+
+    target = tmp_path / "new" / "metrics.csv"
+    with pytest.raises(ValueError, match="metrics CSV"):
+        runner._write_csv_atomic(target, rows)
+    assert not target.parent.exists()
+
 
 def test_round72_runner_executes_only_admitted_controls_in_stubbed_local_flow(
     tmp_path, monkeypatch

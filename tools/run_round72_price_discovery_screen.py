@@ -6,12 +6,11 @@ import argparse
 import csv
 from datetime import UTC, datetime
 import gc
+import io
 from importlib import metadata
 from itertools import combinations
-import os
 from pathlib import Path
 import sys
-import tempfile
 import threading
 import time
 from typing import Sequence
@@ -36,7 +35,11 @@ from simple_ai_trading.spot_perpetual_corpus import (
     SpotPerpetualCorpusStore,
     load_frozen_round72_contract,
 )
-from simple_ai_trading.storage import paths_refer_to_same_file, write_json_atomic
+from simple_ai_trading.storage import (
+    paths_refer_to_same_file,
+    write_bytes_atomic,
+    write_json_atomic,
+)
 
 
 DESIGN_DEFAULT = Path(
@@ -150,28 +153,27 @@ def _package_versions() -> dict[str, str]:
 
 
 def _write_csv_atomic(path: Path, rows: list[dict[str, object]]) -> None:
+    """Publish the exact ordered metrics CSV without replacing an existing file.
+
+    Args:
+        path: Unused final CSV destination.
+        rows: Nonempty native rows with identical ordered column names.
+
+    Raises:
+        ValueError: Metrics rows are empty or their column order differs.
+        OSError: The unused destination cannot be atomically published.
+    """
     if not rows:
         raise ValueError("Round 72 metrics CSV cannot be empty")
-    path.parent.mkdir(parents=True, exist_ok=True)
     fields = tuple(rows[0])
     if any(tuple(row) != fields for row in rows):
         raise ValueError("Round 72 metrics CSV columns differ")
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
-    )
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=fields, lineterminator="\n")
-            writer.writeheader()
-            writer.writerows(rows)
-        os.replace(temporary, path)
-    except Exception:
-        try:
-            temporary.unlink()
-        except OSError:
-            pass
-        raise
+    with io.StringIO(newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+        payload = handle.getvalue().encode("utf-8")
+    write_bytes_atomic(path, payload, replace_existing=False)
 
 
 def _metrics_rows(report: dict[str, object]) -> list[dict[str, object]]:
@@ -331,6 +333,34 @@ def _admit_runtime_controls(
     )
 
 
+def _publish_screen_outputs(
+    output_path: Path, metrics_path: Path, report: dict[str, object]
+) -> None:
+    """Publish CSV evidence first and the complete report as the final marker.
+
+    Args:
+        output_path: Unused final evaluation report destination.
+        metrics_path: Unused final metrics CSV destination.
+        report: Complete validated non-authoritative evaluation report.
+
+    Raises:
+        OSError: A final name is occupied or cannot be published safely.
+        ValueError: Report metrics or strict JSON serialization differ.
+    """
+    rows = _metrics_rows(report)
+    # A CSV without the final report is incomplete evidence. Never replace
+    # a competing file or remove prior/partial evidence on failure.
+    _write_csv_atomic(metrics_path, rows)
+    write_json_atomic(
+        output_path,
+        report,
+        indent=2,
+        sort_keys=True,
+        allow_nan=False,
+        replace_existing=False,
+    )
+
+
 def run(arguments: argparse.Namespace) -> dict[str, object]:
     paths = _screen_paths(arguments)
     (
@@ -427,8 +457,7 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
             corpus_certificate=certificate,
             progress=forward,
         )
-    write_json_atomic(output_path, report, indent=2, sort_keys=True)
-    _write_csv_atomic(metrics_path, _metrics_rows(report))
+    _publish_screen_outputs(output_path, metrics_path, report)
     progress(
         "round72_screen_completed",
         report_sha256=report["report_sha256"],
