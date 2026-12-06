@@ -1092,6 +1092,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit exact depth descriptor sources and reject nonfinite aggregate bands.** Require exact finite native real numerical vectors and reject coercive or lossy scalar populations before descriptor orientation. Admit aggregate cumulative depth and notional arithmetic before ratios and logarithms, preserving ordinary generated values. The generated descriptor orientation, CPU model and gate evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
 
+**Admit native depth threshold matrices while preserving explicit nonfinite state policy.** Share exact native descriptor matrix admission for threshold fitting and state assignment. Reject masked, coercive and inexact values before narrowing; preserve deliberate fail-closed classification of nonfinite rows and reject unregistered thresholds. The generated threshold fit and state encoder, CPU model and gate evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

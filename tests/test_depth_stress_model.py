@@ -440,3 +440,31 @@ def test_depth_descriptor_source_rejects_nonfinite_cumulative_depth():
             bid_far_notional=[100.0],
             ask_far_notional=[100.0],
         )
+
+
+@pytest.mark.parametrize(
+    "matrix",
+    [
+        np.full((30, 3), "1.0"),
+        np.ones((30, 3), dtype=bool),
+        np.ma.array(np.ones((30, 3)), mask=True),
+        np.full((30, 3), 2**60 + 1, dtype=np.int64),
+        np.ones((30, 2), dtype=np.float64),
+    ],
+)
+def test_depth_thresholds_and_encoder_require_native_exact_descriptors(matrix):
+    thresholds = fit_depth_stress_thresholds(_descriptors(), np.arange(90))
+    with pytest.raises(ValueError, match="descriptor matrix"):
+        fit_depth_stress_thresholds(matrix, np.arange(30))
+    with pytest.raises(ValueError, match="descriptor matrix"):
+        assign_depth_stress_states(matrix, thresholds)
+
+
+def test_depth_encoder_requires_registered_thresholds_and_retains_nonfinite_policy():
+    with pytest.raises(ValueError, match="thresholds must be registered"):
+        assign_depth_stress_states(_descriptors(), None)
+    thresholds = fit_depth_stress_thresholds(_descriptors(), np.arange(90))
+    matrix = np.asarray([[0.0, 0.0, 0.0], [np.inf, 0.0, 0.0]], dtype=np.longdouble)
+    assert assign_depth_stress_states(matrix, thresholds).tolist() == [0, 2]
+    with pytest.raises(ValueError, match="non-finite"):
+        assign_depth_stress_states(matrix, thresholds, fail_closed=False)

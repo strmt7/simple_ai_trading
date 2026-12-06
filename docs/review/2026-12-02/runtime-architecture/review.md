@@ -12686,3 +12686,24 @@ All 8 changed executable application lines had coverage, and all
 | Source distribution | `4f6cfce525a76d9fe96b67f6f34265b445d39f90d15055abf3a2c7b7a9d9c960` |
 | Wheel built from source distribution | `b2181d5d8e47dff3638bedd14b50263ee0885d374f88891887ee492a5f81477b` |
 | Synthetic software-only parity receipt | `be940e75ab842d2be0b2e19090daa1f1a4ec568b38db6f3b0c0f927eb1d34f73` |
+
+## Admit native depth threshold matrices while preserving explicit nonfinite state policy
+
+Share exact native descriptor matrix admission for threshold fitting and state assignment. Reject masked, coercive and inexact values before narrowing; preserve deliberate fail-closed classification of nonfinite rows and reject unregistered thresholds. The generated threshold fit and state encoder, CPU model and gate evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+
+The prior source failed 5 of 6 selected regressions. Source passed
+all 766 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 393 supported cases without failures, skips or errors.
+All 19 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `21be275070e0b6e7e3c9d0d01e66bd533a2f10caa7231d2540eeab39fecdef32` |
+| Locked base JUnit | `50aed1d9a00e0cd319a5896a821104e25ea441dc9c59651b4db91cf1ba0fb167` |
+| Installed base wheel JUnit | `f257381c3f32196a05af1c1fd056fcc449265f9bbf679c7efd73685677b4f8dd` |
+| Prior-source regression JUnit | `4253987916af546d2fee8a7ac4a8433f92dda6ee8dc4a107139f4d7574ff44fd` |
+| Source distribution | `5dcb7d8cfc22b2e43b116cad9530d4795701871446a0a55a4a151680ec1165e7` |
+| Wheel built from source distribution | `45f46930ae2dc7d2a7065e5d9151ad12d7b0b85306edfbee56900a5e5bcff87d` |
+| Synthetic software-only parity receipt | `be940e75ab842d2be0b2e19090daa1f1a4ec568b38db6f3b0c0f927eb1d34f73` |

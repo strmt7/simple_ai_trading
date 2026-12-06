@@ -15,6 +15,7 @@ import numpy as np
 from .json_contract import canonical_json_text
 from .array_contract import (
     _exact_float64_population,
+    _exact_float64_vector,
     _finite_native_float64_number,
     _native_nonnegative_integer_population as _integer_sequence,
     _real_numeric_array,
@@ -321,6 +322,38 @@ def orient_depth_stress_descriptors(
     return descriptors
 
 
+def _descriptor_matrix(
+    descriptors: np.ndarray, *, allow_nonfinite: bool = False
+) -> np.ndarray:
+    """Admit exact native descriptors before fitting or classification.
+
+    Args:
+        descriptors: Actual unmasked row-by-descriptor numerical matrix.
+        allow_nonfinite: Preserve nonfinite rows for explicit fail-closed classification.
+
+    Returns:
+        Exact Float64 descriptor matrix in registered column order.
+
+    Raises:
+        ValueError: Shape, native dtype, finite policy or numeric identity differs.
+    """
+    label = "depth-stress descriptor matrix is invalid"
+    native = _real_numeric_array(descriptors, 2, label)
+    if native.shape[1] != len(DEPTH_STRESS_DESCRIPTOR_NAMES):
+        raise ValueError(label)
+    if allow_nonfinite:
+        # Explicit nonfinite floating rows remain available for the existing
+        # fail-closed state policy; finite values cannot silently narrow.
+        if native.dtype.kind == "f" and native.itemsize <= 8:
+            return np.asarray(native, dtype=np.float64)
+        if native.dtype.kind == "f":
+            finite = np.isfinite(native)
+            _exact_float64_vector(native[finite], label)
+            with np.errstate(over="ignore", invalid="ignore"):
+                return np.asarray(native, dtype=np.float64)
+    return _exact_float64_vector(native.reshape(-1), label).reshape(native.shape)
+
+
 def fit_depth_stress_thresholds(
     descriptors: np.ndarray,
     fit_rows: Sequence[int] | np.ndarray,
@@ -338,13 +371,7 @@ def fit_depth_stress_thresholds(
         ValueError: Descriptor matrix or fitting population is invalid.
     """
 
-    matrix = np.asarray(descriptors, dtype=np.float64)
-    if (
-        matrix.ndim != 2
-        or matrix.shape[1] != len(DEPTH_STRESS_DESCRIPTOR_NAMES)
-        or not np.all(np.isfinite(matrix))
-    ):
-        raise ValueError("depth-stress descriptor matrix is invalid")
+    matrix = _descriptor_matrix(descriptors)
     indexes = _row_indexes(
         fit_rows,
         rows=len(matrix),
@@ -387,11 +414,11 @@ def assign_depth_stress_states(
         ValueError: Descriptor shape or finite-row policy is invalid.
     """
 
-    if not isinstance(fail_closed, bool):
+    if type(fail_closed) is not bool:
         raise ValueError("fail_closed must be a boolean")
-    matrix = np.asarray(descriptors, dtype=np.float64)
-    if matrix.ndim != 2 or matrix.shape[1] != len(thresholds.upper_tercile):
-        raise ValueError("depth-stress descriptor matrix is invalid")
+    if not isinstance(thresholds, DepthStressThresholds):
+        raise ValueError("depth-stress thresholds must be registered")
+    matrix = _descriptor_matrix(descriptors, allow_nonfinite=True)
     finite = np.all(np.isfinite(matrix), axis=1)
     if not fail_closed and not np.all(finite):
         raise ValueError("depth-stress descriptors contain non-finite values")
