@@ -11,11 +11,11 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `c9fd4b54` passed 17,452 selected CPU cases with 80 skips, exactly eight original-input failures and zero errors across 1,034 paths. | Restore four original source objects and the shared snapshot population; continue exact-source CPU checkpoints. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-btc-history-inventory-and-certified-ingestion) |
-| Hosted Linux | `c9344c11` passed 17,430 with 99 skips, exactly eight original-input failures, zero errors and 100% changed-line coverage; `c9fd4b54` is pending. | Restore original historical inputs and reconcile exact latest hosted source. [Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47615118483/job/145973376340) · [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47619086100) |
+| Local Linux | `9aa7cbe8` passed 17,516 selected CPU cases with 80 skips, exactly eight original-input failures and zero errors across 1,034 paths. | Restore four original source objects and the shared snapshot population; continue exact-source CPU checkpoints. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-shared-warehouse-and-archive-boundaries) |
+| Hosted Linux | `c9344c11` passed 17,430 with 99 skips, exactly eight original-input failures, zero errors and 100% changed-line coverage; `9aa7cbe8` pending at observation. | Restore original historical inputs and reconcile exact latest hosted source. [Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47615118483/job/145973376340) · [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47624112169) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `c9fd4b54` passed hosted native UI/recovery and locked Python 3.14 wheel smoke. | Qualify the intended package on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47619086100/job/145985841019) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47619086100/job/145985840691) |
-| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `c9fd4b54`. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs/?head_sha=c9fd4b54134119c67aa0ebfd6b5ac6433c527566) |
+| Native Windows | `9aa7cbe8` passed hosted native UI/recovery and locked Python 3.14 wheel smoke. | Qualify the intended package on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47624112169/job/146001565293) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47624112169/job/146001565443) |
+| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `9aa7cbe8`. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs/?head_sha=9aa7cbe85982cb9c25094a0bec1baebbc0fada42) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. The Stop and position-inspection scope passed 71 tests on the installed Python 3.14 wheel. A separate shell rehearsal preserved the original profile when presented with a conflicting path. A failed upgrade, successful replacement and uninstall in an earlier rehearsal preserved synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Installed Stop and position checks](review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection) · [Installed shell rehearsal](review/2026-12-02/runtime-architecture/review.md#plain-shell-profile-and-durable-controls) · [Replacement verification](review/2026-12-01/release-reassessment/review.md) |
@@ -81,8 +81,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
 Locked Python 3.11.18 compiled all 2,263 tracked Python files and
-1,143,429 lines at `c9fd4b54`. Its top-level application import inventory
-found 639 modules and 2,643 dependency edges, with zero unresolved local
+1,144,965 lines at `9aa7cbe8`. Its top-level application import inventory
+found 639 modules and 2,646 dependency edges, with zero unresolved local
 targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -97,12 +97,12 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `c9fd4b54` documentation inventory found 5,081 publicly named module
+The `9aa7cbe8` documentation inventory found 5,083 publicly named module
 functions and direct methods of public top-level classes across 630
-application modules. Of these, 2,589 had no docstring, 2,232 accepted
-arguments without an `Args` section and 3,308 annotated a value result
-without `Returns` or `Yields`. The maintained contract check covers 672
-distinct interfaces across 79 causal model and dependency modules, plus 32
+application modules. Of these, 2,588 had no docstring, 2,231 accepted
+arguments without an `Args` section and 3,307 annotated a value result
+without `Returns` or `Yields`. The maintained contract check covers 673
+distinct interfaces across 80 causal model and dependency modules, plus 32
 public and private functions across the shared numeric, payoff and JSON
 boundary modules (with public overlap). These are exact inventories and
 scoped documentation checks, not a claim that every line received manual
@@ -1415,38 +1415,51 @@ bytes remained exact. Locked and installed Python verification now
 includes the complete generated spot/perpetual corpus suite and the
 supported pure BTC inventory tests. No original source or venue was used.
 
-### Next shared warehouse, HTTP source and companion implementation steps
+### Completed shared warehouse, HTTP source and companion implementation work
 
-1. Centralize native memory, thread and read-mode controls in the shared
-   warehouse. Detach and close failed connection or schema admission;
-   reset reconciliation and schema state before a later open and retain
-   the original exception if cleanup also fails.
-2. Admit native bounded download controls, registered exact sizes and
-   source hashes before touching cache evidence. Preserve invalid or
-   unowned existing local cache files. Verify declared HTTP octet length
-   against the exact observed stream and frozen expected length.
-3. Publish streamed archive data through the shared owned same-directory
-   atomic no-clobber descriptor, preserving competing names and
-   unrelated partial files. Verify bounded checksum sidecar bytes,
-   filename-bound digest and registered object modification/ETag metadata.
-   Share the decoder across generic and spot/perpetual corpus paths.
-4. Admit all native ingestion controls before source or warehouse
-   access, preserve caller-owned sessions and valid callbacks, and
-   verify the registered archive response version before any publication.
-   Use local generated response stubs; do not request provider objects.
-5. Admit bounded exact native writer-lock receipts; serialize verified
-   stale recovery and recheck the owned identity before release. Keep
-   active, unverified and changed local evidence and primary diagnostics.
-6. Share the requested and resolved DuckDB database, WAL, writer lock,
-   recovery guard and spill-directory path boundary across tick reports,
-   certified merge, Round 72 screen and ingestion, and BTC status.
-   Reject aliases before opening either warehouse or publishing any
-   terminal evidence; preserve independent safe failure destinations.
-7. Repeat all generated source/cache, storage, merge, report and
-   certificate evidence comparisons, affected CPU source and locked
-   wheel tests, and the full selected CPU qualification. Keep the
-   historical original input restoration, physical desktop/GPU and
-   separate economic acceptance gates independent of software evidence.
+Native warehouse resource and connection lifecycle controls, bounded
+HTTP streaming and checksum admission, exact object-version validation,
+owned cache publication, native ingestion controls, local writer-lock
+recovery, shared DuckDB companion identities and bidirectional certified
+merge boundaries all have exact source, locked and installed receipts.
+The generated tick/spot and merge evidence remained exact without
+contacting a provider. Screen and BTC status companion checks have
+complete mapped decision branches; changed-line coverage was not
+separately counted for those two multiline conditions.
+
+### Next retained tick listing and physical certificate implementation steps
+
+1. Share complete native ZIP and CHECKSUM listing admission between
+   inventory recording and retained archive reuse. Reject ambiguous or
+   malformed populations and unbounded calendar selection before opening
+   a warehouse. Preserve normalized version metadata and exact canonical
+   snapshot identities; never implicitly promote legacy metadata.
+2. Require exact stored version and lowercase verified source hashes,
+   one current manifest per native period, and no mutation during reuse.
+   Select all eligible periods in one typed list query; verify only the
+   admitted archive identities in one grouped physical scope. Preserve
+   original listing order and compare exact ordinary generated receipts.
+3. Validate retained snapshot provider, market, stream, canonical URL,
+   object version and bounded calendar fields before physical scans.
+   Report failed evidence rather than an unhandled parser exception.
+   Validate exact retained manifest provider, market, checksum and
+   version fields. Do not change the valid certificate fingerprint.
+4. Admit native certificate symbol and ordered product controls; preserve
+   documented first-occurrence deduplication. Require native exact
+   physical archive scope names and complete positive row counts,
+   nonnegative counters and exact clock bounds without coercion.
+5. Reconcile inventory recording with the complete certificate boundary,
+   including immutable item identity and admission of bounded scopes.
+   Review grouped physical certificate scans for unnecessary whole-stream
+   queries and ambiguous rows; preserve independent missing, invalid and
+   provider-absence reasons. Extend generated corruption and exact parity
+   regressions before further public interface documentation.
+6. Continue exact source, locked base, wheel and selected CPU checkpoints.
+   Review remaining high-impact model, operator, storage and execution
+   contracts with the same evidence and document each public interface.
+   Do not substitute generated data for blocked original sources.
+   Physical workstation qualification and economic acceptance remain
+   separately owned release gates.
 
 ## First workstation qualification
 

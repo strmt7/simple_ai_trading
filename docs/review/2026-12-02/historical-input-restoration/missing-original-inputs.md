@@ -1978,3 +1978,33 @@ receipts, not physical workstation or economic qualification.
 | Exact source combined JUnit | `86390386b474fe2942a7730ce2f34f4be42371120a54e5fe84c0f32edff37b19` |
 | Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `eef4d115dbe1489fe4ab267c38c3cfdb84fdae4d9930276f049b11ce41034c7a` |
+
+## CPU verification after shared warehouse and archive boundaries
+
+The exact source checkpoint `9aa7cbe85982cb9c25094a0bec1baebbc0fada42` completed 17,604
+cases over the same 1,034 paths and 11 verified groups:
+17,516 passed, 80 skipped, eight failed and zero errors. The remaining
+failure identities are exactly the same original historical-input
+cases. All group receipts were verified against the same source tree. This
+selection still excludes the seven designated
+hardware or specialist dependency paths.
+
+The last completed exact hosted Linux job at observation, `c9344c11`,
+recorded 17,430 passed, 99 skipped, exactly eight original-input failures
+and zero errors; all 12 changed executable lines were covered. The
+`c9fd4b54` and `77edfe2a` hosted Linux runs were cancelled after
+superseding pushes. The exact current `9aa7cbe8` Windows, locked wheel,
+Ruff, Vulture, Super Linter and CodeQL passed; hosted Linux was pending
+when observed. These are software receipts, not physical workstation or
+economic qualification.
+
+[Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47615118483/job/145973376340)
+· [Current Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47624112169/job/146001565293)
+· [Current wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47624112169/job/146001565443)
+· [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47624112169)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact source combined JUnit | `71f439bd2dfe911165874d0395d2e119bd841d790d6c88e1b53a700addfc420a` |
+| Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `b1eb6b1fbd6078dedecc57e2bb05b8e7275d1c8332c8aa2b1fbc70e795bda7ae` |

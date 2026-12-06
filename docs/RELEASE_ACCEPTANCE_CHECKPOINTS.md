@@ -1305,3 +1305,8 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Reuse the common owned warehouse storage boundary for BTC ingestion status.** Replace duplicated companion path construction with the shared requested and resolved WAL, lock, recovery and temporary directory boundary. Generated terminal status evidence remains exact. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-the-common-owned-warehouse-storage-boundary-for-btc-ingestion-status)
+
+The `9aa7cbe8` exact selected CPU checkpoint completed 17,604 cases with
+17,516 passing, 80 skipped, eight original-input failures and zero
+errors. The unchanged failure identity matches the previous source scope.
+[Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-shared-warehouse-and-archive-boundaries)
