@@ -38,6 +38,12 @@ from .spot_perpetual_flow import (
 
 ROUND72_INVENTORY_SCHEMA = "round-072-spot-perpetual-inventory-v1"
 ROUND72_DESIGN_SCHEMA = "round-072-spot-perpetual-price-discovery-design-v1"
+ROUND72_FROZEN_DESIGN_SHA256 = (
+    "505818f74cdd9484f66b1a504de821d4d366ec35c7d7bf978ffa15d613104812"
+)
+ROUND72_FROZEN_INVENTORY_SHA256 = (
+    "e8c505132716c68ad753cbdd93b23094b778d9067c8a6c9381fad0e20cdd662c"
+)
 SPOT_PERPETUAL_CORPUS_SCHEMA = "spot-perpetual-flow-corpus-v1"
 SPOT_PERPETUAL_RESEARCH_ROUND = 72
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -62,7 +68,11 @@ def validate_frozen_round72_certificate(
     Raises:
         ValueError: Certificate identity, counts, dates or native fields differ.
     """
-    if not isinstance(certificate, Mapping) or not _is_native_sha256(inventory_sha256):
+    if (
+        not isinstance(certificate, Mapping)
+        or not _is_native_sha256(inventory_sha256)
+        or inventory_sha256 != ROUND72_FROZEN_INVENTORY_SHA256
+    ):
         raise ValueError("Round 72 corpus certificate or inventory identity is invalid")
     value = dict(certificate)
     counts = {
@@ -528,6 +538,13 @@ def load_frozen_round72_contract(
         or selected_bytes != 5_964_131_852
     ):
         raise ValueError("Round 72 frozen source totals differ")
+    if (
+        design_sha256 != ROUND72_FROZEN_DESIGN_SHA256
+        or inventory_sha256 != ROUND72_FROZEN_INVENTORY_SHA256
+    ):
+        raise ValueError(
+            "Round 72 source identities differ from the original frozen selection"
+        )
     return FrozenFlowContract(
         design_sha256=design_sha256,
         inventory_sha256=inventory_sha256,

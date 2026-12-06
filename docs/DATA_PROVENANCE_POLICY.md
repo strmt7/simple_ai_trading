@@ -1178,6 +1178,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native frozen Round 72 calendar and source selection population fields.** Require native round, registered market/symbol lists, original calendar bounds, ASCII selection seed, lowercase selected-day digest, native compressed bytes and exact complete source counts before returning the frozen contract. Reject rehashed coercive static metadata. The generated fully stubbed ingestion and static contract evidence retains exact identity 32a5a72835ff2292bad92fc890e7e119da372bf634ccc9fd9203653b62f820c6.
 
+**Bind Round 72 source admission to original frozen design and inventory identities.** Require the exact original static design and inventory canonical identities after full native structural validation. Bind the shared corpus certificate to the same registered inventory. Reject structurally valid but rehashed alternate metadata without opening historical market data. The generated fully stubbed ingestion and static contract evidence retains exact identity 400199ff9caa3ec40ab3f2c4e689089aac687488eb58822ad82e1b061cede749.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

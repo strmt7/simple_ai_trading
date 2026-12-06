@@ -245,7 +245,7 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
         days=days,
         symbols=symbols,
         design_sha256="a" * 64,
-        inventory_sha256="b" * 64,
+        inventory_sha256="e8c505132716c68ad753cbdd93b23094b778d9067c8a6c9381fad0e20cdd662c",
         inventory_file_sha256="c" * 64,
         expected_files=414,
         selected_compressed_bytes=total,

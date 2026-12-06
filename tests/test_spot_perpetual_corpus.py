@@ -465,3 +465,44 @@ def test_frozen_round72_selection_rejects_rehashed_non_native_metadata(
     )
     with pytest.raises(ValueError, match="Round 72"):
         load_frozen_round72_contract(design_path, inventory_path)
+
+
+def test_round72_frozen_loader_rejects_structurally_valid_rehashed_alternate_design(
+    tmp_path,
+):
+    import json
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    design = json.loads(DESIGN_PATH.read_text(encoding="utf-8"))
+    design["synthetic_note"] = "alternate metadata must not become a frozen source"
+    design.pop("design_sha256")
+    design["design_sha256"] = canonical_json_sha256(design)
+    modified = tmp_path / "design.json"
+    modified.write_text(json.dumps(design), encoding="utf-8")
+    with pytest.raises(ValueError, match="original frozen selection"):
+        load_frozen_round72_contract(modified, INVENTORY_PATH)
+
+
+def test_round72_certificate_rejects_alternate_rehashed_inventory_identity():
+    from simple_ai_trading.spot_perpetual_corpus import (
+        validate_frozen_round72_certificate,
+    )
+
+    certificate = {
+        "schema_version": "spot-perpetual-corpus-certificate-v1",
+        "research_round": 72,
+        "inventory_sha256": "f" * 64,
+        "status": "complete",
+        "day_count": 69,
+        "source_count": 414,
+        "symbol_count": 3,
+        "flow_rows": 17_884_800,
+        "compressed_bytes": 5_964_131_852,
+        "uncompressed_bytes": 10_000_000_000,
+        "first_period": "2020-10-19",
+        "last_period": "2026-06-22",
+        "manifest_fingerprint": "a" * 64,
+        "source_fingerprint": "b" * 64,
+    }
+    with pytest.raises(ValueError, match="inventory identity"):
+        validate_frozen_round72_certificate(certificate, inventory_sha256="f" * 64)
