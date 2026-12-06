@@ -306,3 +306,156 @@ def test_price_discovery_continuous_metric_admission_is_shared_and_once(monkeypa
     with pytest.raises(ValueError, match="Spearman inputs"):
         evaluation.continuous_predictive_metrics(target[:1], prediction[:1])
     assert np.isnan(evaluation.spearman_rank_correlation(np.ones(3), np.arange(3)))
+
+
+@pytest.mark.parametrize(
+    "field, mutate",
+    [
+        ("anchor_second_ms", lambda x: x.astype(np.float64)),
+        ("available_time_ms", lambda x: x.astype(np.float64)),
+        ("month_ordinal", lambda x: x.astype(np.int64)),
+        ("utc_day", lambda x: x.astype(np.int64)),
+        ("features", lambda x: np.ma.array(x, mask=False)),
+        ("primary_target_bps", lambda x: x.astype(np.float32)),
+        ("primary_valid", lambda x: x.astype(np.uint8)),
+        ("stress_valid", lambda x: np.ma.array(x, mask=False)),
+        ("source_day_count", lambda x: True),
+        ("candidate_anchors", lambda x: float(x)),
+    ],
+)
+def test_price_discovery_dataset_native_metadata_precedes_fingerprint(field, mutate):
+    from simple_ai_trading.price_discovery_dataset import _dataset_sha256
+
+    original = _synthetic_dataset(rows_per_month=2)
+    invalid = replace(original, **{field: mutate(getattr(original, field))})
+    invalid = replace(invalid, dataset_sha256=_dataset_sha256(invalid))
+    with pytest.raises(ValueError, match="native metadata"):
+        invalid.validate()
+
+
+@pytest.mark.parametrize(
+    "case, message",
+    [
+        ("shape", "shape or population"),
+        ("anchor", "clock contract"),
+        ("availability", "clock contract"),
+        ("day", "clock contract"),
+        ("month", "development calendar"),
+        ("day_count", "development calendar"),
+        ("terminal", "development calendar"),
+        ("empty_labels", "dataset is invalid"),
+    ],
+)
+def test_price_discovery_dataset_rejects_rehashed_inconsistent_population(
+    case, message
+):
+    from simple_ai_trading.price_discovery_dataset import _dataset_sha256
+
+    original = _synthetic_dataset(rows_per_month=2)
+    if case == "shape":
+        invalid = replace(original, features=original.features[:1])
+    elif case == "anchor":
+        invalid = replace(
+            original,
+            anchor_second_ms=original.anchor_second_ms + 1,
+            available_time_ms=original.available_time_ms + 1,
+        )
+    elif case == "availability":
+        invalid = replace(original, available_time_ms=original.available_time_ms + 1)
+    elif case == "day":
+        invalid = replace(original, utc_day=original.utc_day + 1)
+    elif case == "month":
+        invalid = replace(original, month_ordinal=original.month_ordinal + 1)
+    elif case == "day_count":
+        invalid = replace(original, source_day_count=1)
+    elif case == "terminal":
+        start = int(datetime(2026, 4, 2, 0, 30, 29, tzinfo=UTC).timestamp() * 1000)
+        anchors = start + np.arange(original.rows, dtype=np.int64) * 30_000
+        invalid = replace(
+            original,
+            anchor_second_ms=anchors,
+            available_time_ms=anchors + 1000,
+            utc_day=(anchors // 86_400_000).astype(np.int32),
+            month_ordinal=np.full(original.rows, 2026 * 12 + 3, dtype=np.int32),
+        )
+    else:
+        primary = original.primary_target_bps.copy()
+        stress = original.stress_target_bps.copy()
+        pv = original.primary_valid.copy()
+        sv = original.stress_valid.copy()
+        primary[0] = stress[0] = np.nan
+        pv[0] = sv[0] = False
+        invalid = replace(
+            original,
+            primary_target_bps=primary,
+            stress_target_bps=stress,
+            primary_valid=pv,
+            stress_valid=sv,
+        )
+    invalid = replace(invalid, dataset_sha256=_dataset_sha256(invalid))
+    with pytest.raises(ValueError, match=message):
+        invalid.validate()
+
+
+def _synthetic_price_discovery_bundle():
+    from simple_ai_trading.price_discovery_dataset import (
+        PRICE_DISCOVERY_DATASET_SCHEMA,
+        PriceDiscoveryDatasetBundle,
+        _dataset_sha256,
+        _bundle_sha256,
+    )
+    from simple_ai_trading.price_discovery_spec import validate_layer_prefixes
+    from simple_ai_trading.spot_perpetual_flow import FLOW_SYMBOLS
+
+    original = _synthetic_dataset(rows_per_month=2)
+    datasets = tuple(replace(original, symbol=symbol) for symbol in FLOW_SYMBOLS)
+    datasets = tuple(replace(x, dataset_sha256=_dataset_sha256(x)) for x in datasets)
+    result = PriceDiscoveryDatasetBundle(
+        schema_version=PRICE_DISCOVERY_DATASET_SCHEMA,
+        implementation_sha256="a" * 64,
+        inventory_sha256="b" * 64,
+        feature_names=original.feature_names,
+        layer_widths=validate_layer_prefixes(original.feature_names),
+        development_months=("2020-10", "2026-03"),
+        terminal_holdout_months_excluded=("2026-04", "2026-05", "2026-06"),
+        symbols=datasets,
+        total_feature_bytes=sum(x.features.nbytes for x in datasets),
+        bundle_sha256="",
+    )
+    return replace(result, bundle_sha256=_bundle_sha256(result))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"profitability_claim": 0},
+        {"execution_or_fill_claim": ""},
+        {"trading_authority": None},
+        {"implementation_sha256": "A" * 64},
+        {"inventory_sha256": True},
+        {"symbols": []},
+        {"layer_widths": [100, 200, 336]},
+    ],
+)
+def test_price_discovery_bundle_rejects_coercive_native_contract(change):
+    from simple_ai_trading.price_discovery_dataset import _bundle_sha256
+
+    original = _synthetic_price_discovery_bundle()
+    original.validate()
+    invalid = replace(original, **change)
+    if "symbols" not in change:
+        invalid = replace(invalid, bundle_sha256=_bundle_sha256(invalid))
+    with pytest.raises(ValueError, match="bundle contract"):
+        invalid.validate()
+
+
+def test_price_discovery_bundle_distinguishes_memory_and_identity_mismatch():
+    from simple_ai_trading.price_discovery_dataset import _bundle_sha256
+
+    original = _synthetic_price_discovery_bundle()
+    invalid = replace(original, total_feature_bytes=original.total_feature_bytes + 1)
+    invalid = replace(invalid, bundle_sha256=_bundle_sha256(invalid))
+    with pytest.raises(ValueError, match="feature memory"):
+        invalid.validate()
+    with pytest.raises(ValueError, match="fingerprint differs"):
+        replace(original, bundle_sha256="f" * 64).validate()

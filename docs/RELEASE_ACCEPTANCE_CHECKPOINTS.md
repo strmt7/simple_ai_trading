@@ -952,3 +952,6 @@ The `a90e25f8` exact selected CPU checkpoint completed 16,910 cases with
 16,822 passing, 80 skipped, eight original-input failures and zero
 errors. The unchanged failure identity matches the previous source scope.
 [Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-native-experiment-and-screening-study-contracts)
+
+**Admit exact native price discovery dataset and calendar evidence.** Verify every native array dtype and shape before numeric comparison or fingerprinting, including boolean label masks, finite feature values, exact UTC clocks, ordered daily/monthly identities, development-only month bounds and native population counts. Require exact native bundle identities and explicit false authority flags. Reject rehashed inconsistent inputs and retain ordinary generated dataset and bundle digests. The ordinary generated source-bound symbol and bundle evidence retains exact identity 01a041a4e0653cadee9e1119327e232ba69264a342aa9427f4da1fe86e953a13.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-exact-native-price-discovery-dataset-and-calendar-evidence)

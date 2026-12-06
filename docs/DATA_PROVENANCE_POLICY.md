@@ -1052,6 +1052,8 @@ non-finite selected labels and empty eligible populations.
 
 **Preserve prior tape depth study evidence during resume qualification.** Reject occupied local study destinations before a fresh plan or run. On resume, verify every existing candidate report and its exact configuration before publishing a new status. Keep only compact status and file-digest receipts, then recheck the original file identity at reuse. Reject competing evidence without replacing it and preserve ordinary plan and completed-resume behavior. The ordinary generated screening study plan evidence retains exact identity 85bff80591f9b88208c2ebc1a6c6ece21eaf0b00ce37b86fedb402a7a44818df.
 
+**Admit exact native price discovery dataset and calendar evidence.** Verify every native array dtype and shape before numeric comparison or fingerprinting, including boolean label masks, finite feature values, exact UTC clocks, ordered daily/monthly identities, development-only month bounds and native population counts. Require exact native bundle identities and explicit false authority flags. Reject rehashed inconsistent inputs and retain ordinary generated dataset and bundle digests. The ordinary generated source-bound symbol and bundle evidence retains exact identity 01a041a4e0653cadee9e1119327e232ba69264a342aa9427f4da1fe86e953a13.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

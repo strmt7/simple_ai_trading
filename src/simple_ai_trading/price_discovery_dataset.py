@@ -13,6 +13,7 @@ from typing import Callable
 import numpy as np
 from numba import njit
 
+from .json_contract import _is_native_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text
 from .price_discovery_spec import (
@@ -143,13 +144,42 @@ class PriceDiscoverySymbolDataset:
                 source population counts, finite values or dataset identity differ.
         """
 
+        fields = (
+            (self.anchor_second_ms, np.int64),
+            (self.available_time_ms, np.int64),
+            (self.month_ordinal, np.int32),
+            (self.utc_day, np.int32),
+            (self.features, np.float32),
+            (self.primary_target_bps, np.float64),
+            (self.primary_valid, np.bool_),
+            (self.stress_target_bps, np.float64),
+            (self.stress_valid, np.bool_),
+        )
+        counts = (
+            self.source_day_count,
+            self.candidate_anchors,
+            self.age_eligible_anchors,
+            self.finite_feature_anchors,
+        )
+        if (
+            type(self.symbol) is not str
+            or self.symbol not in FLOW_SYMBOLS
+            or type(self.feature_names) is not tuple
+            or self.feature_names != layer_feature_names("cross_asset")
+            or not _is_native_sha256(self.dataset_sha256)
+            or any(
+                not isinstance(value, np.ndarray)
+                or isinstance(value, np.ma.MaskedArray)
+                or value.dtype != dtype
+                for value, dtype in fields
+            )
+            or any(type(value) is not int or not 0 <= value < 2**64 for value in counts)
+        ):
+            raise ValueError(f"{self.symbol} Round 72 dataset native metadata differs")
         rows = self.rows
         horizon_shape = (rows, len(HORIZONS_SECONDS))
         if (
-            self.symbol not in FLOW_SYMBOLS
-            or self.feature_names != layer_feature_names("cross_asset")
-            or self.features.shape != (rows, len(self.feature_names))
-            or self.features.dtype != np.float32
+            self.features.shape != (rows, len(self.feature_names))
             or self.anchor_second_ms.shape != (rows,)
             or self.available_time_ms.shape != (rows,)
             or self.month_ordinal.shape != (rows,)
@@ -159,18 +189,46 @@ class PriceDiscoverySymbolDataset:
             or self.stress_target_bps.shape != horizon_shape
             or self.stress_valid.shape != horizon_shape
             or rows <= 0
-            or np.any(np.diff(self.anchor_second_ms) <= 0)
-            or not np.array_equal(
-                self.available_time_ms, self.anchor_second_ms + 1_000
+            or not 1 <= self.source_day_count <= self.candidate_anchors
+            or not rows <= self.finite_feature_anchors <= self.age_eligible_anchors
+            or not self.age_eligible_anchors <= self.candidate_anchors
+        ):
+            raise ValueError(
+                f"{self.symbol} Round 72 dataset shape or population differs"
             )
-            or not np.all(np.isfinite(self.features))
+        anchors = self.anchor_second_ms
+        if (
+            np.any(anchors < 0)
+            or np.any(anchors > 253_402_300_798_999)
+            or np.any(np.diff(anchors) <= 0)
+            or np.any(
+                anchors % (ANCHOR_SPACING_SECONDS * 1_000)
+                != ANCHOR_SECOND_OFFSET * 1_000
+            )
+            or not np.array_equal(self.available_time_ms, anchors + 1_000)
+            or not np.array_equal(self.utc_day, anchors // _DAY_MS)
+        ):
+            raise ValueError(f"{self.symbol} Round 72 dataset clock contract differs")
+        months = (
+            anchors.astype("datetime64[ms]").astype("datetime64[M]").astype(np.int64)
+            + 1970 * 12
+        )
+        if (
+            not np.array_equal(self.month_ordinal, months)
+            or months[0] < _month_ordinal("2020-10")
+            or months[-1] > _month_ordinal(DEVELOPMENT_LAST_MONTH)
+            or np.count_nonzero(np.diff(self.utc_day)) + 1 > self.source_day_count
+        ):
+            raise ValueError(
+                f"{self.symbol} Round 72 dataset development calendar differs"
+            )
+        if (
+            not np.all(np.isfinite(self.features))
             or np.any(self.primary_valid & ~np.isfinite(self.primary_target_bps))
             or np.any(self.stress_valid & ~np.isfinite(self.stress_target_bps))
             or np.any(~self.primary_valid & ~np.isnan(self.primary_target_bps))
             or np.any(~self.stress_valid & ~np.isnan(self.stress_target_bps))
-            or not 1 <= self.source_day_count <= self.candidate_anchors
-            or not rows <= self.finite_feature_anchors <= self.age_eligible_anchors
-            or not self.age_eligible_anchors <= self.candidate_anchors
+            or not np.all(np.any(self.primary_valid | self.stress_valid, axis=1))
             or self.dataset_sha256 != _dataset_sha256(self)
         ):
             raise ValueError(f"{self.symbol} Round 72 dataset is invalid")
@@ -201,26 +259,37 @@ class PriceDiscoveryDatasetBundle:
         """
 
         if (
-            self.schema_version != PRICE_DISCOVERY_DATASET_SCHEMA
+            type(self.schema_version) is not str
+            or self.schema_version != PRICE_DISCOVERY_DATASET_SCHEMA
+            or not _is_native_sha256(self.implementation_sha256)
+            or not _is_native_sha256(self.inventory_sha256)
+            or not _is_native_sha256(self.bundle_sha256)
+            or type(self.feature_names) is not tuple
             or self.feature_names != layer_feature_names("cross_asset")
+            or type(self.layer_widths) is not tuple
+            or any(type(value) is not int for value in self.layer_widths)
             or self.layer_widths != validate_layer_prefixes(self.feature_names)
             or self.development_months != ("2020-10", DEVELOPMENT_LAST_MONTH)
             or self.terminal_holdout_months_excluded != TERMINAL_HOLDOUT_MONTHS
-            or tuple(value.symbol for value in self.symbols) != FLOW_SYMBOLS
-            or self.total_feature_bytes
-            != sum(value.features.nbytes for value in self.symbols)
-            or self.total_feature_bytes > 1_250_000_000
+            or type(self.symbols) is not tuple
             or any(
-                (
-                    self.profitability_claim,
-                    self.execution_or_fill_claim,
-                    self.trading_authority,
-                )
+                not isinstance(value, PriceDiscoverySymbolDataset)
+                for value in self.symbols
             )
+            or tuple(value.symbol for value in self.symbols) != FLOW_SYMBOLS
+            or type(self.total_feature_bytes) is not int
+            or not 0 < self.total_feature_bytes <= 1_250_000_000
+            or self.profitability_claim is not False
+            or self.execution_or_fill_claim is not False
+            or self.trading_authority is not False
         ):
             raise ValueError("Round 72 dataset bundle contract differs")
         for value in self.symbols:
             value.validate()
+        if self.total_feature_bytes != sum(
+            value.features.nbytes for value in self.symbols
+        ):
+            raise ValueError("Round 72 dataset bundle feature memory differs")
         if self.bundle_sha256 != _bundle_sha256(self):
             raise ValueError("Round 72 dataset bundle fingerprint differs")
 
