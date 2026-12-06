@@ -1188,3 +1188,37 @@ def test_price_report_checks_discrete_permutation_draw_grid(
     report["report_sha256"] = canonical_json_sha256(report)
     with pytest.raises(ValueError, match="comparison evidence"):
         evaluation.validate_price_discovery_evaluation(report)
+
+
+def test_price_layer_reports_expand_frozen_baseline_without_fold_row_copies(
+    monkeypatch,
+):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    groups = {
+        head: tuple(
+            _block(
+                symbol="BTCUSDT",
+                horizon=30,
+                layer="spot_perpetual",
+                head=head,
+                fold=fold,
+                paired_improves=True,
+            )
+            for fold in range(1, 7)
+        )
+        for head in PRICE_DISCOVERY_HEADS
+    }
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("baseline expansion allocated separate full fold vectors")
+
+    monkeypatch.setattr(np, "full", unexpected)
+    binary, _ = evaluation._binary_layer_report(
+        groups["binary_direction"], bootstrap_draws=100, balanced_seed=31, mcc_seed=32
+    )
+    continuous, _ = evaluation._continuous_layer_report(
+        groups["continuous_return_bps"], bootstrap_draws=100, spearman_seed=33
+    )
+    assert binary["rows"] == continuous["rows"] == 240
+    assert binary["stress_rows"] == 240

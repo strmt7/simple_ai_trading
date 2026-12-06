@@ -734,6 +734,28 @@ def _concatenate(
     return np.concatenate([np.asarray(getattr(block, name)) for block in blocks])
 
 
+def _fold_baseline_vector(
+    blocks: tuple[PriceDiscoveryFoldPrediction, ...],
+    *,
+    value_name: str,
+    count_name: str,
+) -> np.ndarray:
+    """Expand one frozen fitted baseline value per exact fold population.
+
+    Args:
+        blocks: Admitted ordered held-forward prediction blocks.
+        value_name: Registered training-only baseline metadata field.
+        count_name: Registered primary or stress population size field.
+
+    Returns:
+        Complete ordered baseline vector without separate full fold allocations.
+    """
+    return np.repeat(
+        [getattr(block, value_name) for block in blocks],
+        [getattr(block, count_name) for block in blocks],
+    )
+
+
 def _family_keys() -> tuple[tuple[str, int, str, str], ...]:
     return tuple(
         (symbol, horizon, head, metric)
@@ -754,8 +776,8 @@ def _binary_layer_report(
     target = _concatenate(blocks, "primary_target")
     prediction = _concatenate(blocks, "primary_prediction")
     days = _concatenate(blocks, "utc_day")
-    baseline = np.concatenate(
-        [np.full(block.test_rows, block.training_prevalence) for block in blocks]
+    baseline = _fold_baseline_vector(
+        blocks, value_name="training_prevalence", count_name="test_rows"
     )
     target, prediction = _admit_binary_forecasts(
         target, prediction, label="Round 72 binary loss inputs are invalid"
@@ -795,8 +817,8 @@ def _binary_layer_report(
     balanced_values, mcc_values = _binary_day_metrics_admitted(target, prediction, days)
     stress_target = _concatenate(blocks, "stress_target")
     stress_prediction = _concatenate(blocks, "stress_prediction")
-    stress_baseline = np.concatenate(
-        [np.full(block.stress_test_rows, block.training_prevalence) for block in blocks]
+    stress_baseline = _fold_baseline_vector(
+        blocks, value_name="training_prevalence", count_name="stress_test_rows"
     )
     stress_losses = binary_loss_rows(stress_target, stress_prediction)
     stress_baseline_losses = binary_loss_rows(stress_target, stress_baseline)
@@ -846,8 +868,8 @@ def _continuous_layer_report(
     )
     losses = _continuous_loss_rows_admitted(target, prediction)
     zero_losses = continuous_loss_rows(target, np.zeros_like(target))
-    training_mean = np.concatenate(
-        [np.full(block.test_rows, block.training_mean_target_bps) for block in blocks]
+    training_mean = _fold_baseline_vector(
+        blocks, value_name="training_mean_target_bps", count_name="test_rows"
     )
     training_mean_losses = continuous_loss_rows(target, training_mean)
     controls = {}

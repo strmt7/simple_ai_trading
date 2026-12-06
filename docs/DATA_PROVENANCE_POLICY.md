@@ -1128,6 +1128,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind price discovery day bootstrap and permutation evidence to registered controls.** Verify exact native day counts, metric ranges, defined/undefined bootstrap populations, original seed and draw identities and the discrete conservative paired permutation p-value grid. Preserve ordinary full generated report identities. The generated resampling report and paired gate evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
 
+**Expand frozen fold baselines without separate full row allocations.** Use one native repeated baseline population from exact registered fitted fold values and their primary or stress counts. Avoid full temporary fold arrays and preserve exact ordinary paired score and report identities. Generated fold baseline expansion and complete report evidence retains exact digest 0e89b2dfedba86afb31ca6249c1085345b5fef4aa30a3c8e7f6c4eeb3e293097. Three software-only samples per implementation on 600,000 generated rows: baseline median 4.568 to 6.509 ms, traced peak 9,600,928 to 9,600,433 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
