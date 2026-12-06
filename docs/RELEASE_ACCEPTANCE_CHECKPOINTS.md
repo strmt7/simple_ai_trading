@@ -1278,3 +1278,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Publish verified archive bytes through owned atomic unused-name storage.** Reuse same-directory atomic no-clobber descriptors for streamed archives. Preserve unrelated partial files and competing destinations, and clean only the owned temporary evidence after interruption or failed verification. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 046e0b8c522c0a65117aeb1d63d0ea90ae3a4380002a4a8c0ec2ed7df043dc52.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#publish-verified-archive-bytes-through-owned-atomic-unused-name-storage)
+
+**Share bounded checksummed sidecar admission and exact frozen response version.** Stream only the bounded checksum sidecar, reconcile declared and frozen byte identity, admit ASCII filename-bound digest and exact normalized ETag/Last-Modified metadata. Share the decoder across generic and spot/perpetual corpus paths. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 8d56753f9ee084e350d4684b281432cdde0a8101a860459c0412b57ce21d56c8.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-bounded-checksummed-sidecar-admission-and-exact-frozen-response-version)

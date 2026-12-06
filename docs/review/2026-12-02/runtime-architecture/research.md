@@ -1263,3 +1263,14 @@ a nonempty bounded representation, exact frozen length when registered
 and agreement with the observed streamed bytes before publication.
 
 [RFC 9110 section 8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
+
+## Frozen HTTP representation validator and modification clock, reviewed 2026-12-06
+
+RFC 9110 sections 8.8.2 and 8.8.3 define the Last-Modified timestamp
+and opaque entity-tag representation validator. Compare the retained
+contract's normalized provider version and exact timestamp against
+native response headers. Keep the independently checksummed filename
+and byte population as separate evidence.
+
+[RFC 9110 section 8.8.2](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.2)
+· [RFC 9110 section 8.8.3](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8.3)

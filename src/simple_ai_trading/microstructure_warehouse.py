@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
 import hashlib
 import json
 import os
@@ -32,7 +33,7 @@ from .storage import _atomic_file_descriptor
 TICK_WAREHOUSE_SCHEMA_VERSION = "binance-usdm-tick-v6"
 BOOK_TICKER_FEATURE_BUILD_VERSION = "book-ticker-event-time-v1"
 SUPPORTED_TICK_ARCHIVES = frozenset({"bookTicker", "trades", "bookDepth"})
-_CHECKSUM_PATTERN = re.compile(r"\b([0-9a-fA-F]{64})\b")
+_CHECKSUM_PATTERN = re.compile(r"^([0-9a-fA-F]{64})\s+\*?([^\r\n]+)$")
 _MEMORY_LIMIT_PATTERN = re.compile(r"^[1-9][0-9]*(?:MB|GB)$", re.IGNORECASE)
 _BOOK_TICKER_HEADER = (
     "update_id",
@@ -282,17 +283,99 @@ def _validate_official_url(url: str, *, symbol: str, data_type: str, period: str
         raise ValueError(f"unexpected Binance archive URL: expected {expected}")
 
 
-def _parse_checksum(text: str) -> str:
-    match = _CHECKSUM_PATTERN.search(text)
-    if match is None:
-        raise ValueError("Binance checksum sidecar does not contain SHA-256")
+def _validate_response_version(
+    response: requests.Response,
+    *,
+    expected_etag: str,
+    expected_last_modified: str,
+    label: str,
+) -> None:
+    """Compare optional frozen object-version metadata with native HTTP headers."""
+    if not expected_etag and not expected_last_modified:
+        return
+    if (
+        type(expected_etag) is not str
+        or not _normalize_s3_etag(expected_etag)
+        or type(expected_last_modified) is not str
+        or not expected_last_modified
+    ):
+        raise ValueError(f"{label} frozen object-version metadata is incomplete")
+    etag = response.headers.get("ETag")
+    if type(etag) is not str or _normalize_s3_etag(etag) != _normalize_s3_etag(
+        expected_etag
+    ):
+        raise ValueError(f"{label} ETag differs from frozen inventory")
+    try:
+        observed = parsedate_to_datetime(response.headers.get("Last-Modified", ""))
+        expected = datetime.fromisoformat(expected_last_modified.replace("Z", "+00:00"))
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{label} Last-Modified header is invalid") from exc
+    if observed.tzinfo is None or expected.tzinfo is None or observed != expected:
+        raise ValueError(f"{label} Last-Modified differs from frozen inventory")
+
+
+def _parse_checksum(content: bytes, *, expected_filename: str) -> str:
+    try:
+        text = content.decode("ascii").strip()
+    except UnicodeDecodeError as exc:
+        raise ValueError("checksum object is not ASCII") from exc
+    match = _CHECKSUM_PATTERN.fullmatch(text)
+    if match is None or match.group(2) != expected_filename:
+        raise ValueError("checksum object does not bind the requested archive filename")
     return match.group(1).lower()
 
 
-def _fetch_checksum(session: requests.Session, url: str, *, timeout_seconds: float) -> str:
-    response = session.get(f"{url}.CHECKSUM", timeout=max(1.0, timeout_seconds))
-    response.raise_for_status()
-    return _parse_checksum(response.text[:4096])
+def _fetch_checksum(
+    session: requests.Session,
+    url: str,
+    *,
+    timeout_seconds: float,
+    expected_bytes: int = 0,
+    expected_etag: str = "",
+    expected_last_modified: str = "",
+) -> str:
+    """Fetch a strictly bounded checksum sidecar and bind its source identity."""
+    _validate_archive_transfer_controls(
+        timeout_seconds=timeout_seconds,
+        expected_bytes=expected_bytes,
+        max_download_bytes=4096,
+        progress=None,
+    )
+    if (
+        type(expected_etag) is not str
+        or type(expected_last_modified) is not str
+        or bool(expected_etag) != bool(expected_last_modified)
+        or not callable(getattr(session, "get", None))
+    ):
+        raise ValueError("checksum request metadata or session differs")
+    limit = expected_bytes or 4096
+    content = bytearray()
+    with session.get(
+        f"{url}.CHECKSUM", stream=True, timeout=timeout_seconds
+    ) as response:
+        response.raise_for_status()
+        declared = _response_content_length(response, maximum=limit)
+        if expected_bytes and declared is not None and declared != expected_bytes:
+            raise ValueError("checksum object size differs from frozen inventory")
+        _validate_response_version(
+            response,
+            expected_etag=expected_etag,
+            expected_last_modified=expected_last_modified,
+            label="checksum object",
+        )
+        for chunk in response.iter_content(chunk_size=4096):
+            if type(chunk) is not bytes or len(content) + len(chunk) > limit:
+                raise ValueError("checksum object size or native body differs")
+            content.extend(chunk)
+    if (
+        not content
+        or (expected_bytes and len(content) != expected_bytes)
+        or (declared is not None and len(content) != declared)
+    ):
+        raise ValueError("checksum object size differs from frozen inventory")
+    return _parse_checksum(
+        bytes(content), expected_filename=Path(urlparse(url).path).name
+    )
 
 
 def _safe_archive_path(cache_root: Path, *, symbol: str, data_type: str, period: str) -> Path:
@@ -2497,6 +2580,9 @@ class MicrostructureWarehouse:
                     active_session,
                     source_url,
                     timeout_seconds=min(30.0, timeout_seconds),
+                    expected_bytes=checksum_object_size_bytes,
+                    expected_etag=normalized_checksum_etag,
+                    expected_last_modified=checksum_last_modified,
                 )
                 archive_id = _archive_id(source_url, expected_sha256)
                 completed = self._completed_manifest(archive_id)

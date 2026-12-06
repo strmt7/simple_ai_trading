@@ -278,15 +278,24 @@ def test_checksum_sidecar_is_bound_to_frozen_metadata_and_filename() -> None:
             "Last-Modified": "Wed, 03 Jan 2024 00:00:01 GMT",
         }
 
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def iter_content(self, chunk_size):
+            yield self.content
+
         @staticmethod
         def raise_for_status() -> None:
             return None
 
     class Session:
         @staticmethod
-        def get(url, *, timeout):
+        def get(url, *, timeout, stream):
             assert url == f"{archive.url}.CHECKSUM"
-            assert timeout == 10.0
+            assert timeout == 10.0 and stream is True
             return Response()
 
     assert _fetch_verified_checksum(

@@ -14276,3 +14276,24 @@ All 5 changed executable source lines had coverage, and all
 | Source distribution | `add2cdddb07db2d9c1fb171f1957879360c1f9d78fcf6c6801ed13db25b35e74` |
 | Wheel built from source distribution | `90b4fb9a074aadaf15940a79358fb54711e70af8e67eb8611f0eaec8404c2acb` |
 | Synthetic software-only parity receipt | `27fcfbb2d810ecd74bf4b0aa3afd12aeaf9f5d61be22f7111fc2a1cc9ebe2956` |
+
+## Share bounded checksummed sidecar admission and exact frozen response version
+
+Stream only the bounded checksum sidecar, reconcile declared and frozen byte identity, admit ASCII filename-bound digest and exact normalized ETag/Last-Modified metadata. Share the decoder across generic and spot/perpetual corpus paths. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 8d56753f9ee084e350d4684b281432cdde0a8101a860459c0412b57ce21d56c8.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 1314 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 704 supported cases without failures, skips or errors.
+All 45 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `1100e810bf3d1979cedd2b65679beec058b0c633c3ce5b2a5d003743c47a4416` |
+| Locked base JUnit | `4c5443edf186b92854bf00cdc807323e9ca061577e24561393ea39144d91a253` |
+| Installed base wheel JUnit | `fb81651b7b2d5037f9ce789594496d2472b38e2655bd7864bbda238d752fcd44` |
+| Prior-source regression JUnit | `4530951db1c514686e4ae16a94e0b8f7775ece19ab0106fa7eab8b474ae494ab` |
+| Source distribution | `45d9ac52977c31404b68d3438428098ff3c25eb0eaeff91ffa90150c5513976e` |
+| Wheel built from source distribution | `0c4d626ed580f41d01006d101ab5a3940b4f8b632a710c6fec2aeefaa4644fbf` |
+| Synthetic software-only parity receipt | `35d0e5e22070ca763ddcb2ee30f88a9fbf37f616892c5f4daebf0fe57b5557b1` |

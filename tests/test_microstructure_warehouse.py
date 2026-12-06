@@ -1787,3 +1787,88 @@ def test_archive_owned_publication_cleans_only_owned_temporary_after_interruptio
     assert response.closed and not target.exists()
     assert partial.read_bytes() == b"unowned evidence"
     assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_checksum_sidecar_bound_admits_exact_generated_stream_and_object_version():
+    digest = "a" * 64
+    body = f"{digest.upper()}  archive.zip\n".encode("ascii")
+    headers = {
+        "Content-Length": str(len(body)),
+        "ETag": '"abc"',
+        "Last-Modified": "Wed, 03 Jan 2024 00:00:01 GMT",
+    }
+    response = _ArchiveResponse([body[:10], body[10:]], headers)
+    session = _ArchiveSession(response)
+    result = warehouse_module._fetch_checksum(
+        session,
+        "https://example.invalid/archive.zip",
+        timeout_seconds=10,
+        expected_bytes=len(body),
+        expected_etag="abc",
+        expected_last_modified="2024-01-03T00:00:01+00:00",
+    )
+    assert result == digest and response.closed
+    assert session.calls == [
+        (
+            "https://example.invalid/archive.zip.CHECKSUM",
+            {"stream": True, "timeout": 10},
+        )
+    ]
+
+
+def test_checksum_sidecar_bound_rejects_generated_inconsistent_identity_and_limits():
+    digest = "a" * 64
+    body = f"{digest}  archive.zip\n".encode("ascii")
+    headers = {"ETag": '"abc"', "Last-Modified": "Wed, 03 Jan 2024 00:00:01 GMT"}
+    options = dict(
+        timeout_seconds=10,
+        expected_bytes=len(body),
+        expected_etag="abc",
+        expected_last_modified="2024-01-03T00:00:01+00:00",
+    )
+    for chunks, overrides, message in (
+        ([body], {"ETag": '"different"'}, "ETag differs"),
+        ([body], {"Last-Modified": "invalid"}, "Last-Modified header is invalid"),
+        (
+            [body],
+            {"Last-Modified": "Wed, 03 Jan 2024 00:00:02 GMT"},
+            "Last-Modified differs",
+        ),
+        ([body], {"Content-Length": str(len(body) - 1)}, "size differs"),
+        ([body[:-1]], {}, "size differs"),
+        ([body + b"x"], {}, "size or native body"),
+        (["text"], {}, "size or native body"),
+        ([b"\xff" + body[1:]], {}, "not ASCII"),
+        ([body.replace(b"archive.zip", b"another.zip")], {}, "filename"),
+    ):
+        response = _ArchiveResponse(chunks, headers | overrides)
+        with pytest.raises(ValueError, match=message):
+            warehouse_module._fetch_checksum(
+                _ArchiveSession(response),
+                "https://example.invalid/archive.zip",
+                **options,
+            )
+        assert response.closed
+    with pytest.raises(ValueError, match="request metadata"):
+        warehouse_module._fetch_checksum(
+            object(),
+            "https://example.invalid/archive.zip",
+            timeout_seconds=10,
+            expected_etag="abc",
+        )
+    response = _ArchiveResponse([body], headers)
+    with pytest.raises(ValueError, match="object-version metadata is incomplete"):
+        warehouse_module._fetch_checksum(
+            _ArchiveSession(response),
+            "https://example.invalid/archive.zip",
+            **(options | {"expected_etag": " "}),
+        )
+    response = _ArchiveResponse([body])
+    assert (
+        warehouse_module._fetch_checksum(
+            _ArchiveSession(response),
+            "https://example.invalid/archive.zip",
+            timeout_seconds=10,
+        )
+        == digest
+    )

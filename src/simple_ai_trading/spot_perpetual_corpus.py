@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
-from email.utils import parsedate_to_datetime
 import hashlib
 from pathlib import Path
 import re
@@ -25,6 +24,7 @@ from .microstructure_warehouse import (
     MicrostructureWarehouse,
     _download_verified_archive,
     _exclusive_operation_lock,
+    _fetch_checksum,
     create_archive_http_session,
 )
 from .spot_perpetual_flow import (
@@ -48,7 +48,6 @@ ROUND72_FROZEN_INVENTORY_SHA256 = (
 SPOT_PERPETUAL_CORPUS_SCHEMA = "spot-perpetual-flow-corpus-v1"
 SPOT_PERPETUAL_RESEARCH_ROUND = 72
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_CHECKSUM_LINE_RE = re.compile(r"^([0-9a-fA-F]{64})\s+\*?([^\r\n]+)$")
 _ProgressCallback = Callable[[str, int, int | None], None]
 
 
@@ -664,42 +663,20 @@ def load_frozen_round72_contract(
     )
 
 
-def _http_last_modified(value: str) -> str:
-    try:
-        parsed = parsedate_to_datetime(value)
-    except (TypeError, ValueError, OverflowError) as exc:
-        raise ValueError("archive response Last-Modified header is invalid") from exc
-    if parsed.tzinfo is None:
-        raise ValueError("archive response Last-Modified header lacks a timezone")
-    return parsed.astimezone(UTC).isoformat()
-
-
 def _fetch_verified_checksum(
     session: requests.Session,
     archive: FrozenFlowArchive,
     *,
     timeout_seconds: float,
 ) -> str:
-    response = session.get(
-        f"{archive.url}.CHECKSUM",
-        timeout=max(1.0, float(timeout_seconds)),
+    return _fetch_checksum(
+        session,
+        archive.url,
+        timeout_seconds=timeout_seconds,
+        expected_bytes=archive.checksum_expected_bytes,
+        expected_etag=archive.checksum_etag,
+        expected_last_modified=archive.checksum_last_modified,
     )
-    response.raise_for_status()
-    content = bytes(response.content)
-    if len(content) != archive.checksum_expected_bytes or len(content) > 4_096:
-        raise ValueError("checksum object size differs from frozen inventory")
-    if _normalize_etag(response.headers.get("ETag"), "checksum response ETag") != archive.checksum_etag:
-        raise ValueError("checksum object ETag differs from frozen inventory")
-    if _http_last_modified(response.headers.get("Last-Modified", "")) != archive.checksum_last_modified:
-        raise ValueError("checksum object Last-Modified differs from frozen inventory")
-    try:
-        line = content.decode("ascii").strip()
-    except UnicodeDecodeError as exc:
-        raise ValueError("checksum object is not ASCII") from exc
-    match = _CHECKSUM_LINE_RE.fullmatch(line)
-    if match is None or match.group(2) != Path(archive.url).name:
-        raise ValueError("checksum object does not bind the requested archive filename")
-    return match.group(1).lower()
 
 
 _SOURCE_MANIFEST_COLUMNS = """
