@@ -1246,3 +1246,11 @@ before strict JSON decoding. Hash the retained decoded source bytes
 rather than reopening a mutable path for an independent digest.
 
 [Python 3.14 buffered I/O](https://docs.python.org/3.14/library/io.html#io.BufferedIOBase.read)
+
+## Owned embedded warehouse connection lifecycle, reviewed 2026-12-06
+
+DuckDB 2.0's Python DB-API documents connection-local read-only mode
+and configuration. Treat admission as one connection lifecycle; release
+a failed setup and never reuse a partially configured connection.
+
+[DuckDB 2.0 Python DB-API](https://duckdb.org/docs/2.0/clients/python/dbapi.html)

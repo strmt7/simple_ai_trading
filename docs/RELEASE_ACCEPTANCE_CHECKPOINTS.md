@@ -1266,3 +1266,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Centralize native warehouse resource and read-mode controls.** Reject coercive or out-of-range memory, thread and read-mode controls before opening storage. Share this native boundary with the spot/perpetual corpus store instead of duplicating resource admission. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 1843b43131808def581a95ec6f8076c35d13445b3c63a45aa40cf53f22d5faab.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#centralize-native-warehouse-resource-and-read-mode-controls)
+
+**Preserve owned warehouse connection lifecycle through failed setup and teardown.** Detach failed connection or schema admission and reset reconciliation state before reopening. Preserve primary diagnostics with explicit close-failure notes; generated connections verify lifecycle behavior. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity a49b8f8486942900016fd8fabbfe4ba92094bf245482e5111c50020b4ac6bd56.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#preserve-owned-warehouse-connection-lifecycle-through-failed-setup-and-teardown)

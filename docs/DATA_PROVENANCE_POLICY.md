@@ -1222,6 +1222,8 @@ non-finite selected labels and empty eligible populations.
 
 **Centralize native warehouse resource and read-mode controls.** Reject coercive or out-of-range memory, thread and read-mode controls before opening storage. Share this native boundary with the spot/perpetual corpus store instead of duplicating resource admission. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 1843b43131808def581a95ec6f8076c35d13445b3c63a45aa40cf53f22d5faab.
 
+**Preserve owned warehouse connection lifecycle through failed setup and teardown.** Detach failed connection or schema admission and reset reconciliation state before reopening. Preserve primary diagnostics with explicit close-failure notes; generated connections verify lifecycle behavior. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity a49b8f8486942900016fd8fabbfe4ba92094bf245482e5111c50020b4ac6bd56.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

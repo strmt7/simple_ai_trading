@@ -1016,27 +1016,36 @@ class SpotPerpetualCorpusStore:
         """
         conn = self._warehouse.connect()
         if not self._schema_ready:
-            if self.read_only:
-                required = {
-                    "spot_perpetual_flow_day_manifest",
-                    "spot_perpetual_flow_source_manifest",
-                    "spot_perpetual_flow_1s",
-                }
-                observed = {
-                    str(row[0])
-                    for row in conn.execute("SHOW TABLES").fetchall()
-                }
-                if not required.issubset(observed):
-                    raise ValueError("read-only spot/perpetual corpus schema is missing")
-            else:
-                self._init_schema()
-            self._schema_ready = True
+            try:
+                if self.read_only:
+                    required = {
+                        "spot_perpetual_flow_day_manifest",
+                        "spot_perpetual_flow_source_manifest",
+                        "spot_perpetual_flow_1s",
+                    }
+                    observed = {
+                        str(row[0]) for row in conn.execute("SHOW TABLES").fetchall()
+                    }
+                    if not required.issubset(observed):
+                        raise ValueError(
+                            "read-only spot/perpetual corpus schema is missing"
+                        )
+                else:
+                    self._init_schema()
+                self._schema_ready = True
+            except BaseException as error:
+                self._schema_ready = False
+                try:
+                    self._warehouse.close()
+                except BaseException as cleanup_error:
+                    error.add_note(f"Corpus connection close failed: {cleanup_error}")
+                raise
         return conn
 
     def close(self) -> None:
         """Close the owned connection and reset its local schema admission."""
-        self._warehouse.close()
         self._schema_ready = False
+        self._warehouse.close()
 
     def __enter__(self) -> "SpotPerpetualCorpusStore":
         self.connect()

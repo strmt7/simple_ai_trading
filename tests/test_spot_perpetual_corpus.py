@@ -971,3 +971,41 @@ def test_development_loaded_flow_binds_exact_native_inputs_without_fact_replay(
         )
         with pytest.raises(ValueError, match="retained fact fingerprint"):
             dataset._load_flow_day(store, day, inventory_sha256=inventory)
+
+
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_warehouse_connection_lifecycle_corpus_schema_admission_releases_owned_connection(
+    tmp_path, cleanup_fails
+):
+    class Connection:
+        def execute(self, query):
+            return self
+
+        def fetchall(self):
+            return []
+
+    class Warehouse:
+        closed = False
+
+        def connect(self):
+            return Connection()
+
+        def close(self):
+            self.closed = True
+            if cleanup_fails:
+                raise OSError("synthetic corpus close failure")
+
+    store = SpotPerpetualCorpusStore(tmp_path / "generated.duckdb", read_only=True)
+    store._warehouse = Warehouse()
+    with pytest.raises(ValueError, match="schema is missing") as caught:
+        store.connect()
+    assert store._warehouse.closed and not store._schema_ready
+    if cleanup_fails:
+        assert "synthetic corpus close failure" in caught.value.__notes__[0]
+    store._schema_ready = True
+    if cleanup_fails:
+        with pytest.raises(OSError):
+            store.close()
+    else:
+        store.close()
+    assert not store._schema_ready

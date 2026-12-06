@@ -14192,3 +14192,24 @@ All 9 changed executable source lines had coverage, and all
 | Source distribution | `136adc6ec961b7d7007d878e62f8a812828314adaa97d9144131e9dcbddcc3de` |
 | Wheel built from source distribution | `f65896edf516c36e143f94d2f540f662a6fc249c7625fa44f02c7c57d356808b` |
 | Synthetic software-only parity receipt | `1ed7c51cc109122c0bb0f8a580511a1507945e259b0d0d90a15ad6a25d023f81` |
+
+## Preserve owned warehouse connection lifecycle through failed setup and teardown
+
+Detach failed connection or schema admission and reset reconciliation state before reopening. Preserve primary diagnostics with explicit close-failure notes; generated connections verify lifecycle behavior. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity a49b8f8486942900016fd8fabbfe4ba92094bf245482e5111c50020b4ac6bd56.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 1295 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 685 supported cases without failures, skips or errors.
+All 37 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `1c64e9fb09273ed488cbeeaeb73104a2290b3c1ef08f8db64e3a80a5080985a3` |
+| Locked base JUnit | `0ad4f8f2168533f76b93a79607b8a6aa849b0f269b36f58029b1455598616364` |
+| Installed base wheel JUnit | `f4a14a285488890131e40730e1f309d77cc8f819d73e8a277bae92e0e8c07d81` |
+| Prior-source regression JUnit | `90330756410e715c75a392dc56c4bf547551515fc69698eaea60146aaa074577` |
+| Source distribution | `8937677f5cee0169c802eed5b7191ef6ff4bbb196a00d9c7fdb724f8c1f11bbf` |
+| Wheel built from source distribution | `b8900715aff7453ad70c61fbe9d3630d2c0ad85892f8c7c0c1ecc53d000c50ca` |
+| Synthetic software-only parity receipt | `baccf41e9e2ed921fec780f8ef84135b71b99bee9ed864acdd15c99a0807e711` |

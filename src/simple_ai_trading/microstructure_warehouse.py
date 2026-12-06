@@ -565,13 +565,25 @@ class MicrostructureWarehouse:
                     raise FileNotFoundError(f"read-only warehouse does not exist: {self.path}")
             else:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
-            self._conn = duckdb.connect(str(self.path), read_only=self.read_only)
-            self._conn.execute(f"SET memory_limit='{self.memory_limit}'")
-            self._conn.execute(f"SET threads={self.threads}")
-            self._conn.execute("SET TimeZone='UTC'")
-            self._conn.execute("SET preserve_insertion_order=false")
-            if not self.read_only:
-                self._init_schema()
+            conn = duckdb.connect(str(self.path), read_only=self.read_only)
+            self._conn = conn
+            try:
+                conn.execute(f"SET memory_limit='{self.memory_limit}'")
+                conn.execute(f"SET threads={self.threads}")
+                conn.execute("SET TimeZone='UTC'")
+                conn.execute("SET preserve_insertion_order=false")
+                if not self.read_only:
+                    self._init_schema()
+            except BaseException as error:
+                self._conn = None
+                self._reconciled = False
+                try:
+                    conn.close()
+                except BaseException as cleanup_error:
+                    error.add_note(
+                        f"Warehouse connection close failed: {cleanup_error}"
+                    )
+                raise
         return self._conn
 
     def close(self) -> None:
@@ -580,9 +592,10 @@ class MicrostructureWarehouse:
         A subsequent call to connect opens a new connection under the
         same configured storage and read-only policy.
         """
-        if self._conn is not None:
-            self._conn.close()
-            self._conn = None
+        conn, self._conn = self._conn, None
+        self._reconciled = False
+        if conn is not None:
+            conn.close()
 
     def __enter__(self) -> "MicrostructureWarehouse":
         self.connect()

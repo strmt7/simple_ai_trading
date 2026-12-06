@@ -1430,3 +1430,73 @@ def test_warehouse_native_controls_normalize_memory_and_preserve_exact_read_mode
     assert warehouse.memory_limit == "4GB"
     assert warehouse.threads == 2 and warehouse.read_only is True
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_warehouse_connection_lifecycle_releases_failed_setup_and_reopens(
+    tmp_path, monkeypatch, cleanup_fails
+):
+    class Connection:
+        def __init__(self, fail):
+            self.fail = fail
+            self.closed = False
+            self.commands = []
+
+        def execute(self, sql):
+            self.commands.append(sql)
+            if self.fail:
+                raise RuntimeError("synthetic setup failure")
+
+        def close(self):
+            self.closed = True
+            if self.fail and cleanup_fails:
+                raise OSError("synthetic close failure")
+
+    first, second = Connection(True), Connection(False)
+    connections = iter((first, second))
+    monkeypatch.setattr(
+        warehouse_module.duckdb, "connect", lambda *args, **kwargs: next(connections)
+    )
+    warehouse = MicrostructureWarehouse(tmp_path / "generated.duckdb", threads=1)
+    monkeypatch.setattr(warehouse, "_init_schema", lambda: None)
+    warehouse._reconciled = True
+    with pytest.raises(RuntimeError, match="synthetic setup failure") as caught:
+        warehouse.connect()
+    assert first.closed and warehouse._conn is None and not warehouse._reconciled
+    if cleanup_fails:
+        assert "synthetic close failure" in caught.value.__notes__[0]
+    assert warehouse.connect() is second
+    assert len(second.commands) == 4
+    warehouse._reconciled = True
+    warehouse.close()
+    assert second.closed and warehouse._conn is None and not warehouse._reconciled
+
+
+def test_warehouse_connection_lifecycle_detaches_failed_schema_and_close(
+    tmp_path, monkeypatch
+):
+    class Connection:
+        def execute(self, sql):
+            pass
+
+        def close(self):
+            raise OSError("synthetic close failure")
+
+    conn = Connection()
+    monkeypatch.setattr(
+        warehouse_module.duckdb, "connect", lambda *args, **kwargs: conn
+    )
+    warehouse = MicrostructureWarehouse(tmp_path / "generated.duckdb")
+
+    def reject_schema():
+        raise ValueError("synthetic schema failure")
+
+    monkeypatch.setattr(warehouse, "_init_schema", reject_schema)
+    with pytest.raises(ValueError, match="synthetic schema failure"):
+        warehouse.connect()
+    assert warehouse._conn is None
+    warehouse._conn = conn
+    warehouse._reconciled = True
+    with pytest.raises(OSError, match="synthetic close failure"):
+        warehouse.close()
+    assert warehouse._conn is None and not warehouse._reconciled
