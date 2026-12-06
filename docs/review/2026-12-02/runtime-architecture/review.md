@@ -13462,3 +13462,24 @@ All 9 changed executable source lines had coverage, and all
 | Source distribution | `f5964058317a0c6806ccef47689673b889c8d5a0cea7d26489c21384e32bcc2e` |
 | Wheel built from source distribution | `c4bff36c68b30253cbabf0696e8a9402da5d69c7c5360498dc456b0535b631d8` |
 | Synthetic software-only parity receipt | `3c49816319ae584adf484be10320ecc1d28fe137235a9241916e7af1c5f1e0f6` |
+
+## Admit native heartbeat controls and retain bounded teardown diagnostics
+
+Reject coercive intervals and non-string diagnostics before thread creation, respect the platform timeout bound, and preserve primary body exceptions while reporting secondary heartbeat or bounded teardown failures. Test synthetic stalled and failing callbacks without retaining any helper. The generated fully stubbed ingestion and static contract evidence retains exact identity 75c7ec272943a60c22ebfc8a69fd7e91010c3893108b1fa70aa6c92dea2a0cf4.
+
+The prior source failed 8 of 9 selected regressions. Source passed
+all 998 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 433 supported cases without failures, skips or errors.
+All 18 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `409cfee888cbc38cf73fb6c370fcc38db686a456d7058840ef621b956d7b8692` |
+| Locked base JUnit | `41934420a8f827fa8e0455afcaba5655323a07c35bd576886f8400b3cbc055eb` |
+| Installed base wheel JUnit | `30e63b3b6465c389d518104a5e9d6cc45d16b3165e89a321139f7be2e268cbd6` |
+| Prior-source regression JUnit | `4cd4b36a90bfb5fec2fadf89a7f7361b8c5aaecdf37fbd9902505b06ac51ca0b` |
+| Source distribution | `b2507e52d8be3379bbfe1a131c728e39bb677bd58666d443dc0aaf2996eabdc2` |
+| Wheel built from source distribution | `91b09038bd954fc6f61a1fc88b75e78e88f1e3187295fce74d1c510c31658316` |
+| Synthetic software-only parity receipt | `6c69e91d2b4664c143947f1c39b0efe120ac7f97943e17ae43e6ebce0e770515` |

@@ -1162,6 +1162,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit exact completed and reused Round 72 source-day result identities.** Require registered native source-day result type, lowercase exact selected-day digest, period, completion or reuse status, stream counts, one-second row count, expected bytes and flow identity before aggregation. Preserve ordinary fully stubbed report evidence. The generated fully stubbed ingestion and static contract evidence retains exact identity 6563287dd53f27f94cea21f124de8a51de551ce2360d9bc0dab74acbd8ecc153.
 
+**Admit native heartbeat controls and retain bounded teardown diagnostics.** Reject coercive intervals and non-string diagnostics before thread creation, respect the platform timeout bound, and preserve primary body exceptions while reporting secondary heartbeat or bounded teardown failures. Test synthetic stalled and failing callbacks without retaining any helper. The generated fully stubbed ingestion and static contract evidence retains exact identity 75c7ec272943a60c22ebfc8a69fd7e91010c3893108b1fa70aa6c92dea2a0cf4.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

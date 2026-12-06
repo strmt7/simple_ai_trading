@@ -69,3 +69,86 @@ def test_progress_heartbeat_rejects_invalid_intervals(interval: float) -> None:
     with pytest.raises(ValueError, match="interval"):
         with progress_heartbeat(lambda *_args, **_kwargs: None, phase="x", interval_seconds=interval):
             pass
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"interval_seconds": "1"},
+        {"interval_seconds": True},
+        {"interval_seconds": 10**1000},
+        {"interval_seconds": threading.TIMEOUT_MAX * 2},
+        {"phase": True},
+        {"details": [("key", "value")]},
+        {"details": {1: "value"}},
+    ],
+)
+def test_progress_heartbeat_admits_native_controls_before_thread_start(
+    monkeypatch, changes
+):
+    from simple_ai_trading import progress_heartbeat as module
+
+    monkeypatch.setattr(
+        module.threading,
+        "Thread",
+        lambda *args, **kwargs: pytest.fail("invalid control reached thread start"),
+    )
+    options = {"phase": "synthetic", "interval_seconds": 1.0}
+    with pytest.raises(ValueError):
+        with module.progress_heartbeat(
+            lambda *args, **kwargs: None, **(options | changes)
+        ):
+            pytest.fail("invalid controls entered protected body")
+
+
+def test_progress_heartbeat_preserves_primary_error_with_bounded_teardown_note(
+    monkeypatch,
+):
+    from simple_ai_trading import progress_heartbeat as module
+
+    class Stalled:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            pass
+
+        def join(self, timeout):
+            assert timeout == 5.0
+
+        def is_alive(self):
+            return True
+
+    monkeypatch.setattr(module.threading, "Thread", Stalled)
+    primary = ValueError("primary synthetic failure")
+    with pytest.raises(ValueError) as raised:
+        with module.progress_heartbeat(lambda *args, **kwargs: None, phase="synthetic"):
+            raise primary
+    assert raised.value is primary
+    assert any("did not stop" in note for note in primary.__notes__)
+    with pytest.raises(RuntimeError, match="did not stop"):
+        with module.progress_heartbeat(lambda *args, **kwargs: None, phase="synthetic"):
+            pass
+
+
+def test_progress_heartbeat_retains_primary_with_callback_failure_note():
+    from simple_ai_trading import progress_heartbeat as module
+
+    caught = threading.Event()
+
+    def broken(*args, **kwargs):
+        caught.set()
+        raise OSError("synthetic status unavailable")
+
+    primary = ValueError("synthetic primary")
+    with pytest.raises(ValueError) as raised:
+        with module.progress_heartbeat(
+            broken, phase="synthetic", interval_seconds=0.001
+        ):
+            assert caught.wait(timeout=1.0)
+            raise primary
+    assert raised.value is primary
+    assert any(
+        "heartbeat callback failed" in note and "OSError" in note
+        for note in primary.__notes__
+    )
