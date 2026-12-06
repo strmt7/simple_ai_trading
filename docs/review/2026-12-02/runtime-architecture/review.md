@@ -13691,3 +13691,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `1cadaeb7fc51a311283a6041f2fbd8448458b37ec616c0b74d96f5e455de11f0` |
 | Source distribution | `2b7a6f5abac4dae8602722174045234c359e88d0d3e9af90bdf7f139648c0466` |
 | Wheel built from source distribution | `7d5dad2d7b1bf974e45420519d4e6931aa0834a89078afecd762a72a94f11c5a` |
+
+## Admit native generic flow contracts and bounded corpus store controls
+
+Validate native hashes, sorted unique native symbols, exact chronological day and archive populations, compressed totals and native store resource controls without changing generic BTC-only support. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
+
+The prior source failed 17 of 26 selected regressions. Source passed
+all 1105 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 448 supported cases without failures, skips or errors.
+All 41 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d56a89c72963704cd439937e56d2e8c117858ba2921172228bad5ad164f82c09` |
+| Locked base JUnit | `82f711aff3ced80ff4d9946d787b0719a6da377b0afe90571ed9b4d7e748a0f4` |
+| Installed base wheel JUnit | `400d854a4792f68a97389320f085f909d7f690d99a27f60f796cddb9964bbd3f` |
+| Prior-source regression JUnit | `97dd1c3b1404caa9a9e53211fcd1ad2b90a2b448abbfcfcb6a2ff7df7194a9fe` |
+| Source distribution | `4ce2737573cf11d66e1844d7442367934dd43082bb986cd339fd1cdb27406e8f` |
+| Wheel built from source distribution | `f630a332283fe99846c4ff9dedc304c0e7755e41ac904dcee5035eed2b056dde` |
+| Synthetic software-only parity receipt | `b1283a78103748eeec8fd8ae734541d7970c04807ea49861f7580c5a29ee6178` |

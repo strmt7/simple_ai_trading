@@ -343,6 +343,60 @@ class FrozenFlowDay:
         )
 
 
+def _validated_symbols(symbols: Sequence[str]) -> tuple[str, ...]:
+    """Admit native unique sorted registered symbol identifiers."""
+    if not isinstance(symbols, Sequence) or isinstance(symbols, (str, bytes)):
+        raise ValueError("frozen flow contract symbols are invalid")
+    values = tuple(symbols)
+    if (
+        not values
+        or any(
+            type(symbol) is not str or symbol not in FLOW_SYMBOLS for symbol in values
+        )
+        or tuple(sorted(set(values))) != values
+    ):
+        raise ValueError("frozen flow contract symbols are invalid")
+    return values
+
+
+def _validate_frozen_day(day: FrozenFlowDay, symbols: tuple[str, ...]) -> None:
+    """Admit one complete generic registered source-day contract."""
+    if (
+        type(day) is not FrozenFlowDay
+        or type(day.period) is not str
+        or type(day.month) is not str
+        or not _is_native_sha256(day.selection_digest)
+        or type(day.compressed_bytes) is not int
+        or not 0 < day.compressed_bytes < 2**63
+        or type(day.archives) is not tuple
+        or any(type(archive) is not FrozenFlowArchive for archive in day.archives)
+    ):
+        raise ValueError("frozen flow day identity is invalid")
+    try:
+        canonical_period = date.fromisoformat(day.period).isoformat()
+    except ValueError as exc:
+        raise ValueError("frozen flow day period is invalid") from exc
+    if canonical_period != day.period or day.month != day.period[:7]:
+        raise ValueError("frozen flow day period is invalid")
+    expected_streams = {
+        (market_type, symbol) for market_type in FLOW_MARKET_TYPES for symbol in symbols
+    }
+    for archive in day.archives:
+        if (
+            archive != FrozenFlowArchive.from_mapping(asdict(archive))
+            or archive.period != day.period
+        ):
+            raise ValueError("frozen flow archive differs from selected day")
+    if (
+        len(day.archives) != len(expected_streams)
+        or {(archive.market_type, archive.symbol) for archive in day.archives}
+        != expected_streams
+        or sum(archive.expected_bytes for archive in day.archives)
+        != day.compressed_bytes
+    ):
+        raise ValueError("frozen flow day streams or byte totals differ")
+
+
 @dataclass(frozen=True)
 class FrozenFlowContract:
     design_sha256: str
@@ -353,30 +407,35 @@ class FrozenFlowContract:
     symbols: tuple[str, ...] = FLOW_SYMBOLS
 
     def __post_init__(self) -> None:
-        symbols = tuple(str(value) for value in self.symbols)
+        symbols = _validated_symbols(self.symbols)
         if (
-            not symbols
-            or len(symbols) != len(set(symbols))
-            or tuple(sorted(symbols)) != symbols
-            or any(symbol not in FLOW_SYMBOLS for symbol in symbols)
-        ):
-            raise ValueError("frozen flow contract symbols are invalid")
-        expected_streams = {
-            (market_type, symbol)
-            for market_type in FLOW_MARKET_TYPES
-            for symbol in symbols
-        }
-        for day in self.days:
-            observed_streams = {
-                (archive.market_type, archive.symbol) for archive in day.archives
-            }
-            if (
-                len(day.archives) != len(expected_streams)
-                or observed_streams != expected_streams
-            ):
-                raise ValueError(
-                    f"{day.period} frozen flow streams differ from contract symbols"
+            any(
+                not _is_native_sha256(value)
+                for value in (
+                    self.design_sha256,
+                    self.inventory_sha256,
+                    self.inventory_file_sha256,
                 )
+            )
+            or type(self.days) is not tuple
+            or not self.days
+            or type(self.selected_compressed_bytes) is not int
+            or not 0 < self.selected_compressed_bytes < 2**63
+        ):
+            raise ValueError("frozen flow contract identity or totals are invalid")
+        previous = ""
+        for day in self.days:
+            _validate_frozen_day(day, symbols)
+            if day.period <= previous:
+                raise ValueError(
+                    "frozen flow contract days are not strictly chronological"
+                )
+            previous = day.period
+        if (
+            sum(day.compressed_bytes for day in self.days)
+            != self.selected_compressed_bytes
+        ):
+            raise ValueError("frozen flow contract compressed byte totals differ")
         object.__setattr__(self, "symbols", symbols)
 
     @property
@@ -656,27 +715,29 @@ class SpotPerpetualCorpusStore:
         symbols: Sequence[str] = FLOW_SYMBOLS,
         research_round: int = SPOT_PERPETUAL_RESEARCH_ROUND,
     ) -> None:
-        normalized_symbols = tuple(str(value) for value in symbols)
-        if (
-            not normalized_symbols
-            or len(normalized_symbols) != len(set(normalized_symbols))
-            or tuple(sorted(normalized_symbols)) != normalized_symbols
-            or any(symbol not in FLOW_SYMBOLS for symbol in normalized_symbols)
-        ):
-            raise ValueError("spot/perpetual corpus symbols are invalid")
-        normalized_round = int(research_round)
-        if not 1 <= normalized_round <= 1_000_000:
+        normalized_symbols = _validated_symbols(symbols)
+        if type(research_round) is not int or not 1 <= research_round <= 1_000_000:
             raise ValueError("spot/perpetual corpus research round is invalid")
+        if type(threads) is not int or not 1 <= threads <= 32:
+            raise ValueError(
+                "spot/perpetual corpus threads must be a native integer in 1..32"
+            )
+        if type(read_only) is not bool:
+            raise ValueError("spot/perpetual corpus read_only must be a native boolean")
+        if type(memory_limit) is not str or not re.fullmatch(
+            r"[1-9][0-9]*(?:MB|GB)", memory_limit.strip(), re.IGNORECASE
+        ):
+            raise ValueError("spot/perpetual corpus memory limit is invalid")
         self._warehouse = MicrostructureWarehouse(
             path,
             cache_root=cache_root,
-            memory_limit=memory_limit,
+            memory_limit=memory_limit.strip().upper(),
             threads=threads,
             read_only=read_only,
         )
-        self.read_only = bool(read_only)
+        self.read_only = read_only
         self.symbols = normalized_symbols
-        self.research_round = normalized_round
+        self.research_round = research_round
         self._schema_ready = False
 
     @property

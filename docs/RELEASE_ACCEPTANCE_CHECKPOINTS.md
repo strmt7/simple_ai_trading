@@ -1184,3 +1184,6 @@ The `27f8836a` exact selected CPU checkpoint completed 17,430 cases with
 17,342 passing, 80 skipped, eight original-input failures and zero
 errors. The unchanged failure identity matches the previous source scope.
 [Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-frozen-corpus-and-shared-ingestion-contracts)
+
+**Admit native generic flow contracts and bounded corpus store controls.** Validate native hashes, sorted unique native symbols, exact chronological day and archive populations, compressed totals and native store resource controls without changing generic BTC-only support. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-native-generic-flow-contracts-and-bounded-corpus-store-controls)

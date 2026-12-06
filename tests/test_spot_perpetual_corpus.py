@@ -506,3 +506,76 @@ def test_round72_certificate_rejects_alternate_rehashed_inventory_identity():
     }
     with pytest.raises(ValueError, match="inventory identity"):
         validate_frozen_round72_certificate(certificate, inventory_sha256="f" * 64)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("symbols", "BTCUSDT"),
+        ("symbols", ("BTCUSDT", "BTCUSDT")),
+        ("symbols", (True,)),
+        ("days", []),
+        ("days", ()),
+        ("inventory_sha256", "A" * 64),
+        ("selected_compressed_bytes", True),
+        ("selected_compressed_bytes", 1),
+    ],
+)
+def test_frozen_native_contract_rejects_invalid_direct_fields(field, value):
+    contract = load_frozen_round72_contract(DESIGN_PATH, INVENTORY_PATH)
+    with pytest.raises(ValueError):
+        replace(contract, **{field: value})
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("period", "20240102"),
+        ("period", "invalid"),
+        ("month", "2024-02"),
+        ("selection_digest", "A" * 64),
+        ("archives", []),
+        ("archives", ()),
+        ("compressed_bytes", 1),
+    ],
+)
+def test_frozen_native_contract_rejects_invalid_day_fields(field, value):
+    contract = load_frozen_round72_contract(DESIGN_PATH, INVENTORY_PATH)
+    with pytest.raises(ValueError):
+        replace(contract, days=(replace(contract.days[0], **{field: value}),))
+
+
+def test_frozen_native_contract_rejects_duplicate_days_and_wrong_archive_period():
+    contract = load_frozen_round72_contract(DESIGN_PATH, INVENTORY_PATH)
+    day = contract.days[0]
+    with pytest.raises(ValueError, match="chronological"):
+        replace(contract, days=(day, day))
+    archive = contract.days[1].archives[0]
+    with pytest.raises(ValueError, match="archive differs"):
+        replace(contract, days=(replace(day, archives=(archive, *day.archives[1:])),))
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("symbols", "BTCUSDT"),
+        ("symbols", (1,)),
+        ("research_round", True),
+        ("research_round", "72"),
+        ("threads", 1.5),
+        ("threads", 33),
+        ("read_only", "false"),
+        ("memory_limit", 4),
+        ("memory_limit", "0GB"),
+    ],
+)
+def test_native_store_controls_reject_coercions_before_open(tmp_path, field, value):
+    with pytest.raises(ValueError):
+        SpotPerpetualCorpusStore(tmp_path / "unused.duckdb", **{field: value})
+    assert not list(tmp_path.iterdir())
+
+
+def test_native_store_normalizes_valid_memory_without_opening(tmp_path):
+    store = SpotPerpetualCorpusStore(tmp_path / "unused.duckdb", memory_limit=" 4gb ")
+    assert store._warehouse.memory_limit == "4GB"
+    assert not list(tmp_path.iterdir())

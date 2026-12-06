@@ -1180,6 +1180,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind Round 72 source admission to original frozen design and inventory identities.** Require the exact original static design and inventory canonical identities after full native structural validation. Bind the shared corpus certificate to the same registered inventory. Reject structurally valid but rehashed alternate metadata without opening historical market data. The generated fully stubbed ingestion and static contract evidence retains exact identity 400199ff9caa3ec40ab3f2c4e689089aac687488eb58822ad82e1b061cede749.
 
+**Admit native generic flow contracts and bounded corpus store controls.** Validate native hashes, sorted unique native symbols, exact chronological day and archive populations, compressed totals and native store resource controls without changing generic BTC-only support. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
