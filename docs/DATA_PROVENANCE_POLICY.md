@@ -1074,6 +1074,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share binary UTC-day confusion populations in one traversal.** Derive exact binary confusion counts from one intersection and native population counts. Reuse chronological day segments across balanced accuracy and Matthews reports while preserving separate undefined populations. Generated binary UTC-day metric evidence retains exact digest 7464f4f68e1fab10cf3393900ee71ad41d24d675b2ec3abfdc718ea818a40c5f. Three software-only samples per implementation on 500,000 generated rows: day_pair median 73.915 to 33.698 ms, traced peak 6,506,431 to 6,502,527 bytes.
 
+**Compute tied average precision using exact sequential group accumulation.** Use stable descending tie groups, local reductions and sequential precision accumulation to preserve the original ordered floating-point arithmetic and exact ordinary average precision. Generated exact tied average precision evidence retains exact digest b154acd3fe11a54c6949d7570219e137704eaeb4fde63d550904cca399a14353. Three software-only samples per implementation on 100,000 generated rows: unique median 900.688 to 13.857 ms, traced peak 2,400,909 to 8,001,991 bytes; tied median 236.957 to 6.262 ms, traced peak 3,202,202 to 3,301,947 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

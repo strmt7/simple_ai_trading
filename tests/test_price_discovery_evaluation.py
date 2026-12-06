@@ -526,3 +526,43 @@ def test_price_discovery_binary_day_pair_preserves_independent_undefined_populat
     assert len(got[1]) == 1
     with pytest.raises(ValueError, match="UTC-day metric inputs"):
         evaluation._binary_day_metrics_admitted(truth, probability, days[:1])
+
+
+def test_price_discovery_average_precision_matches_exact_sequential_tie_groups(
+    monkeypatch,
+):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    rng = np.random.default_rng(729)
+    truth = rng.integers(0, 2, size=2000).astype(np.float64)
+    unique = rng.random(truth.size)
+    tied = np.round(unique, 2)
+
+    def reference(score):
+        order = np.argsort(-score, kind="stable")
+        positive = int(np.count_nonzero(truth))
+        total_true = total_rows = 0
+        prior_recall = area = 0.0
+        for value in sorted(set(score), reverse=True):
+            chosen = order[score[order] == value]
+            total_true += int(np.count_nonzero(truth[chosen]))
+            total_rows += len(chosen)
+            recall = total_true / positive
+            area += (recall - prior_recall) * (total_true / total_rows)
+            prior_recall = recall
+        return area
+
+    expected = [reference(score) for score in (unique, tied)]
+    calls = 0
+    count = np.count_nonzero
+
+    def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return count(*args, **kwargs)
+
+    monkeypatch.setattr(np, "count_nonzero", counted)
+    actual = [evaluation._average_precision(truth, score) for score in (unique, tied)]
+    assert actual == expected
+    assert calls == 2
+    assert np.isnan(evaluation._average_precision(np.zeros(3), np.ones(3)))

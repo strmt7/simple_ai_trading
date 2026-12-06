@@ -1180,3 +1180,14 @@ immutable and preserve exact ordering. Compare canonical JSON identity
 instead of permissive Python scalar equality for the retained freeze.
 
 [Python 3.14 functools cache](https://docs.python.org/3.14/library/functools.html#functools.cache)
+
+## Exact descending tie-group average precision, reviewed 2026-12-06
+
+NumPy 2.2 documents local slice reduction via reduceat and notes that
+the final cumulative sum can differ from a pairwise sum. Preserve the
+original left-to-right arithmetic by accumulating precision contributions
+in stable descending score-group order. Compare exact tied and unique
+generated results and measure allocation as well as runtime.
+
+[NumPy 2.2 reduceat](https://numpy.org/doc/2.2/reference/generated/numpy.ufunc.reduceat.html) ·
+[NumPy 2.2 cumsum](https://numpy.org/doc/2.2/reference/generated/numpy.cumsum.html)

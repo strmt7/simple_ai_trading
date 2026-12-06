@@ -318,6 +318,15 @@ def _roc_auc(target: np.ndarray, probability: np.ndarray) -> float:
 
 
 def _average_precision(target: np.ndarray, probability: np.ndarray) -> float:
+    """Compute average precision by exact descending-score tie populations.
+
+    Args:
+        target: Admitted aligned binary outcomes.
+        probability: Admitted positive-class probability scores.
+
+    Returns:
+        Average precision, or NaN when no positive outcome exists.
+    """
     truth = np.asarray(target, dtype=np.float64)
     score = np.asarray(probability, dtype=np.float64)
     positives = int(np.count_nonzero(truth == 1.0))
@@ -326,23 +335,16 @@ def _average_precision(target: np.ndarray, probability: np.ndarray) -> float:
     order = np.argsort(-score, kind="stable")
     ordered_truth = truth[order]
     ordered_score = score[order]
-    total_true = 0
-    total_rows = 0
-    previous_recall = 0.0
-    area = 0.0
-    start = 0
-    while start < len(truth):
-        stop = start + 1
-        while stop < len(truth) and ordered_score[stop] == ordered_score[start]:
-            stop += 1
-        total_true += int(np.count_nonzero(ordered_truth[start:stop] == 1.0))
-        total_rows += stop - start
-        recall = total_true / positives
-        precision = total_true / total_rows
-        area += (recall - previous_recall) * precision
-        previous_recall = recall
-        start = stop
-    return float(area)
+    starts = np.concatenate(
+        ([0], np.flatnonzero(ordered_score[1:] != ordered_score[:-1]) + 1)
+    )
+    ends = np.concatenate((starts[1:], [len(truth)]))
+    true_counts = np.cumsum(np.add.reduceat(ordered_truth, starts), dtype=np.float64)
+    recall = true_counts / positives
+    precision = true_counts / ends
+    terms = np.diff(recall, prepend=0.0) * precision
+    # Preserve the earlier left-to-right accumulation, not a pairwise sum.
+    return float(np.cumsum(terms, dtype=np.float64)[-1])
 
 
 def _expected_calibration_error(target: np.ndarray, probability: np.ndarray) -> float:
