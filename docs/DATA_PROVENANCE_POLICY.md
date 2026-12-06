@@ -1136,6 +1136,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share bounded raw price prediction array identities without changing stored bytes.** Reuse the registered little-endian dtype-and-size header and bounded payload writer for raw prediction identities. Keep canonical NaN normalization for its existing dataset and flow callers, while preserving raw prediction NaN bit patterns in the private stream. Verify exact generated CPU model, prediction and report identities. Generated prediction array stream and CPU artifacts evidence retains exact digest d0f5c7e3c32491371cd337f1f9d8048ca50a75732b918d482640a5b084de7834. Three software-only samples per implementation on 2,000,000 generated rows: prediction_stream median 12.411 to 10.789 ms, traced peak 16,000,848 to 2,098,464 bytes.
 
+**Protect Round 72 original input paths from failed progress publication.** Resolve all input and output roles, including the warehouse companion WAL, and reject aliases by existing filesystem identity as well as normalized name. Recheck distinct paths before writing failure progress. Verify synthetic original and hard-linked input bytes remain unchanged. The generated distinct path and retained runner artifacts evidence retains exact identity 076361aba729a702a586331f2b4fdc5476aafcd96b3739cd3227fe4c30b05301.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

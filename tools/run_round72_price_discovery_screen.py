@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import gc
 import hashlib
 from importlib import metadata
+from itertools import combinations
 import json
 import os
 from pathlib import Path
@@ -27,7 +28,7 @@ from simple_ai_trading.spot_perpetual_corpus import (
     SpotPerpetualCorpusStore,
     load_frozen_round72_contract,
 )
-from simple_ai_trading.storage import write_json_atomic
+from simple_ai_trading.storage import paths_refer_to_same_file, write_json_atomic
 
 
 DESIGN_DEFAULT = Path(
@@ -224,28 +225,55 @@ def _metrics_rows(report: dict[str, object]) -> list[dict[str, object]]:
     return rows
 
 
-def run(arguments: argparse.Namespace) -> dict[str, object]:
-    design_path = Path(arguments.design).resolve()
-    inventory_path = Path(arguments.inventory).resolve()
-    implementation_path = Path(arguments.implementation).resolve()
-    warehouse_path = Path(arguments.warehouse).resolve()
-    corpus_report_path = Path(arguments.corpus_report).resolve()
-    output_path = Path(arguments.output).resolve()
-    metrics_path = Path(arguments.metrics).resolve()
-    progress_path = Path(arguments.progress).resolve()
-    if len(
-        {
-            design_path,
-            inventory_path,
-            implementation_path,
-            warehouse_path,
-            corpus_report_path,
-            output_path,
-            metrics_path,
-            progress_path,
-        }
-    ) != 8:
+_SCREEN_PATH_FIELDS = (
+    "design",
+    "inventory",
+    "implementation",
+    "warehouse",
+    "corpus_report",
+    "output",
+    "metrics",
+    "progress",
+)
+
+
+def _screen_paths(arguments: argparse.Namespace) -> dict[str, Path]:
+    """Resolve distinct screen paths without writing any input or output.
+
+    Args:
+        arguments: Parsed native input, warehouse and destination paths.
+
+    Returns:
+        Resolved paths keyed by their registered roles.
+
+    Raises:
+        ValueError: Path roles alias by name or existing filesystem identity.
+        OSError: An existing file identity cannot be safely determined.
+    """
+    paths = {
+        name: Path(getattr(arguments, name)).resolve() for name in _SCREEN_PATH_FIELDS
+    }
+    protected = paths["warehouse"].with_name(paths["warehouse"].name + ".wal")
+    if any(
+        paths_refer_to_same_file(left, right)
+        for left, right in combinations((*paths.values(), protected), 2)
+    ):
         raise ValueError("Round 72 screen paths must be distinct")
+    return paths
+
+
+def run(arguments: argparse.Namespace) -> dict[str, object]:
+    paths = _screen_paths(arguments)
+    (
+        design_path,
+        inventory_path,
+        implementation_path,
+        warehouse_path,
+        corpus_report_path,
+        output_path,
+        metrics_path,
+        progress_path,
+    ) = (paths[name] for name in _SCREEN_PATH_FIELDS)
     if (
         not 1 <= int(arguments.threads) <= 32
         or not 1.0 <= float(arguments.heartbeat_seconds) <= 300.0
@@ -388,7 +416,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "details": {"error": error, "evaluation_report_published": False},
     }
     try:
-        write_json_atomic(arguments.progress, payload, indent=2, sort_keys=True)
+        # Failed input admission must never turn a progress destination
+        # alias into an overwrite of the original research evidence.
+        paths = _screen_paths(arguments)
+        write_json_atomic(paths["progress"], payload, indent=2, sort_keys=True)
     except Exception:
         pass
     print(_canonical_json(payload), file=sys.stderr)

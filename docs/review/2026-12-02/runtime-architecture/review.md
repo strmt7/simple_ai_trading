@@ -13168,3 +13168,24 @@ All 4 changed executable source lines had coverage, and all
 | Source distribution | `4f29ce2ca4bb687e0631df3ccd915eec4f2623e2e6f131aea27768b8c13d7b7c` |
 | Wheel built from source distribution | `7bc36699f05224bad6f6c7de552c4c29f6a372ea6677e2d61053386ebcbdafcf` |
 | Synthetic software-only parity receipt | `b33e30d4de79be37d85267d44c96eb4487fe7795e04beb1b6726d9835716b64b` |
+
+## Protect Round 72 original input paths from failed progress publication
+
+Resolve all input and output roles, including the warehouse companion WAL, and reject aliases by existing filesystem identity as well as normalized name. Recheck distinct paths before writing failure progress. Verify synthetic original and hard-linked input bytes remain unchanged. The generated distinct path and retained runner artifacts evidence retains exact identity 076361aba729a702a586331f2b4fdc5476aafcd96b3739cd3227fe4c30b05301.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 880 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 394 supported cases without failures, skips or errors.
+All 13 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d3a150cabcf46e05c405760b45654be4d69629934d603f04740d7264dfbe5197` |
+| Locked base JUnit | `0dfe88275cd447ff1a54c2c4cb63a1545d49c132ef32497b27e123f937588d42` |
+| Installed base wheel JUnit | `65d8cbf81db43adc4d83244ef95283b9f1cf408fa2e31224ef2bf72ab8034ff5` |
+| Prior-source regression JUnit | `512b7ae247437cb924f715ad61dcd8a78053cb105ee5ce26ab04fcb311dca328` |
+| Source distribution | `65261e4df6e3b53d6373fb834e215d59147b2a64914439b81882f49a443b38dc` |
+| Wheel built from source distribution | `688cdde0078a35817492f7c13287b91fab38de621f79bb728b24750450301580` |
+| Synthetic software-only parity receipt | `5744820f8468f55b7f1314563c90cc3a88fa66402440bebced8dbe51fdd2cea8` |

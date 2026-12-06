@@ -148,3 +148,65 @@ def test_round72_runner_defaults_are_non_overlapping() -> None:
             arguments.progress,
         }
     ) == 8
+
+@pytest.mark.parametrize("alias", ["same_path", "hard_link", "warehouse_wal"])
+def test_round72_runner_failure_progress_never_replaces_protected_path(tmp_path, alias):
+    from tools.run_round72_price_discovery_screen import main
+    import os
+
+    design = tmp_path / "design.json"
+    warehouse = tmp_path / "warehouse.duckdb"
+    design.write_bytes(b"synthetic-design-evidence")
+    warehouse.write_bytes(b"synthetic-warehouse-evidence")
+    if alias == "same_path":
+        progress = design
+    elif alias == "hard_link":
+        progress = tmp_path / "progress.json"
+        os.link(design, progress)
+    else:
+        progress = warehouse.with_name(warehouse.name + ".wal")
+        progress.write_bytes(b"synthetic-companion-evidence")
+    original = progress.read_bytes()
+    assert (
+        main(
+            [
+                "--design",
+                str(design),
+                "--warehouse",
+                str(warehouse),
+                "--progress",
+                str(progress),
+            ]
+        )
+        == 1
+    )
+    assert progress.read_bytes() == original
+    assert design.read_bytes() == b"synthetic-design-evidence"
+    assert warehouse.read_bytes() == b"synthetic-warehouse-evidence"
+
+
+def test_round72_runner_failure_progress_writes_only_distinct_destination(tmp_path):
+    from tools.run_round72_price_discovery_screen import main
+
+    missing = tmp_path / "missing-design.json"
+    progress = tmp_path / "safe-progress.json"
+    assert (
+        main(
+            [
+                "--design",
+                str(missing),
+                "--progress",
+                str(progress),
+                "--output",
+                str(tmp_path / "safe-output.json"),
+                "--metrics",
+                str(tmp_path / "safe-metrics.csv"),
+            ]
+        )
+        == 1
+    )
+    assert not missing.exists()
+    assert (
+        json.loads(progress.read_text(encoding="utf-8"))["event"]
+        == "round72_screen_failed"
+    )
