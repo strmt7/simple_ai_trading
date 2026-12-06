@@ -13336,3 +13336,24 @@ All 9 changed executable source lines had coverage, and all
 | Source distribution | `07c09a4a89028ae9119674296740c77303a7786aa0027ea42b05dfa94be57adb` |
 | Wheel built from source distribution | `6d4992df8bbb8b547e3144bf2c8d28d085255803eb035e2fff6d0a6a505d1960` |
 | Synthetic software-only parity receipt | `02c07416ec6c9ade92db52a24a0cae3dbda18c4e971835bb5c565d1ed724d0be` |
+
+## Protect Round 72 corpus ingestion file and warehouse companion identities
+
+Admit all source, warehouse, cache, final and progress paths with normalized and existing file identities. On terminal failures publish only independently safe evidence names, preserving the warehouse, hard-linked original inputs, companion WAL and cache directory. The generated fully stubbed ingestion and static contract evidence retains exact identity 93d5e9e9672f68927d2b42ce042533665ac2e0bb8906ff80ffff121831cdcce1.
+
+The prior source failed 4 of 4 selected regressions. Source passed
+all 950 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 417 supported cases without failures, skips or errors.
+All 16 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `ff6a44a2d154e903d6552a8e480106a176d19118138d596e2f523cf269c25961` |
+| Locked base JUnit | `079eebb8277de0d985f2afbe16bd6573016eed9062030910e8b3219e01ceed0c` |
+| Installed base wheel JUnit | `3197d3eac10e14a84aac956ab363002ee6870979e3d3e8b86e0eae7c0a596132` |
+| Prior-source regression JUnit | `b045436dcdba1b0e982483eda45240dec35c19950500c440eefd3d16c96b7de3` |
+| Source distribution | `6a22fcc250686ebe4a9fca62a2edea2201ceca979ca25051837651526376a272` |
+| Wheel built from source distribution | `0cd7f62347869c416338419eefa1e39f0eb120583f84192fca909038eb852b38` |
+| Synthetic software-only parity receipt | `384dc991cd6d55e345d8f899f12de09dfb88ef8d679389feb0557b48fada702d` |

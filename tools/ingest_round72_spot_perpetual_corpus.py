@@ -6,6 +6,7 @@ import argparse
 from datetime import UTC, datetime
 import hashlib
 import json
+from itertools import combinations
 from pathlib import Path
 import sys
 import threading
@@ -19,7 +20,7 @@ from simple_ai_trading.spot_perpetual_corpus import (
     SpotPerpetualCorpusStore,
     load_frozen_round72_contract,
 )
-from simple_ai_trading.storage import write_json_atomic
+from simple_ai_trading.storage import paths_refer_to_same_file, write_json_atomic
 
 
 DESIGN_DEFAULT = Path(
@@ -126,24 +127,51 @@ def _terminal_report(
     return {**without_hash, "report_sha256": _canonical_sha256(without_hash)}
 
 
+_INGESTION_PATH_FIELDS = (
+    "design",
+    "inventory",
+    "warehouse",
+    "cache_root",
+    "output",
+    "progress",
+)
+
+
+def _ingestion_paths(arguments: argparse.Namespace) -> dict[str, Path]:
+    """Resolve all native local ingestion paths and protect warehouse companions.
+
+    Args:
+        arguments: Parsed source, warehouse, cache and destination paths.
+
+    Returns:
+        Resolved file and cache roles, including the protected warehouse WAL.
+    """
+    paths = {
+        name: Path(getattr(arguments, name)).resolve()
+        for name in _INGESTION_PATH_FIELDS
+    }
+    paths["warehouse_wal"] = paths["warehouse"].with_name(
+        paths["warehouse"].name + ".wal"
+    )
+    return paths
+
+
 def run(arguments: argparse.Namespace) -> dict[str, object]:
     started_at_utc = datetime.now(UTC).isoformat()
-    design_path = Path(arguments.design).resolve()
-    inventory_path = Path(arguments.inventory).resolve()
-    warehouse_path = Path(arguments.warehouse).resolve()
-    cache_root = Path(arguments.cache_root).resolve()
-    output_path = Path(arguments.output).resolve()
-    progress_path = Path(arguments.progress).resolve()
-    if len(
-        {
-            design_path,
-            inventory_path,
-            warehouse_path,
-            output_path,
-            progress_path,
-        }
-    ) != 5:
+    paths = _ingestion_paths(arguments)
+    if any(
+        paths_refer_to_same_file(left, right)
+        for left, right in combinations(paths.values(), 2)
+    ):
         raise ValueError("Round 72 ingestion paths must be distinct")
+    (
+        design_path,
+        inventory_path,
+        warehouse_path,
+        cache_root,
+        output_path,
+        progress_path,
+    ) = (paths[name] for name in _INGESTION_PATH_FIELDS)
     if (
         not 1 <= int(arguments.threads) <= 32
         or not 1 <= int(arguments.network_retries) <= 100
@@ -358,16 +386,20 @@ def _write_terminal_artifacts(
     arguments: argparse.Namespace,
     report: dict[str, object],
 ) -> None:
-    output_path = Path(arguments.output).resolve()
-    progress_path = Path(arguments.progress).resolve()
-    protected = {
-        Path(arguments.design).resolve(),
-        Path(arguments.inventory).resolve(),
-        Path(arguments.warehouse).resolve(),
-    }
-    if output_path not in protected and output_path != progress_path:
+    paths = _ingestion_paths(arguments)
+    output_path, progress_path = paths["output"], paths["progress"]
+    protected = tuple(
+        paths[name]
+        for name in ("design", "inventory", "warehouse", "cache_root", "warehouse_wal")
+    )
+    shared = paths_refer_to_same_file(output_path, progress_path)
+    if not shared and not any(
+        paths_refer_to_same_file(output_path, path) for path in protected
+    ):
         write_json_atomic(output_path, report, indent=2, sort_keys=True)
-    if progress_path not in protected and progress_path != output_path:
+    if not shared and not any(
+        paths_refer_to_same_file(progress_path, path) for path in protected
+    ):
         ProgressWriter(progress_path)(
             str(report["event"]),
             report_sha256=report["report_sha256"],

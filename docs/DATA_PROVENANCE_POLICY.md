@@ -1150,6 +1150,8 @@ non-finite selected labels and empty eligible populations.
 
 **Fill one exact allocated price discovery fold baseline vector.** Replace per-element repeats with contiguous native scalar slice fills on one allocated baseline vector. Compare generated allocation-only timing separately from the exact byte digest and retain complete ordinary report identity. Generated single allocated fold baseline and complete report evidence retains exact digest 72209bae44737605b5d4bf7144c0cd3d2456f5c29bb4644bc4b1cae1d43b5c1b. Three software-only samples per implementation on 600,000 generated rows: allocation_only median 2.246 to 0.559 ms, traced peak 4,800,944 to 4,800,784 bytes.
 
+**Protect Round 72 corpus ingestion file and warehouse companion identities.** Admit all source, warehouse, cache, final and progress paths with normalized and existing file identities. On terminal failures publish only independently safe evidence names, preserving the warehouse, hard-linked original inputs, companion WAL and cache directory. The generated fully stubbed ingestion and static contract evidence retains exact identity 93d5e9e9672f68927d2b42ce042533665ac2e0bb8906ff80ffff121831cdcce1.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
