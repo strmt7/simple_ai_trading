@@ -579,3 +579,161 @@ def test_native_store_normalizes_valid_memory_without_opening(tmp_path):
     store = SpotPerpetualCorpusStore(tmp_path / "unused.duckdb", memory_limit=" 4gb ")
     assert store._warehouse.memory_limit == "4GB"
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("timeout_seconds", "120"),
+        ("timeout_seconds", True),
+        ("timeout_seconds", float("nan")),
+        ("maximum_uncompressed_bytes", float(8 * 1024**3)),
+        ("maximum_uncompressed_bytes", 2**63),
+        ("progress", 1),
+        ("session", object()),
+    ],
+)
+def test_native_ingest_controls_fail_before_session_or_warehouse(
+    tmp_path, monkeypatch, field, value
+):
+    from simple_ai_trading import spot_perpetual_corpus as corpus
+
+    day = load_frozen_round72_contract(DESIGN_PATH, INVENTORY_PATH).days[0]
+    store = SpotPerpetualCorpusStore(tmp_path / "unused.duckdb")
+    monkeypatch.setattr(
+        corpus, "create_archive_http_session", lambda: pytest.fail("opened session")
+    )
+    with pytest.raises(ValueError):
+        store.ingest_day(day, inventory_sha256="a" * 64, **{field: value})
+    assert not list(tmp_path.iterdir())
+
+
+def test_native_ingest_rejects_incomplete_day_before_session(tmp_path, monkeypatch):
+    from simple_ai_trading import spot_perpetual_corpus as corpus
+
+    day = load_frozen_round72_contract(DESIGN_PATH, INVENTORY_PATH).days[0]
+    invalid = replace(day, archives=())
+    store = SpotPerpetualCorpusStore(tmp_path / "unused.duckdb")
+    monkeypatch.setattr(
+        corpus, "create_archive_http_session", lambda: pytest.fail("opened session")
+    )
+    with pytest.raises(ValueError, match="streams"):
+        store.ingest_day(invalid, inventory_sha256="a" * 64)
+    with pytest.raises(ValueError, match="streams"):
+        store.certify_day(invalid, inventory_sha256="a" * 64)
+    with pytest.raises(ValueError, match="streams"):
+        store.commit_verified_day(invalid, inventory_sha256="a" * 64, sources=())
+    assert not list(tmp_path.iterdir())
+
+
+def test_native_ingest_rejects_read_only_mutation(tmp_path, monkeypatch):
+    from simple_ai_trading import spot_perpetual_corpus as corpus
+
+    monkeypatch.setattr(
+        corpus, "create_archive_http_session", lambda: pytest.fail("opened session")
+    )
+    day = load_frozen_round72_contract(DESIGN_PATH, INVENTORY_PATH).days[0]
+    store = SpotPerpetualCorpusStore(tmp_path / "unused.duckdb", read_only=True)
+    with pytest.raises(ValueError, match="read-only"):
+        store.ingest_day(day, inventory_sha256="a" * 64)
+    with pytest.raises(ValueError, match="read-only"):
+        store.commit_verified_day(day, inventory_sha256="a" * 64, sources=())
+    assert not list(tmp_path.iterdir())
+
+
+def test_native_ingest_rejects_coercive_verified_source(tmp_path):
+    day, sources = _verified_day(tmp_path)
+    store = SpotPerpetualCorpusStore(tmp_path / "unused.duckdb")
+    invalid = replace(sources[0], compressed_bytes=float(sources[0].compressed_bytes))
+    with pytest.raises(ValueError, match="size"):
+        store.commit_verified_day(
+            day, inventory_sha256="a" * 64, sources=(invalid, *sources[1:])
+        )
+    with pytest.raises(ValueError, match="registered records"):
+        store.commit_verified_day(
+            day, inventory_sha256="a" * 64, sources=(object(), *sources[1:])
+        )
+    assert not store.path.exists()
+
+
+def test_native_ingest_reuse_preserves_falsey_caller_session(tmp_path, monkeypatch):
+    day = load_frozen_round72_contract(DESIGN_PATH, INVENTORY_PATH).days[0]
+    store = SpotPerpetualCorpusStore(tmp_path / "unused.duckdb")
+
+    class Session:
+        def __bool__(self):
+            return False
+
+        def get(self, *args, **kwargs):
+            pytest.fail("reused day made a source request")
+
+    reusable = dict(
+        day_id="a" * 64,
+        source_count=6,
+        flow_rows=259200,
+        compressed_bytes=day.compressed_bytes,
+        uncompressed_bytes=day.compressed_bytes * 2,
+        combined_flow_sha256="b" * 64,
+    )
+    from simple_ai_trading import spot_perpetual_corpus as corpus
+
+    monkeypatch.setattr(
+        corpus, "create_archive_http_session", lambda: pytest.fail("opened session")
+    )
+    monkeypatch.setattr(store, "_certify_day_or_none", lambda *args, **kwargs: reusable)
+    result = store.ingest_day(day, inventory_sha256="c" * 64, session=Session())
+    assert result.status == "skipped"
+
+
+def test_native_ingest_generated_request_and_progress_path(tmp_path, monkeypatch):
+    from simple_ai_trading import spot_perpetual_corpus as corpus
+
+    day, sources = _verified_day(tmp_path)
+    store = SpotPerpetualCorpusStore(
+        tmp_path / "generated.duckdb",
+        cache_root=tmp_path / "cache",
+        memory_limit="512MB",
+        threads=1,
+    )
+    by_url = {source.archive.url: source for source in sources}
+    by_key = {
+        (source.archive.market_type, source.archive.symbol): source
+        for source in sources
+    }
+    events = []
+    closed = []
+
+    class Session:
+        def get(self, *args, **kwargs):
+            pytest.fail("unmocked request")
+
+        def close(self):
+            closed.append(True)
+
+    def checksum(session, archive, *, timeout_seconds):
+        assert timeout_seconds == 10
+        return by_url[archive.url].expected_sha256
+
+    def download(session, url, path, *, progress, **kwargs):
+        source = by_url[url]
+        progress("download", source.compressed_bytes, source.compressed_bytes)
+        return source.compressed_bytes, source.source_sha256
+
+    def aggregate(path, *, symbol, market_type, **kwargs):
+        return by_key[(market_type, symbol)].flow
+
+    monkeypatch.setattr(corpus, "create_archive_http_session", Session)
+    monkeypatch.setattr(corpus, "_fetch_verified_checksum", checksum)
+    monkeypatch.setattr(corpus, "_download_verified_archive", download)
+    monkeypatch.setattr(corpus, "aggregate_trade_zip", aggregate)
+    monkeypatch.setattr(store, "_certify_day_or_none", lambda *args, **kwargs: None)
+    with store:
+        result = store.ingest_day(
+            day,
+            inventory_sha256="a" * 64,
+            timeout_seconds=10,
+            progress=lambda *event: events.append(event),
+        )
+    assert result.status == "complete"
+    assert len(events) == 24
+    assert closed == [True]

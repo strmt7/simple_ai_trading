@@ -1182,6 +1182,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native generic flow contracts and bounded corpus store controls.** Validate native hashes, sorted unique native symbols, exact chronological day and archive populations, compressed totals and native store resource controls without changing generic BTC-only support. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
 
+**Admit complete corpus day and native ingestion controls before request or mutation.** Reject read-only mutation, nonnative bounds and invalid day identities before source operations; retain caller-owned falsey request sessions, native verified records and exact UTC clocks. All request paths are stubbed. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

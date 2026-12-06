@@ -933,6 +933,13 @@ class SpotPerpetualCorpusStore:
         day: FrozenFlowDay,
         sources: Sequence[VerifiedFlowSource],
     ) -> tuple[VerifiedFlowSource, ...]:
+        if not isinstance(sources, Sequence) or any(
+            type(source) is not VerifiedFlowSource
+            or type(source.archive) is not FrozenFlowArchive
+            or type(source.flow) is not FlowDay
+            for source in sources
+        ):
+            raise ValueError("verified flow sources must be native registered records")
         ordered = tuple(sorted(sources, key=lambda value: value.archive.source_key))
         expected = {value.source_key: value for value in day.archives}
         expected_streams = {
@@ -962,8 +969,13 @@ class SpotPerpetualCorpusStore:
             source_sha256 = _require_sha256(source.source_sha256, "source SHA-256")
             if expected_sha256 != source_sha256:
                 raise ValueError("verified flow source differs from sidecar SHA-256")
-            if int(source.compressed_bytes) != archive.expected_bytes:
-                raise ValueError("verified flow source size differs from frozen inventory")
+            if (
+                type(source.compressed_bytes) is not int
+                or source.compressed_bytes != archive.expected_bytes
+            ):
+                raise ValueError(
+                    "verified flow source size differs from frozen inventory"
+                )
             flow = source.flow
             flow.validate(require_full_day=True)
             if (
@@ -971,7 +983,13 @@ class SpotPerpetualCorpusStore:
                 or flow.market_type != archive.market_type
                 or flow.period != archive.period
                 or flow.rows != SECONDS_PER_DAY
-                or flow.audit.member_uncompressed_bytes <= 0
+                or flow.second_ms[0]
+                != int(
+                    datetime.fromisoformat(day.period).replace(tzinfo=UTC).timestamp()
+                    * 1_000
+                )
+                or type(flow.audit.member_uncompressed_bytes) is not int
+                or not 0 < flow.audit.member_uncompressed_bytes < 2**63
             ):
                 raise ValueError("verified flow aggregation identity differs")
         return ordered
@@ -1207,6 +1225,10 @@ class SpotPerpetualCorpusStore:
             ValueError: Source contract, verified population or retained evidence differs.
         """
 
+        if self.read_only:
+            raise ValueError("read-only spot/perpetual corpus cannot commit a day")
+        _require_sha256(inventory_sha256, "inventory SHA-256")
+        _validate_frozen_day(day, self.symbols)
         lock_path = self.path.with_suffix(self.path.suffix + ".writer.lock")
         with _exclusive_operation_lock(lock_path):
             return self._commit_unlocked(
@@ -1254,13 +1276,26 @@ class SpotPerpetualCorpusStore:
             requests.RequestException: A source request fails.
         """
 
-        if not 1.0 <= float(timeout_seconds) <= 900.0:
+        if self.read_only:
+            raise ValueError("read-only spot/perpetual corpus cannot ingest a day")
+        if (
+            type(timeout_seconds) not in (int, float)
+            or not 1.0 <= timeout_seconds <= 900.0
+        ):
             raise ValueError("Round 72 archive timeout is outside 1..900 seconds")
-        if int(maximum_uncompressed_bytes) < 64 * 1024**2:
-            raise ValueError("Round 72 uncompressed archive bound is too small")
+        if (
+            type(maximum_uncompressed_bytes) is not int
+            or not 64 * 1024**2 <= maximum_uncompressed_bytes < 2**63
+        ):
+            raise ValueError("Round 72 uncompressed archive bound is invalid")
+        if progress is not None and not callable(progress):
+            raise ValueError("Round 72 progress callback must be callable")
+        if session is not None and not callable(getattr(session, "get", None)):
+            raise ValueError("Round 72 archive session must support requests")
         inventory_sha256 = _require_sha256(inventory_sha256, "inventory SHA-256")
+        _validate_frozen_day(day, self.symbols)
         own_session = session is None
-        active_session = session or create_archive_http_session()
+        active_session = create_archive_http_session() if own_session else session
         cache_paths: set[Path] = set()
         lock_path = self.path.with_suffix(self.path.suffix + ".writer.lock")
         try:
@@ -1279,14 +1314,14 @@ class SpotPerpetualCorpusStore:
                     )
                 verified: list[VerifiedFlowSource] = []
                 for archive in day.archives:
-                    if progress:
+                    if progress is not None:
                         progress(f"checksum:{archive.source_key}", 0, archive.checksum_expected_bytes)
                     expected_sha256 = _fetch_verified_checksum(
                         active_session,
                         archive,
                         timeout_seconds=timeout_seconds,
                     )
-                    if progress:
+                    if progress is not None:
                         progress(
                             f"checksum:{archive.source_key}",
                             archive.checksum_expected_bytes,
@@ -1302,7 +1337,7 @@ class SpotPerpetualCorpusStore:
                         *,
                         source_key: str = archive.source_key,
                     ) -> None:
-                        if progress:
+                        if progress is not None:
                             progress(f"{phase}:{source_key}", current, total)
 
                     compressed_bytes, source_sha256 = _download_verified_archive(
@@ -1326,7 +1361,7 @@ class SpotPerpetualCorpusStore:
                         market_type=archive.market_type,
                         period=archive.period,
                         maximum_uncompressed_bytes=min(
-                            int(maximum_uncompressed_bytes),
+                            maximum_uncompressed_bytes,
                             max(64 * 1024**2, archive.expected_bytes * 100),
                         ),
                     )
@@ -1339,7 +1374,7 @@ class SpotPerpetualCorpusStore:
                             flow=flow,
                         )
                     )
-                    if progress:
+                    if progress is not None:
                         progress(
                             f"aggregated:{archive.source_key}",
                             flow.audit.source_rows,
@@ -1394,6 +1429,7 @@ class SpotPerpetualCorpusStore:
             ValueError: Source identities, stored clocks, rows or metadata differ.
         """
 
+        _validate_frozen_day(day, self.symbols)
         inventory_sha256 = _require_sha256(inventory_sha256, "inventory SHA-256")
         day_id = day.contract_sha256(inventory_sha256)
         conn = self.connect()
