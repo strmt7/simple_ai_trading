@@ -1176,6 +1176,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native frozen archive metadata sizes and lowercase source digests.** Require exact native text fields and positive integer archive/checksum object sizes before constructing official archive contracts. Reject coercive or oversized sidecars and noncanonical digests while retaining native provider ETag and UTC normalization behavior. The generated fully stubbed ingestion and static contract evidence retains exact identity e00aa40ab7b236521940381b49ccd2f0e4996b0d93ed3f65e8e1a117b9c5e57e.
 
+**Admit native frozen Round 72 calendar and source selection population fields.** Require native round, registered market/symbol lists, original calendar bounds, ASCII selection seed, lowercase selected-day digest, native compressed bytes and exact complete source counts before returning the frozen contract. Reject rehashed coercive static metadata. The generated fully stubbed ingestion and static contract evidence retains exact identity 32a5a72835ff2292bad92fc890e7e119da372bf634ccc9fd9203653b62f820c6.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

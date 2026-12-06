@@ -415,3 +415,53 @@ def test_round72_corpus_provider_etag_and_utc_normalization_remain_native():
         corpus._normalize_etag(1, "synthetic")
     with pytest.raises(ValueError):
         corpus._canonical_utc(False, "synthetic")
+
+
+@pytest.mark.parametrize(
+    "scope,field,value",
+    [
+        ("inventory", "round", 72.0),
+        ("design", "round", 72.0),
+        ("inventory", "complete_months", 69.0),
+        ("source", "selected_files", 414.0),
+        ("inventory", "excluded_month_count", False),
+        ("day", "compressed_bytes", "coerce"),
+        ("inventory", "selection_seed", True),
+        ("inventory", "start_month", "2020-11"),
+    ],
+)
+def test_frozen_round72_selection_rejects_rehashed_non_native_metadata(
+    tmp_path, scope, field, value
+):
+    import json
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    inventory = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
+    design = json.loads(DESIGN_PATH.read_text(encoding="utf-8"))
+    target = {
+        "inventory": inventory,
+        "design": design,
+        "source": design["source_contract"],
+        "day": inventory["selected_months"][0],
+    }[scope]
+    target[field] = float(target[field]) if value == "coerce" else value
+    inventory.pop("inventory_sha256")
+    inventory["inventory_sha256"] = canonical_json_sha256(inventory)
+    inventory_path = tmp_path / "inventory.json"
+    inventory_path.write_text(
+        json.dumps(inventory, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    )
+    design["source_contract"]["inventory_canonical_sha256"] = inventory[
+        "inventory_sha256"
+    ]
+    design["source_contract"]["inventory_file_sha256"] = hashlib.sha256(
+        inventory_path.read_bytes()
+    ).hexdigest()
+    design.pop("design_sha256")
+    design["design_sha256"] = canonical_json_sha256(design)
+    design_path = tmp_path / "design.json"
+    design_path.write_text(
+        json.dumps(design, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="Round 72"):
+        load_frozen_round72_contract(design_path, inventory_path)

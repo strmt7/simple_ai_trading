@@ -399,8 +399,10 @@ def load_frozen_round72_contract(
     source = design.get("source_contract")
     governance = design.get("governance")
     if (
-        design.get("round") != SPOT_PERPETUAL_RESEARCH_ROUND
+        type(design.get("round")) is not int
+        or design.get("round") != SPOT_PERPETUAL_RESEARCH_ROUND
         or design.get("schema_version") != ROUND72_DESIGN_SCHEMA
+        or type(inventory.get("round")) is not int
         or inventory.get("round") != SPOT_PERPETUAL_RESEARCH_ROUND
         or inventory.get("schema_version") != ROUND72_INVENTORY_SCHEMA
         or inventory.get("status") != "complete"
@@ -409,8 +411,8 @@ def load_frozen_round72_contract(
         or source.get("inventory_canonical_sha256") != inventory_sha256
         or source.get("inventory_file_sha256") != inventory_file_sha256
         or source.get("data_type") != "aggTrades"
-        or tuple(source.get("market_types", ())) != FLOW_MARKET_TYPES
-        or tuple(source.get("symbols", ())) != FLOW_SYMBOLS
+        or source.get("market_types") != list(FLOW_MARKET_TYPES)
+        or source.get("symbols") != list(FLOW_SYMBOLS)
         or source.get("raw_aggregate_trades_retained") is not False
         or source.get("derived_one_second_rows_retained") is not True
         or governance.get("profitability_claim_permitted") is not False
@@ -421,17 +423,24 @@ def load_frozen_round72_contract(
         inventory.get("price_or_return_data_used_for_selection") is not False
         or inventory.get("profitability_claim") is not False
         or inventory.get("trading_authority") is not False
-        or tuple(inventory.get("market_types", ())) != FLOW_MARKET_TYPES
-        or tuple(inventory.get("symbols", ())) != FLOW_SYMBOLS
+        or inventory.get("market_types") != list(FLOW_MARKET_TYPES)
+        or inventory.get("symbols") != list(FLOW_SYMBOLS)
         or inventory.get("data_type") != "aggTrades"
     ):
         raise ValueError("Round 72 inventory governance fields are invalid")
 
-    months = _month_sequence(str(inventory["start_month"]), str(inventory["end_month"]))
+    if (
+        inventory.get("start_month") != "2020-10"
+        or inventory.get("end_month") != "2026-06"
+    ):
+        raise ValueError("Round 72 frozen calendar bounds differ")
+    months = _month_sequence(inventory["start_month"], inventory["end_month"])
     selected = inventory.get("selected_months")
     if not isinstance(selected, list) or len(selected) != len(months):
         raise ValueError("Round 72 selected-month cardinality differs")
-    seed = str(inventory.get("selection_seed") or "")
+    seed = inventory.get("selection_seed")
+    if type(seed) is not str or not seed or not seed.isascii():
+        raise ValueError("Round 72 native selection seed is invalid")
     expected_streams = {
         (market_type, symbol)
         for market_type in FLOW_MARKET_TYPES
@@ -450,10 +459,19 @@ def load_frozen_round72_contract(
             "files",
         }:
             raise ValueError("Round 72 selected-month fields differ from schema v1")
-        month = str(raw_day["month"])
-        period = str(raw_day["selected_day"])
-        selection_digest = str(raw_day["selection_digest"])
+        month = raw_day["month"]
+        period = raw_day["selected_day"]
+        selection_digest = raw_day["selection_digest"]
         raw_archives = raw_day["files"]
+        compressed_bytes = raw_day["compressed_bytes"]
+        if (
+            type(month) is not str
+            or type(period) is not str
+            or not _is_native_sha256(selection_digest)
+            or type(compressed_bytes) is not int
+            or not 0 < compressed_bytes < 2**63
+        ):
+            raise ValueError("Round 72 selected-day native metadata differs")
         if month != expected_month or not period.startswith(f"{month}-"):
             raise ValueError("Round 72 selected day is outside its ordered month")
         expected_digest = hashlib.sha256(
@@ -477,7 +495,6 @@ def load_frozen_round72_contract(
         ):
             raise ValueError("Round 72 selected day does not contain six unique streams")
         seen_urls.update(value.url for value in archives)
-        compressed_bytes = int(raw_day["compressed_bytes"])
         if compressed_bytes != sum(value.expected_bytes for value in archives):
             raise ValueError("Round 72 selected-day compressed-byte total differs")
         days.append(
@@ -492,15 +509,23 @@ def load_frozen_round72_contract(
 
     selected_bytes = sum(value.compressed_bytes for value in days)
     selected_files = sum(len(value.archives) for value in days)
+    totals = {
+        "complete_months": len(days),
+        "selected_files": selected_files,
+        "selected_compressed_bytes": selected_bytes,
+    }
     if (
-        int(inventory["complete_months"]) != len(days)
-        or int(inventory["selected_files"]) != selected_files
-        or int(inventory["selected_compressed_bytes"]) != selected_bytes
-        or int(source["complete_months"]) != len(days)
-        or int(source["selected_files"]) != selected_files
-        or int(source["selected_compressed_bytes"]) != selected_bytes
-        or int(inventory.get("excluded_month_count", -1)) != 0
+        any(
+            type(record.get(name)) is not int or record[name] != expected
+            for record in (inventory, source)
+            for name, expected in totals.items()
+        )
+        or type(inventory.get("excluded_month_count")) is not int
+        or inventory["excluded_month_count"] != 0
         or inventory.get("excluded_months") != []
+        or len(days) != 69
+        or selected_files != 414
+        or selected_bytes != 5_964_131_852
     ):
         raise ValueError("Round 72 frozen source totals differ")
     return FrozenFlowContract(
