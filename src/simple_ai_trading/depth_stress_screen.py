@@ -6,7 +6,6 @@ from dataclasses import dataclass
 import hashlib
 import math
 import hmac
-import json
 from typing import Sequence
 
 import numpy as np
@@ -17,8 +16,9 @@ from .array_contract import (
     _native_nonnegative_integer_population,
     _real_numeric_array,
     _require_finite_values,
+    _write_canonical_little_endian_array,
 )
-from .json_contract import _is_native_sha256
+from .json_contract import _is_native_sha256, canonical_json_text
 from .depth_stress_model import DEPTH_STRESS_DESCRIPTOR_NAMES
 
 
@@ -41,13 +41,15 @@ _MAX_UTC_MILLISECONDS = 253_402_300_799_999
 
 
 def _canonical_json(payload: object) -> bytes:
-    return json.dumps(
-        payload,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    ).encode("ascii")
+    """Serialize the retained canonical ASCII metadata byte stream.
+
+    Args:
+        payload: Finite JSON-compatible depth evidence.
+
+    Returns:
+        Original canonical ASCII metadata bytes.
+    """
+    return canonical_json_text(payload).encode("ascii")
 
 
 def _readonly_array(values: object, *, dtype: str) -> np.ndarray:
@@ -57,10 +59,16 @@ def _readonly_array(values: object, *, dtype: str) -> np.ndarray:
 
 
 def _array_digest(digest: object, name: str, values: np.ndarray) -> None:
-    updater = getattr(digest, "update")
-    updater(name.encode("ascii") + b"\x00")
-    updater(np.asarray(values.shape, dtype="<i8").tobytes())
-    updater(values.tobytes(order="C"))
+    """Append the retained named-shape depth array stream without a full copy.
+
+    Args:
+        digest: Existing digest writer.
+        name: Registered ASCII field label.
+        values: Retained nonscalar numerical array and exact storage dtype.
+    """
+    _write_canonical_little_endian_array(
+        digest, values, label=name, dtype=values.dtype.str
+    )
 
 
 def _month_ordinals(timestamp_ms: np.ndarray) -> np.ndarray:
@@ -346,7 +354,7 @@ def _examples_sha256(
         ("utc_day", utc_day),
         ("base_features", base_features),
     ):
-        _array_digest(digest, name, np.ascontiguousarray(values))
+        _array_digest(digest, name, values)
     return digest.hexdigest()
 
 

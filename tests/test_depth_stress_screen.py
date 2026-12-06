@@ -316,6 +316,33 @@ def test_depth_stress_month_label_requires_native_calendar_ordinal(value):
         utc_month_label(value)
 
 
+def test_depth_stress_array_identity_reuses_exact_named_stream(monkeypatch):
+    from simple_ai_trading import depth_stress_screen as screen
+    from simple_ai_trading.json_contract import canonical_json_text
+
+    payload = {"symbol": "BTCUSDT", "unicode": "é", "zero": -0.0}
+    assert screen._canonical_json(payload) == canonical_json_text(payload).encode(
+        "ascii"
+    )
+    actual = screen._write_canonical_little_endian_array
+    calls = []
+
+    def stream(digest, values, **options):
+        calls.append(options)
+        return actual(digest, values, **options)
+
+    monkeypatch.setattr(screen, "_write_canonical_little_endian_array", stream)
+    source = np.arange(400_000, dtype="<f8").reshape(4000, 100)
+    for value in (source, source[:, ::2], source.astype(">f8")):
+        expected = hashlib.sha256(b"field\0")
+        expected.update(np.asarray(value.shape, dtype="<i8").tobytes())
+        expected.update(value.tobytes(order="C"))
+        digest = hashlib.sha256()
+        screen._array_digest(digest, "field", value)
+        assert digest.hexdigest() == expected.hexdigest()
+    assert len(calls) == 3
+
+
 def test_depth_stress_panel_and_feature_states_reject_population_mismatch():
     panel = _panel()
     with pytest.raises(ValueError, match="panel contract"):

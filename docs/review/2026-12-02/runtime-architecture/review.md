@@ -12602,3 +12602,24 @@ All 38 changed executable application lines had coverage, and all
 | Source distribution | `4eb05f360ec1ec134abeb9e8f3095d376eaf3f7611d320caffea09122dbdcdd4` |
 | Wheel built from source distribution | `771cc1c079afd56f266baca230861d051607f8421cf18ebde09b31f00ab76a62` |
 | Synthetic software-only parity receipt | `dcd69b9d2287e5acffba062d8e19b17d06c62b144f840a0b4a813e6761e8f4bc` |
+
+## Share bounded depth stress array streams and canonical metadata
+
+Reuse canonical JSON serialization and bounded named-shape array payload traversal. Preserve retained registered array headers, storage bytes and ordinary generated panel and example identities. Generated named-shape depth stream evidence retains exact digest c8862f8004e3a90bbd2ea12c469763053d4ad5b3c4d869a97fff8fc88320e7bb. Three software-only samples per implementation on 300,000 generated rows: named_stream median 4.222 to 3.229 ms, traced peak 3,602,801 to 1,050,164 bytes.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 746 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 393 supported cases without failures, skips or errors.
+All 4 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `45afa495cde01c226df2bc7497451628ccd35849c29f8514db46d2ab9448f430` |
+| Locked base JUnit | `44f6d9f1169eeeb96bf3d3419546c0e26e66c4277df4f4c7dab1860f5815a5b4` |
+| Installed base wheel JUnit | `9a548c3ac425cec4df11aab151902b54d3c2d93b61eb5e5e9244dcc26dc04f4a` |
+| Prior-source regression JUnit | `e21cd97b6c8835656d9104997381ccb53a7d54011f04a5a790a4324c9543baf2` |
+| Source distribution | `1d28eff31c4026a29a19ebd387811d77be75eaf13880e8e091480b9b439bb517` |
+| Wheel built from source distribution | `310baf00353c4810886aa151f9b453721587f94584904c797cfeffda96f0b23e` |
+| Synthetic software-only parity receipt | `9f63c67dc1f69bf7fb6187bd29b17df046228ec8f4ccbdbc2d972e1d0d22fa6a` |

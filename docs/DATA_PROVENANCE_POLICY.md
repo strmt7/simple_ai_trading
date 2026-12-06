@@ -1084,6 +1084,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit exact native depth stress panel examples and state selections.** Admit exact native source digest, clock, descriptor and example arrays before narrowing, require UTC day and month alignment, and reject coercive states and row indexes. Reuse the full matrix population without unnecessary advanced indexing while retaining exact selected order. The generated depth panel and examples evidence retains exact identity 8240e020ac0946899ba3767763b37d4589f2c47f26165cfaad90a81995dfc993.
 
+**Share bounded depth stress array streams and canonical metadata.** Reuse canonical JSON serialization and bounded named-shape array payload traversal. Preserve retained registered array headers, storage bytes and ordinary generated panel and example identities. Generated named-shape depth stream evidence retains exact digest c8862f8004e3a90bbd2ea12c469763053d4ad5b3c4d869a97fff8fc88320e7bb. Three software-only samples per implementation on 300,000 generated rows: named_stream median 4.222 to 3.229 ms, traced peak 3,602,801 to 1,050,164 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
