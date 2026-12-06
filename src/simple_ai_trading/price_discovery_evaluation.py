@@ -803,10 +803,15 @@ def _fold_baseline_vector(
     Returns:
         Complete ordered baseline vector without separate full fold allocations.
     """
-    return np.repeat(
-        [getattr(block, value_name) for block in blocks],
-        [getattr(block, count_name) for block in blocks],
-    )
+    values = np.asarray([getattr(block, value_name) for block in blocks])
+    counts = [getattr(block, count_name) for block in blocks]
+    result = np.empty(sum(counts), dtype=values.dtype)
+    offset = 0
+    for value, count in zip(values, counts, strict=True):
+        end = offset + count
+        result[offset:end] = value
+        offset = end
+    return result
 
 
 def _family_keys() -> tuple[tuple[str, int, str, str], ...]:

@@ -1125,3 +1125,6 @@ The `5f78eae1` exact selected CPU checkpoint completed 17,327 cases with
 17,239 passing, 80 skipped, eight original-input failures and zero
 errors. The unchanged failure identity matches the previous source scope.
 [Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-bounded-price-evaluation-and-standalone-runner-contracts)
+
+**Fill one exact allocated price discovery fold baseline vector.** Replace per-element repeats with contiguous native scalar slice fills on one allocated baseline vector. Compare generated allocation-only timing separately from the exact byte digest and retain complete ordinary report identity. Generated single allocated fold baseline and complete report evidence retains exact digest 72209bae44737605b5d4bf7144c0cd3d2456f5c29bb4644bc4b1cae1d43b5c1b. Three software-only samples per implementation on 600,000 generated rows: allocation_only median 2.246 to 0.559 ms, traced peak 4,800,944 to 4,800,784 bytes.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#fill-one-exact-allocated-price-discovery-fold-baseline-vector)

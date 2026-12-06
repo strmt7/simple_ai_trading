@@ -1288,3 +1288,24 @@ def test_price_binary_rank_metrics_preserve_undefined_class_populations():
     assert negative["ROC_AUC"] is positive["ROC_AUC"] is None
     assert negative["precision_recall_AUC"] is None
     assert positive["precision_recall_AUC"] == 1.0
+
+
+def test_price_fold_baseline_fills_one_exact_allocated_vector(monkeypatch):
+    from types import SimpleNamespace
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    blocks = tuple(
+        SimpleNamespace(training_mean_target_bps=value, test_rows=count)
+        for value, count in [(-0.0, 2), (1.25, 3), (-2.0, 1)]
+    )
+    expected = np.repeat([-0.0, 1.25, -2.0], [2, 3, 1])
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("baseline population used per-element repeat")
+
+    monkeypatch.setattr(np, "repeat", unexpected)
+    actual = evaluation._fold_baseline_vector(
+        blocks, value_name="training_mean_target_bps", count_name="test_rows"
+    )
+    assert actual.dtype == expected.dtype
+    assert actual.tobytes() == expected.tobytes()

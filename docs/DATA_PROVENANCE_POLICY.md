@@ -1148,6 +1148,8 @@ non-finite selected labels and empty eligible populations.
 
 **Validate Round 72 progress payload before atomic publication and sequence advancement.** Require native nonempty event names and strict canonical JSON diagnostics before any write. Advance the local sequence only when the atomic document is published; retain the previous valid receipt on invalid details or failed writes. Preserve ordinary progress file and stderr bytes. The generated ordinary progress and final report artifacts evidence retains exact identity be87f14925bb3a0d20e76ca96429713b04550b9df68a291e968c66f602b39cec.
 
+**Fill one exact allocated price discovery fold baseline vector.** Replace per-element repeats with contiguous native scalar slice fills on one allocated baseline vector. Compare generated allocation-only timing separately from the exact byte digest and retain complete ordinary report identity. Generated single allocated fold baseline and complete report evidence retains exact digest 72209bae44737605b5d4bf7144c0cd3d2456f5c29bb4644bc4b1cae1d43b5c1b. Three software-only samples per implementation on 600,000 generated rows: allocation_only median 2.246 to 0.559 ms, traced peak 4,800,944 to 4,800,784 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
