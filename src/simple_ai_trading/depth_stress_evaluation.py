@@ -8,7 +8,10 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
-from .array_contract import _native_nonnegative_integer_population
+from .array_contract import (
+    _finite_native_float64_number,
+    _native_nonnegative_integer_population,
+)
 
 from .depth_stress_model import (
     DEPTH_STRESS_MODEL_SCHEMA_VERSION,
@@ -354,39 +357,68 @@ def finalize_depth_stress_gate(
 ) -> dict[str, object]:
     """Apply one FDR family and the strict all-comparison preregistered gate."""
 
-    reports = list(symbol_reports)
-    if not reports:
+    if (
+        not _finite_native_float64_number(maximum_q_value)
+        or not 0.0 <= maximum_q_value <= 1.0
+        or not _finite_native_float64_number(minimum_relative_improvement)
+        or not 0.0 <= minimum_relative_improvement <= 1.0
+    ):
+        raise ValueError("depth-stress gate thresholds are invalid")
+    if not isinstance(symbol_reports, Sequence) or isinstance(
+        symbol_reports, (str, bytes, bytearray)
+    ):
         raise ValueError("depth-stress gate requires symbol reports")
+    reports = list(symbol_reports)
+    if len(reports) != len(DEPTH_STRESS_EVALUATION_SYMBOLS):
+        raise ValueError("depth-stress gate requires the frozen three-symbol panel")
     comparisons: list[dict[str, object]] = []
     symbols: list[str] = []
-    for report in reports:
+    for symbol, report in zip(DEPTH_STRESS_EVALUATION_SYMBOLS, reports, strict=True):
         if (
-            report.get("schema_version") != DEPTH_STRESS_EVALUATION_SCHEMA_VERSION
+            not isinstance(report, Mapping)
+            or report.get("schema_version") != DEPTH_STRESS_EVALUATION_SCHEMA_VERSION
             or report.get("profitability_claim") is not False
             or report.get("trading_authority") is not False
             or not isinstance(report.get("comparisons"), list)
         ):
             raise ValueError("depth-stress symbol report contract is invalid")
-        symbol = str(report.get("symbol", ""))
-        if not symbol or symbol in symbols:
+        if type(report.get("symbol")) is not str or report["symbol"] != symbol:
             raise ValueError("depth-stress symbol report identity is invalid")
         symbols.append(symbol)
-        comparisons.extend(dict(value) for value in report["comparisons"])
-    if tuple(symbols) != DEPTH_STRESS_EVALUATION_SYMBOLS:
-        raise ValueError("depth-stress gate requires the frozen three-symbol panel")
-    expected_comparisons = len(DEPTH_STRESS_EVALUATION_SYMBOLS) * len(
-        DEPTH_STRESS_HORIZONS_SECONDS
-    ) * 4
-    if len(comparisons) != expected_comparisons:
-        raise ValueError("depth-stress comparison family is incomplete")
+        expected = tuple(
+            (symbol, horizon, baseline, metric)
+            for horizon in DEPTH_STRESS_HORIZONS_SECONDS
+            for baseline in _BASELINE_NAMES
+            for metric in _PRIMARY_METRICS
+        )
+        if len(report["comparisons"]) != len(expected):
+            raise ValueError("depth-stress comparison family is incomplete")
+        for value, key in zip(report["comparisons"], expected, strict=True):
+            if not isinstance(value, Mapping) or any(
+                type(value.get(field)) is not type(item) or value[field] != item
+                for field, item in zip(
+                    ("symbol", "horizon_seconds", "baseline", "metric"),
+                    key,
+                    strict=True,
+                )
+            ):
+                raise ValueError("depth-stress comparison identity differs")
+            if (
+                not _finite_native_float64_number(value.get("one_sided_p_value"))
+                or not 0.0 < value["one_sided_p_value"] <= 1.0
+                or not _finite_native_float64_number(value.get("relative_improvement"))
+                or value["relative_improvement"] > 1.0
+            ):
+                raise ValueError("depth-stress comparison statistics are invalid")
+            comparisons.append(dict(value))
     q_values = benjamini_hochberg_q_values(
-        [float(value["one_sided_p_value"]) for value in comparisons]
+        [value["one_sided_p_value"] for value in comparisons]
     )
     passed = True
     for comparison, q_value in zip(comparisons, q_values, strict=True):
         comparison["q_value"] = float(q_value)
         comparison["passed"] = bool(
-            float(comparison["relative_improvement"]) >= minimum_relative_improvement
+            comparison["relative_improvement"] >= minimum_relative_improvement
             and float(q_value) <= maximum_q_value
         )
         passed = passed and bool(comparison["passed"])

@@ -1031,3 +1031,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Admit native rolling depth evaluation and model controls before source work.** Share native backend, iteration and seed admission between rolling evaluation and direct model training. Require exact contiguous native eligible months and registered panel/example records before computing source evidence. Reuse admitted panel clocks and digest within evaluation. The generated rolling monthly CPU evaluation evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-native-rolling-depth-evaluation-and-model-controls-before-source-work)
+
+**Require exact ordered depth stress comparison family and native gate controls.** Admit exact thresholds, native symbol identities and complete ordered horizon, baseline and metric populations. Reject duplicate, cross-symbol, coercive or nonfinite comparison evidence before FDR adjustment. The generated exact ordered full comparison family evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-exact-ordered-depth-stress-comparison-family-and-native-gate-controls)

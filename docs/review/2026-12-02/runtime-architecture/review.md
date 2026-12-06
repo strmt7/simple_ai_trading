@@ -12728,3 +12728,24 @@ All 26 changed executable application lines had coverage, and all
 | Source distribution | `a143cf97a2452f049c8eb969c3301ad9de3621ae62356440adf8b7ac87382ae0` |
 | Wheel built from source distribution | `e0ef7a50abf9fcd888f3dd96a1cae6b65ff936cb2bf3b541648813f681898522` |
 | Synthetic software-only parity receipt | `be940e75ab842d2be0b2e19090daa1f1a4ec568b38db6f3b0c0f927eb1d34f73` |
+
+## Require exact ordered depth stress comparison family and native gate controls
+
+Admit exact thresholds, native symbol identities and complete ordered horizon, baseline and metric populations. Reject duplicate, cross-symbol, coercive or nonfinite comparison evidence before FDR adjustment. The generated exact ordered full comparison family evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+
+The prior source failed 13 of 13 selected regressions. Source passed
+all 790 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 393 supported cases without failures, skips or errors.
+All 18 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `743eaaea63028811be37455d212a81d12c3e52ca4316a03d9ae69381d5f1ef38` |
+| Locked base JUnit | `529b4a91439b20ebefcf1d3a8844da362782ad67d9d75bdfd43b10a9eb278b31` |
+| Installed base wheel JUnit | `a4d55656ae226becf9de6ab567ccd90722ffd5e983d1b67828211df80225d1fa` |
+| Prior-source regression JUnit | `ee486f2b65e6ef309252d4765142a25ede9a945eeed3f50479c59fa99ffdaa67` |
+| Source distribution | `15f092f9ef9f4eae887808578d7095ea4682d15bea683d0ed1b787bcecdbd3ec` |
+| Wheel built from source distribution | `73da10eb914657e33f79b3754fdd1abf57bbd5caff3ab712330cb1babc81649a` |
+| Synthetic software-only parity receipt | `be940e75ab842d2be0b2e19090daa1f1a4ec568b38db6f3b0c0f927eb1d34f73` |

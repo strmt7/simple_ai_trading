@@ -183,3 +183,72 @@ def test_depth_evaluation_requires_registered_native_population(change):
         panel = None
     with pytest.raises(ValueError, match="rolling evaluation contract"):
         evaluate_depth_stress_symbol(panel, examples, eligible_month_ordinals=months)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "duplicate",
+        "cross_symbol",
+        "native_horizon",
+        "metric",
+        "missing",
+        "coercive_p",
+        "coercive_relative",
+        "out_of_range",
+        "nonfinite",
+    ],
+)
+def test_depth_gate_rejects_incomplete_or_coercive_comparison_identity(change):
+    reports = [
+        _gate_report(symbol=symbol, improvement=0.01, p_value=0.001)
+        for symbol in ("BTCUSDT", "ETHUSDT", "SOLUSDT")
+    ]
+    family = reports[0]["comparisons"]
+    if change == "duplicate":
+        family[0] = dict(family[1])
+    elif change == "cross_symbol":
+        family[0]["symbol"] = "ETHUSDT"
+    elif change == "native_horizon":
+        family[0]["horizon_seconds"] = 60.0
+    elif change == "metric":
+        family[0]["metric"] = "unknown"
+    elif change == "missing":
+        family[0].pop("baseline")
+    elif change == "coercive_p":
+        family[0]["one_sided_p_value"] = "0.001"
+    elif change == "coercive_relative":
+        family[0]["relative_improvement"] = "0.01"
+    elif change == "out_of_range":
+        family[0]["relative_improvement"] = 1.1
+    else:
+        family[0]["relative_improvement"] = float("nan")
+    with pytest.raises(ValueError, match="comparison"):
+        finalize_depth_stress_gate(reports)
+
+
+@pytest.mark.parametrize(
+    "controls",
+    [
+        {"maximum_q_value": True},
+        {"maximum_q_value": 1.1},
+        {"minimum_relative_improvement": -0.1},
+        {"minimum_relative_improvement": "0.005"},
+    ],
+)
+def test_depth_gate_rejects_invalid_native_thresholds_before_reports(controls):
+    with pytest.raises(ValueError, match="thresholds"):
+        finalize_depth_stress_gate([], **controls)
+
+
+def test_depth_gate_requires_registered_report_population_and_symbol_order():
+    with pytest.raises(ValueError, match="symbol reports"):
+        finalize_depth_stress_gate(None)
+    with pytest.raises(ValueError, match="three-symbol panel"):
+        finalize_depth_stress_gate([])
+    reports = [
+        _gate_report(symbol=symbol, improvement=0.01, p_value=0.001)
+        for symbol in ("BTCUSDT", "ETHUSDT", "SOLUSDT")
+    ]
+    with pytest.raises(ValueError, match="symbol report identity"):
+        finalize_depth_stress_gate([reports[1], reports[0], reports[2]])
