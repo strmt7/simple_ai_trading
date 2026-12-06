@@ -1833,3 +1833,31 @@ workstation or economic qualification.
 | Exact source combined JUnit | `42d7ba35a5639903dcb51d9351d6c0e1f5dbd53d34fca0ace0b69dfacb8e596b` |
 | Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `83157c5951964aa98587d389beabdad811b1998b0960a049d82e91e5450e5f4e` |
+
+## CPU verification after complete causal depth stress model contracts
+
+The exact source checkpoint `fac77bfe5969554c1e5423f187c4b455e1d13795` completed 17,235
+cases over the same 1,034 paths and 11 verified groups:
+17,147 passed, 80 skipped, eight failed and zero errors. The remaining
+failure identities are exactly the same original historical-input
+cases. All group receipts were verified against the same source tree. This
+selection still excludes the seven designated
+hardware or specialist dependency paths.
+
+The exact hosted Linux job for `f8db1e3b` recorded 17,101 passed,
+99 skipped, exactly eight original-input failures and zero errors;
+all six changed executable lines had coverage. For `fac77bfe`, Windows,
+locked wheel, Ruff, Vulture, Super Linter and CodeQL passed; hosted Linux
+was pending when observed. These are software-only receipts, not
+workstation or economic qualification.
+
+[Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47598164693/job/145919974069)
+· [Current Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47602343172/job/145933178225)
+· [Current wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47602343172/job/145933178387)
+· [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47602343172)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact source combined JUnit | `96a97b43aed8a28557051cfb60f82a09e2b1def1508db7475326c60561964251` |
+| Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `7ffd134126daa3b20a9d4fa1fd6e634c91df36176d83ba128698ecdd548c17c0` |

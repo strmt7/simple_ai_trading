@@ -1070,3 +1070,8 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Bind depth stress evaluation to complete source-selected causal example populations.** Share the exact frozen anchor, pre/post and causal reference selection between the builder and verifier. Recompute the complete eligible example population from the already supplied panel, not a separate historical corpus, and reject omitted or extra rows even when retained row digests are internally consistent. Preserve complete ordinary generated model and report evidence. The generated complete causal population and CPU report evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-depth-stress-evaluation-to-complete-source-selected-causal-example-populations)
+
+The `fac77bfe` exact selected CPU checkpoint completed 17,235 cases with
+17,147 passing, 80 skipped, eight original-input failures and zero
+errors. The unchanged failure identity matches the previous source scope.
+[Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-complete-causal-depth-stress-model-contracts)
