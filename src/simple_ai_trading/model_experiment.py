@@ -41,12 +41,28 @@ class FloatDomain:
             raise ValueError(f"{self.name} log-scale bounds must be positive")
 
     def decode(self, unit: float) -> float:
+        """Map a clamped unit coordinate into the continuous parameter domain.
+
+        Args:
+            unit: Unit-interval coordinate, clamped to the registered sampling range.
+
+        Returns:
+            Linearly or logarithmically interpolated floating parameter value.
+        """
         value = min(math.nextafter(1.0, 0.0), max(0.0, float(unit)))
         if self.scale == "log":
             return math.exp(math.log(self.lower) + value * math.log(self.upper / self.lower))
         return self.lower + value * (self.upper - self.lower)
 
     def accepts(self, value: Scalar) -> bool:
+        """Evaluate membership in the finite continuous parameter domain.
+
+        Args:
+            value: Candidate scalar parameter.
+
+        Returns:
+            True if a non-boolean numeric value lies within the inclusive bounds.
+        """
         return (
             isinstance(value, (int, float))
             and not isinstance(value, bool)
@@ -73,6 +89,14 @@ class IntegerDomain:
             raise ValueError(f"{self.name} log-scale bounds must be positive")
 
     def decode(self, unit: float) -> int:
+        """Map a clamped unit coordinate into a discrete integer domain.
+
+        Args:
+            unit: Unit-interval coordinate for deterministic sampling.
+
+        Returns:
+            Bounded integer from the linear grid or rounded logarithmic grid.
+        """
         value = min(math.nextafter(1.0, 0.0), max(0.0, float(unit)))
         if self.scale == "log":
             continuous = math.exp(
@@ -84,6 +108,14 @@ class IntegerDomain:
         return min(self.upper, self.lower + int(value * width))
 
     def accepts(self, value: Scalar) -> bool:
+        """Evaluate membership in the inclusive discrete domain.
+
+        Args:
+            value: Candidate scalar parameter.
+
+        Returns:
+            Whether the value is a non-boolean integer within the bounds.
+        """
         return (
             isinstance(value, int)
             and not isinstance(value, bool)
@@ -103,10 +135,26 @@ class ChoiceDomain:
             raise ValueError(f"{self.name} choices must be non-empty and unique")
 
     def decode(self, unit: float) -> Scalar:
+        """Select the ordered categorical entry for a unit coordinate.
+
+        Args:
+            unit: Unit-interval sample coordinate, clamped to the registered range.
+
+        Returns:
+            Registered scalar choice in the corresponding equal-width stratum.
+        """
         value = min(math.nextafter(1.0, 0.0), max(0.0, float(unit)))
         return self.choices[min(len(self.choices) - 1, int(value * len(self.choices)))]
 
     def accepts(self, value: Scalar) -> bool:
+        """Check membership against registered categorical choices.
+
+        Args:
+            value: Candidate scalar parameter.
+
+        Returns:
+            Whether the parameter compares equal to a registered choice.
+        """
         return value in self.choices
 
 
@@ -121,9 +169,19 @@ class ExperimentCandidate:
     parameters: tuple[tuple[str, Scalar], ...]
 
     def parameter_map(self) -> dict[str, Scalar]:
+        """Return an independent mapping of registered candidate parameters.
+
+        Returns:
+            Parameter names and native scalar values in domain order.
+        """
         return dict(self.parameters)
 
     def asdict(self) -> dict[str, object]:
+        """Serialize candidate provenance and exact parameter identity.
+
+        Returns:
+            JSON-compatible candidate digest, sampling source, design index and parameters.
+        """
         return {
             "candidate_id": self.candidate_id,
             "source": self.source,
@@ -145,6 +203,12 @@ class ExperimentDesign:
     design_sha256: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize the complete frozen experiment design.
+
+        Returns:
+            JSON-compatible domain definitions, ordered candidate population, seed,
+            trial counts and design digest.
+        """
         return {
             "contract": self.contract,
             "seed": self.seed,
@@ -201,7 +265,21 @@ def generate_latin_hypercube_design(
     seed: int,
     anchors: Sequence[Mapping[str, Scalar]] = (),
 ) -> ExperimentDesign:
-    """Generate a deterministic randomized Latin-hypercube candidate design."""
+    """Generate a deterministic randomized Latin-hypercube candidate design.
+
+    Args:
+        domains: Ordered unique named parameter domains.
+        sampled_count: Number of distinct sampled candidates beyond anchors.
+        seed: Deterministic sampling seed.
+        anchors: Optional precommitted complete parameter mappings.
+
+    Returns:
+        Frozen design retaining anchors, sampled candidates, full trial burden
+        and canonical design digest.
+
+    Raises:
+        ValueError: Domains, anchors or requested sampling population is invalid.
+    """
 
     normalized_domains = tuple(domains)
     if not normalized_domains:
@@ -279,7 +357,19 @@ def tape_depth_candidate_design(
     sampled_count: int = 24,
     seed: int = 20260710,
 ) -> ExperimentDesign:
-    """Return the precommitted space for the tape/depth forecast overlay."""
+    """Return the precommitted tape/depth forecast candidate space.
+
+    Args:
+        risk_level: Conservative, regular or aggressive calibration profile.
+        sampled_count: Number of sampled candidates beyond the three fixed anchors.
+        seed: Deterministic candidate sampling seed.
+
+    Returns:
+        Registered forecast-only experiment design with immutable candidate identity.
+
+    Raises:
+        ValueError: Risk profile or candidate sampling population is invalid.
+    """
 
     risk = str(risk_level).strip().lower()
     if risk not in {"conservative", "regular", "aggressive"}:
@@ -353,7 +443,22 @@ def plan_calendar_windows(
     windows_per_symbol: int,
     seed: int,
 ) -> tuple[ExperimentWindow, ...]:
-    """Precommit non-overlapping windows spread across each certified calendar."""
+    """Precommit non-overlapping windows across each certified calendar.
+
+    Args:
+        periods_by_symbol: Available calendar-date strings indexed by symbol.
+        window_days: Inclusive contiguous window length in calendar days.
+        windows_per_symbol: Number of disjoint windows requested per symbol.
+        seed: Deterministic space-filling tie-break seed.
+
+    Returns:
+        Chronologically ordered windows grouped by sorted symbol, with exact
+        boundaries and canonical window digests.
+
+    Raises:
+        ValueError: Counts or dates are invalid, or coverage cannot supply the
+            required non-overlapping windows.
+    """
 
     days = int(window_days)
     count = int(windows_per_symbol)
@@ -465,13 +570,28 @@ class WindowPerformance:
 
     @property
     def net_bps(self) -> float:
+        """Calculate the aggregate net result for the historical window.
+
+        Returns:
+            Winning net basis points minus absolute losing net basis points.
+        """
         return self.winning_net_bps - self.losing_net_bps_abs
 
     @property
     def expectancy_bps(self) -> float:
+        """Calculate the mean net result per closed historical trade.
+
+        Returns:
+            Mean net basis points per trade, or zero for an empty trade population.
+        """
         return self.net_bps / self.closed_trades if self.closed_trades else 0.0
 
     def validate(self) -> None:
+        """Validate recorded historical window metrics and identity.
+
+        Raises:
+            ValueError: Numeric bounds, side counts or required identifiers are invalid.
+        """
         numeric = (
             self.calendar_days,
             self.winning_net_bps,
@@ -537,6 +657,12 @@ class StageDecision:
     decision_sha256: str
 
     def asdict(self) -> dict[str, object]:
+        """Serialize an auditable research-only stage decision.
+
+        Returns:
+            JSON-compatible stage gates, all candidate diagnostics, survivors,
+            trial burden, authority state and decision digest.
+        """
         return {
             "contract": self.contract,
             "stage": asdict(self.stage),
@@ -658,7 +784,21 @@ def apply_successive_halving_stage(
     *,
     prior_trial_burden: int = 0,
 ) -> StageDecision:
-    """Apply hard gates and deterministic ranking without authorizing deployment."""
+    """Apply hard gates and deterministic ranking without authorizing deployment.
+
+    Args:
+        stage: Registered non-terminal fidelity stage and its hard thresholds.
+        candidates: Unique ordered candidate population.
+        results: Historical window performance records bound to candidates and stage.
+        prior_trial_burden: Previously incurred candidate evaluations.
+
+    Returns:
+        Complete stage decision, including every evaluated candidate, survivors
+        and cumulative trial burden; no trading or terminal-evaluation authority.
+
+    Raises:
+        ValueError: Candidate population, result identity or recorded window metrics differ.
+    """
 
     candidate_ids = [candidate.candidate_id for candidate in candidates]
     if not candidate_ids or len(candidate_ids) != len(set(candidate_ids)):
@@ -735,7 +875,18 @@ def apply_successive_halving_stage(
 
 
 def default_fidelity_stages(risk_level: str) -> tuple[FidelityStage, ...]:
-    """Return risk-specific stages; none can replace sealed terminal evaluation."""
+    """Return registered risk-specific, non-terminal research stages.
+
+    Args:
+        risk_level: Conservative, regular or aggressive risk profile.
+
+    Returns:
+        Ordered four-stage viability, selection, rolling evaluation and full
+        historical validation gates, without terminal-evaluation authority.
+
+    Raises:
+        ValueError: Risk profile is unsupported.
+    """
 
     risk = str(risk_level).strip().lower()
     drawdowns = {
@@ -817,7 +968,17 @@ def default_fidelity_stages(risk_level: str) -> tuple[FidelityStage, ...]:
 def validate_experiment_design_payload(
     payload: Mapping[str, object],
 ) -> dict[str, object]:
-    """Validate a serialized design before it can constrain screening reports."""
+    """Validate serialized design identity before screening reports can use it.
+
+    Args:
+        payload: Serialized parameter domains, candidates, counts and design digest.
+
+    Returns:
+        Verified design mapping with normalized candidate fields and trial counts.
+
+    Raises:
+        ValueError: Domain, candidate identity, sampling method, counts or digest differ.
+    """
 
     if payload.get("contract") != EXPERIMENT_DESIGN_CONTRACT:
         raise ValueError("experiment design contract is unsupported")
