@@ -23,6 +23,7 @@ from .lightgbm_backend import (
 from .price_discovery_dataset import (
     PriceDiscoveryDatasetBundle,
     PriceDiscoverySymbolDataset,
+    _month_ordinal,
 )
 from .price_discovery_spec import (
     FEATURE_LAYERS,
@@ -60,20 +61,6 @@ def _array_digest(digest, value: np.ndarray) -> None:
     digest.update(memoryview(canonical).cast("B"))
 
 
-def _month_ordinal(value: str) -> int:
-    text = str(value)
-    if len(text) != 7 or text[4] != "-":
-        raise ValueError("Round 72 fold month must use YYYY-MM")
-    try:
-        year = int(text[:4])
-        month = int(text[5:])
-    except ValueError as exc:
-        raise ValueError("Round 72 fold month must use YYYY-MM") from exc
-    if not 1 <= month <= 12:
-        raise ValueError("Round 72 fold month is outside the calendar")
-    return year * 12 + month - 1
-
-
 def _readonly(value: np.ndarray, dtype) -> np.ndarray:
     output = np.ascontiguousarray(value, dtype=dtype)
     output.setflags(write=False)
@@ -98,8 +85,18 @@ class PriceDiscoveryFold:
                 from the frozen six-fold contract.
         """
 
+        fields = (
+            self.fold,
+            self.training_start_month,
+            self.training_end_month,
+            self.tuning_start_month,
+            self.tuning_end_month,
+            self.test_start_month,
+            self.test_end_month,
+        )
         if (
-            not 1 <= self.fold <= 6
+            any(type(value) is not int for value in fields)
+            or not 1 <= self.fold <= 6
             or self.training_start_month != _month_ordinal("2020-10")
             or self.training_end_month + 1 != self.tuning_start_month
             or self.tuning_end_month + 1 != self.test_start_month
@@ -126,22 +123,33 @@ class PriceDiscoveryRoleIndices:
             rows: Number of rows in the source symbol dataset.
 
         Raises:
-            ValueError: A role is empty, out of bounds, unordered, or the chronological
-                training, tuning and test roles overlap.
+            ValueError: A role is empty, mutable, coercive, out of bounds, unordered,
+                or the chronological training, tuning, primary or stress test roles overlap.
         """
 
         arrays = (self.training, self.tuning, self.test, self.stress_test)
-        if any(
-            value.ndim != 1
-            or value.dtype != np.int64
-            or len(value) == 0
-            or np.any(np.diff(value) <= 0)
-            or value[0] < 0
-            or value[-1] >= rows
-            for value in arrays
+        if (
+            type(rows) is not int
+            or rows <= 0
+            or any(
+                not isinstance(value, np.ndarray)
+                or isinstance(value, np.ma.MaskedArray)
+                or value.ndim != 1
+                or value.dtype != np.int64
+                or value.flags.writeable
+                or len(value) == 0
+                or value[0] < 0
+                or value[-1] >= rows
+                or np.any(np.diff(value) <= 0)
+                for value in arrays
+            )
         ):
             raise ValueError("Round 72 role indexes are invalid")
-        if self.training[-1] >= self.tuning[0] or self.tuning[-1] >= self.test[0]:
+        if (
+            self.training[-1] >= self.tuning[0]
+            or self.tuning[-1] >= self.test[0]
+            or self.tuning[-1] >= self.stress_test[0]
+        ):
             raise ValueError("Round 72 chronological roles overlap")
 
 
@@ -435,20 +443,24 @@ def load_price_discovery_folds(
             ):
                 raise ValueError("Round 72 fold range is invalid")
             fold = PriceDiscoveryFold(
-                fold=int(raw["fold"]),
-                training_start_month=_month_ordinal(str(training[0])),
-                training_end_month=_month_ordinal(str(training[1])),
-                tuning_start_month=_month_ordinal(str(tuning[0])),
-                tuning_end_month=_month_ordinal(str(tuning[1])),
-                test_start_month=_month_ordinal(str(test[0])),
-                test_end_month=_month_ordinal(str(test[1])),
+                fold=raw["fold"],
+                training_start_month=_month_ordinal(training[0]),
+                training_end_month=_month_ordinal(training[1]),
+                tuning_start_month=_month_ordinal(tuning[0]),
+                tuning_end_month=_month_ordinal(tuning[1]),
+                test_start_month=_month_ordinal(test[0]),
+                test_end_month=_month_ordinal(test[1]),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("Round 72 fold fields are invalid") from exc
         fold.validate()
         if fold.fold != expected_fold:
             raise ValueError("Round 72 fold order differs")
-        if int(raw.get("training_month_count", -1)) != 24 + (fold.fold - 1) * 6:
+        training_count = raw.get("training_month_count")
+        if (
+            type(training_count) is not int
+            or training_count != 24 + (fold.fold - 1) * 6
+        ):
             raise ValueError("Round 72 training-month count differs")
         folds.append(fold)
     if len(folds) != 6 or folds[-1].test_end_month != _month_ordinal("2026-03"):
@@ -477,13 +489,16 @@ def build_price_discovery_roles(
         ValueError: Data, fold, horizon, role population or label purge is invalid.
     """
 
-    dataset.validate()
+    if type(horizon_seconds) is not int or horizon_seconds not in HORIZONS_SECONDS:
+        raise ValueError("Round 72 horizon is not a frozen native integer")
+    if not isinstance(fold, PriceDiscoveryFold):
+        raise ValueError("Round 72 fold must be a registered PriceDiscoveryFold")
     fold.validate()
-    try:
-        horizon_index = HORIZONS_SECONDS.index(int(horizon_seconds))
-    except ValueError as exc:
-        raise ValueError("Round 72 horizon is not frozen") from exc
-    months = np.asarray(dataset.month_ordinal, dtype=np.int32)
+    if not isinstance(dataset, PriceDiscoverySymbolDataset):
+        raise ValueError("Round 72 roles require a registered symbol dataset")
+    dataset.validate()
+    horizon_index = HORIZONS_SECONDS.index(horizon_seconds)
+    months = dataset.month_ordinal
     training_month = (months >= fold.training_start_month) & (
         months <= fold.training_end_month
     )
@@ -495,12 +510,12 @@ def build_price_discovery_roles(
         raise ValueError("Round 72 fold has an empty calendar role")
     label_available = (
         dataset.anchor_second_ms
-        + (PRIMARY_ENTRY_DELAY_SECONDS + int(horizon_seconds) + 1) * 1_000
+        + (PRIMARY_ENTRY_DELAY_SECONDS + horizon_seconds + 1) * 1_000
     )
     first_tuning_available = int(np.min(dataset.available_time_ms[tuning_month]))
     first_test_available = int(np.min(dataset.available_time_ms[test_month]))
-    valid = np.asarray(dataset.primary_valid[:, horizon_index], dtype=bool)
-    stress_valid = np.asarray(dataset.stress_valid[:, horizon_index], dtype=bool)
+    valid = dataset.primary_valid[:, horizon_index]
+    stress_valid = dataset.stress_valid[:, horizon_index]
     roles = PriceDiscoveryRoleIndices(
         training=_readonly(
             np.flatnonzero(

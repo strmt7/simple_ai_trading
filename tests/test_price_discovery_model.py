@@ -459,3 +459,84 @@ def test_price_discovery_bundle_distinguishes_memory_and_identity_mismatch():
         invalid.validate()
     with pytest.raises(ValueError, match="fingerprint differs"):
         replace(original, bundle_sha256="f" * 64).validate()
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("fold", True),
+        ("fold", 1.0),
+        ("training_start_month", 2020.5),
+        ("tuning_start_month", "24273"),
+        ("test_end_month", 10),
+    ],
+)
+def test_price_discovery_fold_requires_native_registered_calendar(field, value):
+    _, folds = load_price_discovery_folds(IMPLEMENTATION)
+    with pytest.raises(ValueError, match="rolling fold"):
+        replace(folds[0], **{field: value}).validate()
+
+
+@pytest.mark.parametrize("value", [True, 30.0, "30", 31])
+def test_price_discovery_roles_validate_horizon_before_dataset(value, monkeypatch):
+    _, folds = load_price_discovery_folds(IMPLEMENTATION)
+    monkeypatch.setattr(
+        PriceDiscoverySymbolDataset,
+        "validate",
+        lambda *a: pytest.fail("invalid request reached dataset fingerprint"),
+    )
+    with pytest.raises(ValueError, match="horizon"):
+        build_price_discovery_roles(None, folds[0], horizon_seconds=value)
+
+
+def test_price_discovery_roles_reject_invalid_record_types():
+    _, folds = load_price_discovery_folds(IMPLEMENTATION)
+    with pytest.raises(ValueError, match="registered PriceDiscoveryFold"):
+        build_price_discovery_roles(None, {}, horizon_seconds=30)
+    with pytest.raises(ValueError, match="registered symbol dataset"):
+        build_price_discovery_roles(None, folds[0], horizon_seconds=30)
+
+
+def test_price_discovery_role_indexes_are_native_immutable_and_stress_separated():
+    from simple_ai_trading.price_discovery_model import PriceDiscoveryRoleIndices
+
+    def readonly(values):
+        result = np.array(values, dtype=np.int64)
+        result.setflags(write=False)
+        return result
+
+    roles = PriceDiscoveryRoleIndices(
+        readonly([0]), readonly([1]), readonly([2]), readonly([3])
+    )
+    roles.validate(4)
+    for invalid in (
+        replace(roles, training=[0]),
+        replace(roles, training=np.array([0], dtype=np.int64)),
+        replace(roles, training=np.ma.array([0], dtype=np.int64, mask=False)),
+        replace(roles, stress_test=readonly([1])),
+        replace(roles, test=readonly([4])),
+    ):
+        with pytest.raises(ValueError):
+            invalid.validate(4)
+    with pytest.raises(ValueError, match="role indexes"):
+        roles.validate(4.0)
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("fold", True),
+        ("training_month_count", 24.0),
+        ("training_months", ["2020-10", "2022-9"]),
+    ],
+)
+def test_price_discovery_fold_loader_rejects_coercive_implementation_fields(
+    field, value, monkeypatch
+):
+    from simple_ai_trading import price_discovery_model as model
+
+    implementation, _ = load_price_discovery_folds(IMPLEMENTATION)
+    implementation["split_contract"]["folds"][0][field] = value
+    monkeypatch.setattr(model, "load_round72_implementation", lambda *a: implementation)
+    with pytest.raises(ValueError):
+        load_price_discovery_folds(IMPLEMENTATION)
