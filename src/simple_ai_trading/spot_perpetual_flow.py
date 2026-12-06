@@ -9,12 +9,12 @@ import hashlib
 import io
 import math
 from pathlib import Path, PurePosixPath
-from typing import Protocol
 import zipfile
 
 import numpy as np
 
 from .binance_archive import normalize_archive_timestamp_ms
+from .array_contract import _write_sized_little_endian_array as _array_digest
 from .assets import is_supported_major_symbol, normalize_symbol
 
 
@@ -22,10 +22,6 @@ FLOW_SYMBOLS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
 FLOW_MARKET_TYPES = ("spot", "futures")
 SECONDS_PER_DAY = 86_400
 FLOW_SCHEMA_VERSION = "spot-perpetual-flow-day-v1"
-
-
-class _Digest(Protocol):
-    def update(self, data: bytes | bytearray | memoryview, /) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -265,17 +261,6 @@ def _parse_row(
         buyer_is_maker,
         best_match,
     )
-
-
-def _array_digest(digest: _Digest, value: np.ndarray) -> None:
-    canonical_dtype = value.dtype.newbyteorder("<")
-    contiguous = np.ascontiguousarray(value.astype(canonical_dtype, copy=False))
-    if np.issubdtype(canonical_dtype, np.floating) and np.any(np.isnan(contiguous)):
-        contiguous = contiguous.copy()
-        contiguous[np.isnan(contiguous)] = np.nan
-    digest.update(canonical_dtype.str.encode("ascii"))
-    digest.update(int(contiguous.size).to_bytes(8, "little", signed=False))
-    digest.update(memoryview(contiguous).cast("B"))
 
 
 def _flow_sha256(value: FlowDay) -> str:

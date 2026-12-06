@@ -1160,3 +1160,13 @@ values without the repeated advanced-indexing copy.
 
 [DuckDB Python conversion](https://duckdb.org/docs/2.0/clients/python/conversion.html) ·
 [NumPy copies and views](https://numpy.org/doc/stable/user/basics.copies.html)
+
+## Bounded canonical array traversal, reviewed 2026-12-06
+
+NumPy documents buffered external-loop iteration in a caller-selected
+order. Preserve the already registered little-endian dtype-and-size and
+named-shape headers separately, but reuse their bounded C-order payload
+traversal and canonical NaN replacement. Verify byte identities before
+reporting allocation or timing changes.
+
+[NumPy nditer](https://numpy.org/doc/stable/reference/generated/numpy.nditer.html)

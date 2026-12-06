@@ -13,6 +13,7 @@ from typing import Callable
 import numpy as np
 from numba import njit
 
+from .array_contract import _write_sized_little_endian_array as _array_digest
 from .json_contract import _is_native_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text
@@ -91,18 +92,6 @@ def _canonical_json(value: object) -> str:
         Compact canonical ASCII JSON text.
     """
     return canonical_json_text(value)
-
-
-def _array_digest(digest, value: np.ndarray) -> None:
-    array = np.asarray(value)
-    dtype = array.dtype.newbyteorder("<")
-    canonical = np.ascontiguousarray(array.astype(dtype, copy=False))
-    if np.issubdtype(dtype, np.floating) and np.any(np.isnan(canonical)):
-        canonical = canonical.copy()
-        canonical[np.isnan(canonical)] = np.nan
-    digest.update(dtype.str.encode("ascii"))
-    digest.update(int(canonical.size).to_bytes(8, "little", signed=False))
-    digest.update(memoryview(canonical).cast("B"))
 
 
 def _month_ordinal(month: str) -> int:

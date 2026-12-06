@@ -134,6 +134,20 @@ def _write_canonical_little_endian_array(
     target = np.dtype(dtype)
     digest.update(label.encode("ascii") + b"\x00")
     digest.update(np.asarray(array.shape, dtype="<i8").tobytes())
+    _write_little_endian_values(digest, array, target, normalize_nan=normalize_nan)
+
+
+def _write_little_endian_values(
+    digest: _DigestWriter, array: np.ndarray, target: np.dtype, *, normalize_nan: bool
+) -> None:
+    """Append canonical little-endian numerical payload bytes in bounded chunks.
+
+    Args:
+        digest: Digest writer receiving the unchanged C-order payload bytes.
+        array: Admitted numerical array retaining its original shape and dtype.
+        target: Canonical little-endian storage dtype.
+        normalize_nan: Replace floating NaN bit patterns with canonical NaN.
+    """
     if not array.size:
         return
     chunk_elements = max(1, 1_048_576 // target.itemsize)
@@ -160,6 +174,20 @@ def _write_canonical_little_endian_array(
                 canonical = canonical.copy()
                 canonical[missing] = np.nan
         digest.update(memoryview(canonical).cast("B"))
+
+
+def _write_sized_little_endian_array(digest: _DigestWriter, value: np.ndarray) -> None:
+    """Append the frozen dtype-and-size header and canonical numerical payload.
+
+    Args:
+        digest: Digest writer receiving the original little-endian stream.
+        value: Actual numerical array in its original dtype and C-order layout.
+    """
+    array = np.atleast_1d(np.asarray(value))
+    target = array.dtype.newbyteorder("<")
+    digest.update(target.str.encode("ascii"))
+    digest.update(int(array.size).to_bytes(8, "little", signed=False))
+    _write_little_endian_values(digest, array, target, normalize_nan=True)
 
 
 def _array_collection_sha256(*arrays: np.ndarray, names: Sequence[str]) -> str:

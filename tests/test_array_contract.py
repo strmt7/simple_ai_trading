@@ -364,3 +364,51 @@ def test_shared_average_ranks_preserve_exact_reference(values, one_based):
     np.testing.assert_array_equal(
         _stable_average_ranks(values, one_based=one_based), expected
     )
+
+
+def test_sized_little_endian_stream_matches_frozen_flow_and_dataset_identity():
+    from simple_ai_trading.array_contract import _write_sized_little_endian_array
+    import ast
+    from importlib.util import find_spec
+    from pathlib import Path
+
+    unusual_nan = np.array([0x7FF8000000000042], dtype=np.uint64).view(np.float64)[0]
+    base = np.arange(400_010, dtype=np.float64).reshape(5, -1)
+    base[1, 2] = unusual_nan
+    base[4, -1] = -0.0
+    values = (
+        base,
+        base.T[::-1, ::2],
+        base.astype(">f8"),
+        np.arange(25, dtype=">i8")[::-1],
+        np.empty((0, 3), dtype=np.float32),
+        np.array([True, False]),
+        np.array(3, dtype=np.uint32),
+        np.array([-0.0, unusual_nan, 0.0], dtype=np.float32),
+    )
+    for array in values:
+        dtype = array.dtype.newbyteorder("<")
+        expected = np.ascontiguousarray(array.astype(dtype, copy=False))
+        if dtype.kind == "f" and np.isnan(expected).any():
+            expected = expected.copy()
+            expected[np.isnan(expected)] = np.nan
+        reference = hashlib.sha256(dtype.str.encode("ascii"))
+        reference.update(int(expected.size).to_bytes(8, "little", signed=False))
+        reference.update(expected.tobytes(order="C"))
+        digest = hashlib.sha256()
+        _write_sized_little_endian_array(digest, array)
+        assert digest.hexdigest() == reference.hexdigest()
+    for module in ("price_discovery_dataset", "spot_perpetual_flow"):
+        spec = find_spec(f"simple_ai_trading.{module}")
+        assert spec is not None and spec.origin is not None
+        tree = ast.parse(Path(spec.origin).read_bytes())
+        assert any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "array_contract"
+            and any(
+                alias.name == "_write_sized_little_endian_array"
+                and alias.asname == "_array_digest"
+                for alias in node.names
+            )
+            for node in tree.body
+        ), module

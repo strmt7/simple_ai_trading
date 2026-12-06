@@ -12309,3 +12309,24 @@ All 22 changed executable application lines had coverage, and all
 | Source distribution | `c8d9e0654b58fff89ad859fae7fce636a1878280b6e026c0750baf774b35a245` |
 | Wheel built from source distribution | `d5beb6f22f6779c9714c468b0e0adcc9118c3213c1fc84952a6227808202602d` |
 | Synthetic software-only parity receipt | `861a5ba89b6779e83f761c32b3b0ca4d472a79732d2228609102dd1dde0ac605` |
+
+## Stream canonical flow and price discovery array identities in bounded chunks
+
+Consolidate the frozen little-endian dtype-and-size header and canonical NaN normalization across flow and dataset identities. Reuse the existing bounded little-endian payload traversal with its alternate named-shape header unchanged. Verify C-order, endian, scalar, empty, signed-zero and NaN bit identities; the shared boundary documentation inventory now covers 30 public and private functions. Generated canonical flow and dataset array stream evidence retains exact digest 004fcd070b56dde058b05c708c2a86a09404dcbbfe9b8aed631b52b43b8cd6f1. Three software-only samples per implementation on 4,000,000 generated rows: dataset median 18.961 to 11.505 ms, traced peak 20,000,748 to 1,312,541 bytes; flow median 12.583 to 10.725 ms, traced peak 20,000,732 to 1,312,432 bytes.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 512 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 389 supported cases without failures, skips or errors.
+All 10 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `810f40451c2807cb500560b5488aed170c53ea8a6419cb6e86ef6a30a32afffe` |
+| Locked base JUnit | `238bbf02228a4382c4e422a9eedd49548d9fdb2df8d659155c8905bf77ec0633` |
+| Installed base wheel JUnit | `4bf98584d79bc9cb74ed9b6407304943e621ebd44faac00d3044051d6d8dca5a` |
+| Prior-source regression JUnit | `c01cacbe30dc38d04bf0f2ddd251f7731fc8c01e004591a937f567a8727e5625` |
+| Source distribution | `6d96b47f14e911f6626e2bd2a85ef9981723231a17a8ed050175b5375545ffe3` |
+| Wheel built from source distribution | `380357d78d6feb305867952da3cfa5cca078f14311e555de2e0d2d664a1a755d` |
+| Synthetic software-only parity receipt | `777144a10292a07cc60e54b0410f32a730b61db7c02ce242ca2ff165b629c7fa` |
