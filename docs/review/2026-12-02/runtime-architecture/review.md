@@ -12498,3 +12498,24 @@ All 7 changed executable application lines had coverage, and all
 | Source distribution | `728f1c0e9ad340f57625a985d28c89ec67b5bef49c0d9ff98860ad3c964d0900` |
 | Wheel built from source distribution | `005803a2b8ac83998381fbd18c35d4a0db96b4088e978dce6b2ed79b34763159` |
 | Synthetic software-only parity receipt | `b45473db2917297d9cd00f6b5800a72fd4070e2f7889e45bd08f80379a6c4187` |
+
+## Admit exact native price discovery corpus and evaluation controls
+
+Require exact native certificate counts, frozen date and digest identities, and registered evaluation controls before prediction hashing. Reject malformed canonical metadata without reading any original source data. The generated evaluation and corpus admission evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+
+The prior source failed 14 of 19 selected regressions. Source passed
+all 605 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 391 supported cases without failures, skips or errors.
+All 19 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `aacfed7323bbc9e232326d08f44e498511288aac2161f6e7fe226dca6172f331` |
+| Locked base JUnit | `cd851de90260e660493954ccf7eb19f625766622a8728da2693404e90eb94159` |
+| Installed base wheel JUnit | `5401a25f430e0b655108341bde2ca0b6f9ec65255d4ca28a31cd748ec072cf7f` |
+| Prior-source regression JUnit | `c646cbd413cea655f4691aa6c44cb4cab78c30de3d342e2b2442626747ea9dae` |
+| Source distribution | `e91db9774ac9b8d3b4320a307b285814f3f256595efeca6dcb799c3db73f64ad` |
+| Wheel built from source distribution | `333f8232ed910062c4ab201553eeed4293d9106ea62dda6582b55e1d4bf910b4` |
+| Synthetic software-only parity receipt | `8df700cf41a5fa538b4bc9cca720ca056326943fe1195a78fff701c0c7c66f35` |

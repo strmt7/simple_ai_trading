@@ -1076,6 +1076,8 @@ non-finite selected labels and empty eligible populations.
 
 **Compute tied average precision using exact sequential group accumulation.** Use stable descending tie groups, local reductions and sequential precision accumulation to preserve the original ordered floating-point arithmetic and exact ordinary average precision. Generated exact tied average precision evidence retains exact digest b154acd3fe11a54c6949d7570219e137704eaeb4fde63d550904cca399a14353. Three software-only samples per implementation on 100,000 generated rows: unique median 900.688 to 13.857 ms, traced peak 2,400,909 to 8,001,991 bytes; tied median 236.957 to 6.262 ms, traced peak 3,202,202 to 3,301,947 bytes.
 
+**Admit exact native price discovery corpus and evaluation controls.** Require exact native certificate counts, frozen date and digest identities, and registered evaluation controls before prediction hashing. Reject malformed canonical metadata without reading any original source data. The generated evaluation and corpus admission evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

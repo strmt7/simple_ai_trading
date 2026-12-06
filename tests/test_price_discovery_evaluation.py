@@ -566,3 +566,105 @@ def test_price_discovery_average_precision_matches_exact_sequential_tie_groups(
     assert actual == expected
     assert calls == 2
     assert np.isnan(evaluation._average_precision(np.zeros(3), np.ones(3)))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"research_round": 72.0},
+        {"day_count": "69"},
+        {"source_count": 414.0},
+        {"symbol_count": True},
+        {"flow_rows": 17884800.0},
+        {"compressed_bytes": 5964131852.0},
+        {"uncompressed_bytes": 1},
+        {"uncompressed_bytes": 2**63},
+        {"first_period": "2020-10-20"},
+        {"last_period": "2026-06-02"},
+        {"manifest_fingerprint": "B" * 64},
+        {"source_fingerprint": True},
+        {"extra": object()},
+    ],
+)
+def test_price_discovery_corpus_certificate_requires_native_source_identity(change):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    certificate = _certificate()
+    with pytest.raises(ValueError, match="certificate"):
+        evaluation._validated_corpus_certificate(
+            certificate | change, inventory_sha256=certificate["inventory_sha256"]
+        )
+
+
+def test_price_discovery_evaluation_admits_request_before_run_hash(monkeypatch):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    run = _run(paired_improves=True)
+    monkeypatch.setattr(
+        PriceDiscoveryPredictionRun,
+        "validate",
+        lambda *a: pytest.fail("invalid controls reached run fingerprint"),
+    )
+    with pytest.raises(ValueError, match="registered prediction run"):
+        evaluation.evaluate_price_discovery_primary(
+            None, implementation_path=IMPLEMENTATION, corpus_certificate=_certificate()
+        )
+    with pytest.raises(ValueError, match="progress"):
+        evaluation.evaluate_price_discovery_primary(
+            run,
+            implementation_path=IMPLEMENTATION,
+            corpus_certificate=_certificate(),
+            progress=True,
+        )
+    with pytest.raises(ValueError, match="corpus certificate"):
+        evaluation.evaluate_price_discovery_primary(
+            run,
+            implementation_path=IMPLEMENTATION,
+            corpus_certificate=_certificate() | {"day_count": 69.0},
+        )
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("permutation_draws", "10000"),
+        ("bootstrap_draws", 10000.0),
+        ("fdr_family_cardinality", 36.0),
+    ],
+)
+def test_price_discovery_evaluation_rejects_non_native_resampling_contract(
+    field, value, monkeypatch
+):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    run = _run(paired_improves=True)
+    implementation = json.loads(IMPLEMENTATION.read_text(encoding="utf-8"))
+    implementation["evaluation_contract"][field] = value
+    monkeypatch.setattr(
+        evaluation, "load_round72_implementation", lambda *a: implementation
+    )
+    monkeypatch.setattr(
+        PriceDiscoveryPredictionRun,
+        "validate",
+        lambda *a: pytest.fail("invalid resampling reached run hash"),
+    )
+    with pytest.raises(ValueError, match="resampling counts|FDR family"):
+        evaluation.evaluate_price_discovery_primary(
+            run, implementation_path=IMPLEMENTATION, corpus_certificate=_certificate()
+        )
+
+
+@pytest.mark.parametrize("invalid_certificate", [True, False])
+def test_price_discovery_corpus_certificate_requires_native_mapping_and_inventory(
+    invalid_certificate,
+):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    certificate = _certificate()
+    with pytest.raises(ValueError, match="corpus certificate or inventory"):
+        evaluation._validated_corpus_certificate(
+            None if invalid_certificate else certificate,
+            inventory_sha256=(
+                certificate["inventory_sha256"] if invalid_certificate else 7
+            ),
+        )

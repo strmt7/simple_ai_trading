@@ -9,6 +9,7 @@ from typing import Callable, Iterator, Mapping
 
 import numpy as np
 
+from .json_contract import _is_native_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text
 from .array_contract import (
@@ -874,29 +875,53 @@ def _validated_corpus_certificate(
     *,
     inventory_sha256: str,
 ) -> tuple[dict[str, object], str]:
+    """Admit the exact frozen corpus certificate without coercive metadata.
+
+    Args:
+        certificate: Native persisted source population certificate.
+        inventory_sha256: Expected frozen lowercase inventory identity.
+
+    Returns:
+        Verified independent certificate mapping and canonical SHA-256 digest.
+
+    Raises:
+        ValueError: Certificate identity, counts, dates or native fields differ.
+    """
+    if not isinstance(certificate, Mapping) or not _is_native_sha256(inventory_sha256):
+        raise ValueError("Round 72 corpus certificate or inventory identity is invalid")
     value = dict(certificate)
-    hash_fields = ("manifest_fingerprint", "source_fingerprint")
+    counts = {
+        "research_round": 72,
+        "day_count": 69,
+        "source_count": 414,
+        "symbol_count": 3,
+        "flow_rows": 17_884_800,
+        "compressed_bytes": 5_964_131_852,
+    }
     if (
         value.get("schema_version") != "spot-perpetual-corpus-certificate-v1"
-        or value.get("research_round") != 72
-        or value.get("inventory_sha256") != inventory_sha256
         or value.get("status") != "complete"
-        or value.get("day_count") != 69
-        or value.get("source_count") != 414
-        or value.get("symbol_count") != 3
-        or value.get("flow_rows") != 17_884_800
-        or value.get("compressed_bytes") != 5_964_131_852
-        or not isinstance(value.get("uncompressed_bytes"), int)
-        or int(value["uncompressed_bytes"]) <= int(value["compressed_bytes"])
+        or not _is_native_sha256(value.get("inventory_sha256"))
+        or value.get("inventory_sha256") != inventory_sha256
         or any(
-            not isinstance(value.get(name), str)
-            or len(str(value[name])) != 64
-            or any(character not in "0123456789abcdef" for character in str(value[name]))
-            for name in hash_fields
+            type(value.get(name)) is not int or value[name] != expected
+            for name, expected in counts.items()
+        )
+        or type(value.get("uncompressed_bytes")) is not int
+        or not counts["compressed_bytes"] < value["uncompressed_bytes"] < 2**63
+        or value.get("first_period") != "2020-10-19"
+        or value.get("last_period") != "2026-06-01"
+        or any(
+            not _is_native_sha256(value.get(name))
+            for name in ("manifest_fingerprint", "source_fingerprint")
         )
     ):
         raise ValueError("Round 72 corpus certificate is invalid")
-    return value, _canonical_sha256(value)
+    try:
+        digest = _canonical_sha256(value)
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise ValueError("Round 72 corpus certificate is invalid") from exc
+    return value, digest
 
 
 def evaluate_price_discovery_primary(
@@ -923,7 +948,10 @@ def evaluate_price_discovery_primary(
         ValueError: The prediction run, corpus, implementation or gate contract differs.
     """
 
-    run.validate()
+    if not isinstance(run, PriceDiscoveryPredictionRun):
+        raise ValueError("Round 72 evaluation requires a registered prediction run")
+    if progress is not None and not callable(progress):
+        raise ValueError("Round 72 progress must be callable")
     if run.feature_layers != PRIMARY_FEATURE_LAYERS:
         raise ValueError("Round 72 primary evaluation requires both frozen primary layers")
     implementation = load_round72_implementation(implementation_path)
@@ -931,19 +959,26 @@ def evaluate_price_discovery_primary(
         raise ValueError("Round 72 model run and implementation identities differ")
     certificate, certificate_sha256 = _validated_corpus_certificate(
         corpus_certificate,
-        inventory_sha256=str(implementation["inventory_sha256"]),
+        inventory_sha256=implementation["inventory_sha256"],
     )
     evaluation = implementation.get("evaluation_contract")
     if not isinstance(evaluation, dict):
         raise ValueError("Round 72 evaluation contract is missing")
-    permutation_draws = int(evaluation["permutation_draws"])
-    bootstrap_draws = int(evaluation["bootstrap_draws"])
-    if permutation_draws != 10_000 or bootstrap_draws != 10_000:
+    permutation_draws = evaluation.get("permutation_draws")
+    bootstrap_draws = evaluation.get("bootstrap_draws")
+    if (
+        type(permutation_draws) is not int
+        or type(bootstrap_draws) is not int
+        or permutation_draws != 10_000
+        or bootstrap_draws != 10_000
+    ):
         raise ValueError("Round 72 resampling counts differ")
     family = _family_keys()
     family_index = {key: index for index, key in enumerate(family)}
-    if len(family) != int(evaluation["fdr_family_cardinality"]):
+    family_cardinality = evaluation.get("fdr_family_cardinality")
+    if type(family_cardinality) is not int or len(family) != family_cardinality:
         raise ValueError("Round 72 FDR family cardinality differs")
+    run.validate()
 
     layer_reports: list[dict[str, object]] = []
     cache: dict[tuple[str, int, str, str], dict[str, np.ndarray]] = {}
@@ -1182,7 +1217,7 @@ def validate_price_discovery_evaluation(report: dict[str, object]) -> None:
         raise ValueError("Round 72 evaluation corpus certificate is missing")
     certificate, certificate_sha256 = _validated_corpus_certificate(
         raw_certificate,
-        inventory_sha256=str(raw_certificate.get("inventory_sha256", "")),
+        inventory_sha256=raw_certificate.get("inventory_sha256"),
     )
     components = report.get("symbol_horizon_components")
     comparisons = report.get("feature_comparisons")
