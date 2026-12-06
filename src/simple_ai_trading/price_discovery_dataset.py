@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import datetime
 import hashlib
 import math
 from pathlib import Path
@@ -47,6 +47,7 @@ PRICE_DISCOVERY_DATASET_SCHEMA = "round-072-price-discovery-dataset-v1"
 DEVELOPMENT_LAST_MONTH = "2026-03"
 TERMINAL_HOLDOUT_MONTHS = ("2026-04", "2026-05", "2026-06")
 _DAY_MS = 86_400_000
+_MAX_FEATURE_BYTES = 1_250_000_000
 _ProgressCallback = Callable[[str, Mapping[str, object]], None]
 _FLOW_FIELDS = (
     "open",
@@ -95,7 +96,22 @@ def _canonical_json(value: object) -> str:
 
 
 def _month_ordinal(month: str) -> int:
+    """Convert an exact native calendar month to its registered ordinal.
+
+    Args:
+        month: Canonical YYYY-MM calendar identifier.
+
+    Returns:
+        Year times twelve plus zero-based calendar month.
+
+    Raises:
+        ValueError: The month is not a native canonical calendar identifier.
+    """
+    if type(month) is not str or len(month) != 7:
+        raise ValueError("Round 72 month must use native YYYY-MM")
     parsed = datetime.strptime(month, "%Y-%m")
+    if month != f"{parsed.year:04d}-{parsed.month:02d}":
+        raise ValueError("Round 72 month must use native YYYY-MM")
     return parsed.year * 12 + parsed.month - 1
 
 
@@ -107,10 +123,13 @@ def month_label(ordinal: int) -> str:
 
     Returns:
         Calendar month text in YYYY-MM form.
-    """
 
-    value = int(ordinal)
-    return f"{value // 12:04d}-{value % 12 + 1:02d}"
+    Raises:
+        ValueError: The ordinal is not a native integer within years 1 through 9999.
+    """
+    if type(ordinal) is not int or not 12 <= ordinal < 120_000:
+        raise ValueError("Round 72 month ordinal must be a native calendar integer")
+    return f"{ordinal // 12:04d}-{ordinal % 12 + 1:02d}"
 
 
 @dataclass(frozen=True)
@@ -284,7 +303,7 @@ class PriceDiscoveryDatasetBundle:
             )
             or tuple(value.symbol for value in self.symbols) != FLOW_SYMBOLS
             or type(self.total_feature_bytes) is not int
-            or not 0 < self.total_feature_bytes <= 1_250_000_000
+            or not 0 < self.total_feature_bytes <= _MAX_FEATURE_BYTES
             or self.profitability_claim is not False
             or self.execution_or_fill_claim is not False
             or self.trading_authority is not False
@@ -877,18 +896,30 @@ def build_price_discovery_datasets(
             differs from the registered contract.
     """
 
-    implementation = _load_implementation(Path(implementation_path), contract)
-    implementation_sha256 = str(implementation["implementation_sha256"])
-    development_days = tuple(
-        day for day in contract.days if day.month <= DEVELOPMENT_LAST_MONTH
-    )
-    if (
-        len(development_days) != 66
-        or development_days[0].month != "2020-10"
-        or development_days[-1].month != DEVELOPMENT_LAST_MONTH
-        or any(day.month in TERMINAL_HOLDOUT_MONTHS for day in development_days)
+    if progress is not None and not callable(progress):
+        raise ValueError("Round 72 progress must be callable")
+    if not _is_native_sha256(contract.inventory_sha256):
+        raise ValueError("Round 72 source inventory identity differs")
+    first_month = _month_ordinal("2020-10")
+    last_month = _month_ordinal(DEVELOPMENT_LAST_MONTH)
+    development_days: list[tuple[FrozenFlowDay, int, int]] = []
+    for day in contract.days:
+        month = _month_ordinal(day.month)
+        if month <= last_month:
+            if type(day.period) is not str or day.period[:7] != day.month:
+                raise ValueError(
+                    "Round 72 development day period differs from its month"
+                )
+            day_start, _ = _period_bounds_ms(day.period)
+            development_days.append((day, month, day_start // _DAY_MS))
+    if tuple(month for _, month, _ in development_days) != tuple(
+        range(first_month, last_month + 1)
     ):
         raise ValueError("Round 72 development-day selection differs")
+    implementation = _load_implementation(Path(implementation_path), contract)
+    implementation_sha256 = implementation["implementation_sha256"]
+    if not _is_native_sha256(implementation_sha256):
+        raise ValueError("Round 72 implementation identity differs")
     names = layer_feature_names("cross_asset")
     parts: dict[str, dict[str, list[np.ndarray] | int]] = {
         symbol: {
@@ -907,22 +938,23 @@ def build_price_discovery_datasets(
         }
         for symbol in FLOW_SYMBOLS
     }
-    for day_index, day in enumerate(development_days, start=1):
+    retained_feature_bytes = 0
+    for day_index, (day, month_value, day_value) in enumerate(
+        development_days, start=1
+    ):
         flow = _load_flow_day(
             store,
             day,
             inventory_sha256=contract.inventory_sha256,
         )
         built = build_price_discovery_day(period=day.period, flow_by_stream=flow)
-        month_value = _month_ordinal(day.month)
-        day_value = int(
-            datetime.fromisoformat(day.period).replace(tzinfo=UTC).timestamp()
-            // 86_400
-        )
         for symbol in FLOW_SYMBOLS:
             target = parts[symbol]
             source = built[symbol]
             rows = int(np.asarray(source["anchor_second_ms"]).size)
+            retained_feature_bytes += source["features"].nbytes
+            if retained_feature_bytes > _MAX_FEATURE_BYTES:
+                raise ValueError("Round 72 dataset feature memory budget exceeded")
             for key in (
                 "anchor_second_ms",
                 "available_time_ms",
@@ -961,7 +993,7 @@ def build_price_discovery_datasets(
 
     datasets: list[PriceDiscoverySymbolDataset] = []
     for symbol in FLOW_SYMBOLS:
-        source = parts[symbol]
+        source = parts.pop(symbol)
 
         def combine(name: str, dtype) -> np.ndarray:
             values = source[name]
@@ -988,8 +1020,8 @@ def build_price_discovery_datasets(
             dataset_sha256="",
         )
         dataset = replace(provisional, dataset_sha256=_dataset_sha256(provisional))
-        dataset.validate()
         datasets.append(dataset)
+        source.clear()
     total_feature_bytes = sum(value.features.nbytes for value in datasets)
     provisional_bundle = PriceDiscoveryDatasetBundle(
         schema_version=PRICE_DISCOVERY_DATASET_SCHEMA,

@@ -298,6 +298,166 @@ def test_price_discovery_corpus_rejects_inexact_native_source_columns(change, me
         _read_synthetic_flow_corpus(columns)
 
 
+def _synthetic_development_contract():
+    from types import SimpleNamespace
+
+    days = tuple(
+        SimpleNamespace(
+            month=f"{value // 12:04d}-{value % 12 + 1:02d}",
+            period=f"{value // 12:04d}-{value % 12 + 1:02d}-02",
+        )
+        for value in range(2020 * 12 + 9, 2026 * 12 + 6)
+    )
+    return SimpleNamespace(inventory_sha256="a" * 64, days=days)
+
+
+def _synthetic_panel_day(period, rows=2):
+    from datetime import UTC, datetime
+
+    names = layer_feature_names("cross_asset")
+    first = (
+        int(datetime.fromisoformat(period).replace(tzinfo=UTC).timestamp() * 1000)
+        + 1_829_000
+    )
+    anchors = first + np.arange(rows, dtype=np.int64) * 30_000
+    shape = (rows, len(HORIZONS_SECONDS))
+    return {
+        symbol: {
+            "anchor_second_ms": anchors.copy(),
+            "available_time_ms": anchors + 1000,
+            "features": np.zeros((rows, len(names)), dtype=np.float32),
+            "primary_target_bps": np.ones(shape, dtype=np.float64),
+            "primary_valid": np.ones(shape, dtype=bool),
+            "stress_target_bps": np.ones(shape, dtype=np.float64),
+            "stress_valid": np.ones(shape, dtype=bool),
+            "candidate_anchors": rows,
+            "age_eligible_anchors": rows,
+            "finite_feature_anchors": rows,
+        }
+        for symbol in FLOW_SYMBOLS
+    }
+
+
+def test_price_discovery_panel_validates_each_completed_symbol_once(monkeypatch):
+    from simple_ai_trading import price_discovery_dataset as dataset
+
+    contract = _synthetic_development_contract()
+    seen = []
+    validations = []
+    original = dataset.PriceDiscoverySymbolDataset.validate
+
+    def validate(self):
+        validations.append(self.symbol)
+        return original(self)
+
+    def load(_store, day, **options):
+        seen.append(day.month)
+        assert options["inventory_sha256"] == "a" * 64
+        return {}
+
+    monkeypatch.setattr(
+        dataset, "_load_implementation", lambda *a: {"implementation_sha256": "b" * 64}
+    )
+    monkeypatch.setattr(dataset, "_load_flow_day", load)
+    monkeypatch.setattr(
+        dataset,
+        "build_price_discovery_day",
+        lambda *, period, **kw: _synthetic_panel_day(period),
+    )
+    monkeypatch.setattr(dataset.PriceDiscoverySymbolDataset, "validate", validate)
+    bundle = dataset.build_price_discovery_datasets(
+        None, contract, implementation_path="unused"
+    )
+    assert validations == list(FLOW_SYMBOLS)
+    assert seen == [day.month for day in contract.days[:66]]
+    assert all(value.rows == 132 for value in bundle.symbols)
+    assert bundle.bundle_sha256 == dataset._bundle_sha256(bundle)
+
+
+@pytest.mark.parametrize(
+    "kind", ["duplicate", "period_mismatch", "invalid_month", "inventory", "progress"]
+)
+def test_price_discovery_panel_admits_complete_calendar_before_source(
+    kind, monkeypatch
+):
+    from simple_ai_trading import price_discovery_dataset as dataset
+    from types import SimpleNamespace
+
+    contract = _synthetic_development_contract()
+    options = {"implementation_path": "unused"}
+    if kind == "duplicate":
+        days = list(contract.days)
+        days[2] = days[1]
+        contract.days = tuple(days)
+    elif kind == "period_mismatch":
+        days = list(contract.days)
+        days[2] = SimpleNamespace(month=days[2].month, period=days[1].period)
+        contract.days = tuple(days)
+    elif kind == "invalid_month":
+        days = list(contract.days)
+        days[2] = SimpleNamespace(month=202001, period=days[2].period)
+        contract.days = tuple(days)
+    elif kind == "inventory":
+        contract.inventory_sha256 = True
+    else:
+        options["progress"] = True
+    monkeypatch.setattr(
+        dataset,
+        "_load_implementation",
+        lambda *a: pytest.fail("invalid calendar reached file read"),
+    )
+    with pytest.raises(ValueError):
+        dataset.build_price_discovery_datasets(None, contract, **options)
+
+
+def test_price_discovery_panel_checks_implementation_and_feature_budget_before_assembly(
+    monkeypatch,
+):
+    from simple_ai_trading import price_discovery_dataset as dataset
+
+    contract = _synthetic_development_contract()
+    monkeypatch.setattr(
+        dataset, "_load_implementation", lambda *a: {"implementation_sha256": True}
+    )
+    with pytest.raises(ValueError, match="implementation identity"):
+        dataset.build_price_discovery_datasets(
+            None, contract, implementation_path="unused"
+        )
+    monkeypatch.setattr(
+        dataset, "_load_implementation", lambda *a: {"implementation_sha256": "b" * 64}
+    )
+    monkeypatch.setattr(dataset, "_MAX_FEATURE_BYTES", 1)
+    monkeypatch.setattr(dataset, "_load_flow_day", lambda *a, **k: {})
+    monkeypatch.setattr(
+        dataset,
+        "build_price_discovery_day",
+        lambda *, period, **kw: _synthetic_panel_day(period),
+    )
+    with pytest.raises(ValueError, match="feature memory budget"):
+        dataset.build_price_discovery_datasets(
+            None, contract, implementation_path="unused"
+        )
+
+
+@pytest.mark.parametrize("value", [True, 2020.5, "24249", 0, 120000])
+def test_price_discovery_month_label_requires_native_calendar_ordinal(value):
+    from simple_ai_trading.price_discovery_dataset import month_label
+
+    with pytest.raises(ValueError, match="native calendar integer"):
+        month_label(value)
+
+
+def test_price_discovery_month_ordinal_and_label_are_exact_inverses():
+    from simple_ai_trading.price_discovery_dataset import _month_ordinal, month_label
+
+    for month in ("0001-01", "2020-10", "2026-03", "9999-12"):
+        assert month_label(_month_ordinal(month)) == month
+    with pytest.raises(ValueError):
+        _month_ordinal("2026-3")
+    with pytest.raises(ValueError, match="native YYYY-MM"):
+        _month_ordinal("２０２６-03")
+
+
 def test_price_discovery_corpus_loads_registered_numeric_field_dtypes():
     columns = _synthetic_flow_corpus_columns()
     result = _read_synthetic_flow_corpus(columns)
