@@ -13357,3 +13357,24 @@ All 16 changed executable source lines had coverage, and all
 | Source distribution | `6a22fcc250686ebe4a9fca62a2edea2201ceca979ca25051837651526376a272` |
 | Wheel built from source distribution | `0cd7f62347869c416338419eefa1e39f0eb120583f84192fca909038eb852b38` |
 | Synthetic software-only parity receipt | `384dc991cd6d55e345d8f899f12de09dfb88ef8d679389feb0557b48fada702d` |
+
+## Preserve occupied Round 72 ingestion evidence and primary terminal failures
+
+Refuse occupied final output before source access, publish completed and terminal reports with strict atomic no-clobber semantics, and retain previous completion progress. Preserve the originating failure or interruption even when secondary receipt publication fails. The generated fully stubbed ingestion and static contract evidence retains exact identity eff7d4287773ca648ca9074894e41163b7b2a8f78a310af3c41f6aff6643a278.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 953 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 417 supported cases without failures, skips or errors.
+All 18 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `2d32976dcf918f1fd20a28b4a38ca52622b3fd21b7770b238e8503b38f543756` |
+| Locked base JUnit | `9ddf5b257a7b84e2913e70c057c0718c42e52d1147b8226e05c945b3194588c7` |
+| Installed base wheel JUnit | `743eafbc80aad3a6a11858edd61fcc71ae2080916042146821f2056dcc08ab67` |
+| Prior-source regression JUnit | `ee517d7ad19015d0ca7423d2f97d87e9184a56a34ef2b425440d5e9c39a0153c` |
+| Source distribution | `cc72b7c01f20043ecd2a47b163073bfe989ab82bbe2b3aefa80c7eb20588c86d` |
+| Wheel built from source distribution | `57dc67fb5f835332f8b9ce2b7b4d9cd8559fc5428fcd62e6afedfc9fc0600092` |
+| Synthetic software-only parity receipt | `0b26722da6eb91fb3c79abe575e4b20ae991b4789893c2636ced1de7d6594c92` |

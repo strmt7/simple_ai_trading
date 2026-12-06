@@ -1152,6 +1152,8 @@ non-finite selected labels and empty eligible populations.
 
 **Protect Round 72 corpus ingestion file and warehouse companion identities.** Admit all source, warehouse, cache, final and progress paths with normalized and existing file identities. On terminal failures publish only independently safe evidence names, preserving the warehouse, hard-linked original inputs, companion WAL and cache directory. The generated fully stubbed ingestion and static contract evidence retains exact identity 93d5e9e9672f68927d2b42ce042533665ac2e0bb8906ff80ffff121831cdcce1.
 
+**Preserve occupied Round 72 ingestion evidence and primary terminal failures.** Refuse occupied final output before source access, publish completed and terminal reports with strict atomic no-clobber semantics, and retain previous completion progress. Preserve the originating failure or interruption even when secondary receipt publication fails. The generated fully stubbed ingestion and static contract evidence retains exact identity eff7d4287773ca648ca9074894e41163b7b2a8f78a310af3c41f6aff6643a278.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

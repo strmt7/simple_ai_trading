@@ -156,6 +156,19 @@ def _ingestion_paths(arguments: argparse.Namespace) -> dict[str, Path]:
     return paths
 
 
+def _output_occupied(arguments: argparse.Namespace, output_path: Path) -> bool:
+    """Determine whether the requested final evidence name is already occupied.
+
+    Args:
+        arguments: Original parsed output name.
+        output_path: Resolved final output path.
+
+    Returns:
+        Whether an existing file, directory or dangling symbolic link is present.
+    """
+    return output_path.exists() or Path(arguments.output).is_symlink()
+
+
 def run(arguments: argparse.Namespace) -> dict[str, object]:
     started_at_utc = datetime.now(UTC).isoformat()
     paths = _ingestion_paths(arguments)
@@ -172,6 +185,8 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
         output_path,
         progress_path,
     ) = (paths[name] for name in _INGESTION_PATH_FIELDS)
+    if _output_occupied(arguments, output_path):
+        raise ValueError("Round 72 ingestion output destination is occupied")
     if (
         not 1 <= int(arguments.threads) <= 32
         or not 1 <= int(arguments.network_retries) <= 100
@@ -353,7 +368,14 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
         "corpus_certificate": certificate,
     }
     report = {**without_hash, "report_sha256": _canonical_sha256(without_hash)}
-    write_json_atomic(output_path, report, indent=2, sort_keys=True)
+    write_json_atomic(
+        output_path,
+        report,
+        indent=2,
+        sort_keys=True,
+        allow_nan=False,
+        replace_existing=False,
+    )
     progress(
         "round72_spot_perpetual_corpus_complete",
         report_sha256=report["report_sha256"],
@@ -393,10 +415,20 @@ def _write_terminal_artifacts(
         for name in ("design", "inventory", "warehouse", "cache_root", "warehouse_wal")
     )
     shared = paths_refer_to_same_file(output_path, progress_path)
-    if not shared and not any(
+    safe_output = not shared and not any(
         paths_refer_to_same_file(output_path, path) for path in protected
-    ):
-        write_json_atomic(output_path, report, indent=2, sort_keys=True)
+    )
+    if safe_output and _output_occupied(arguments, output_path):
+        return
+    if safe_output:
+        write_json_atomic(
+            output_path,
+            report,
+            indent=2,
+            sort_keys=True,
+            allow_nan=False,
+            replace_existing=False,
+        )
     if not shared and not any(
         paths_refer_to_same_file(progress_path, path) for path in protected
     ):
@@ -419,7 +451,13 @@ def main() -> int:
             error="KeyboardInterrupt",
             started_at_utc=started_at_utc,
         )
-        _write_terminal_artifacts(arguments, report)
+        try:
+            _write_terminal_artifacts(arguments, report)
+        except Exception as artifact_error:
+            print(
+                f"Round 72 interruption receipt failed: {artifact_error}",
+                file=sys.stderr,
+            )
         return 130
     except Exception as exc:
         report = _terminal_report(
@@ -428,7 +466,12 @@ def main() -> int:
             error=f"{type(exc).__name__}: {exc}",
             started_at_utc=started_at_utc,
         )
-        _write_terminal_artifacts(arguments, report)
+        try:
+            _write_terminal_artifacts(arguments, report)
+        except Exception as artifact_error:
+            exc.add_note(
+                f"Round 72 failure receipt could not be published: {artifact_error}"
+            )
         raise
     return 0
 

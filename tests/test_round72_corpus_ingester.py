@@ -126,6 +126,181 @@ def test_round72_ingestion_path_alias_is_rejected_before_source_loading(
         runner.run(args)
 
 
+def test_round72_ingestion_preserves_existing_final_and_progress_before_source(
+    tmp_path, monkeypatch
+):
+    from tools import ingest_round72_spot_perpetual_corpus as runner
+
+    output, progress = tmp_path / "report.json", tmp_path / "progress.json"
+    output.write_bytes(b"prior synthetic corpus")
+    progress.write_bytes(b"prior synthetic progress")
+    args = runner.build_parser().parse_args(
+        ["--output", str(output), "--progress", str(progress)]
+    )
+    monkeypatch.setattr(
+        runner,
+        "load_frozen_round72_contract",
+        lambda *args: pytest.fail("occupied destination reached source loading"),
+    )
+    with pytest.raises(ValueError, match="occupied"):
+        runner.run(args)
+    report = runner._terminal_report(
+        status="failed",
+        event="synthetic_failure",
+        error="synthetic",
+        started_at_utc="2026-12-06T00:00:00+00:00",
+    )
+    runner._write_terminal_artifacts(args, report)
+    assert output.read_bytes() == b"prior synthetic corpus"
+    assert progress.read_bytes() == b"prior synthetic progress"
+
+
+def test_round72_ingestion_preserves_primary_failure_and_interrupt_exit_when_receipt_fails(
+    monkeypatch,
+):
+    from tools import ingest_round72_spot_perpetual_corpus as runner
+    from types import SimpleNamespace
+
+    args = runner.build_parser().parse_args([])
+    monkeypatch.setattr(
+        runner, "build_parser", lambda: SimpleNamespace(parse_args=lambda: args)
+    )
+
+    def fail_receipt(*args):
+        raise OSError("synthetic receipt failure")
+
+    monkeypatch.setattr(runner, "_write_terminal_artifacts", fail_receipt)
+    primary = ValueError("synthetic primary failure")
+
+    def fail_run(*args):
+        raise primary
+
+    monkeypatch.setattr(runner, "run", fail_run)
+    with pytest.raises(ValueError) as raised:
+        runner.main()
+    assert raised.value is primary
+    assert any("synthetic receipt failure" in note for note in primary.__notes__)
+
+    def interrupt(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(runner, "run", interrupt)
+    assert runner.main() == 130
+
+
+def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_output(
+    tmp_path, monkeypatch
+):
+    import json
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from tools import ingest_round72_spot_perpetual_corpus as runner
+
+    paths = {
+        name: tmp_path / name
+        for name in (
+            "design",
+            "inventory",
+            "warehouse",
+            "cache_root",
+            "output",
+            "progress",
+        )
+    }
+    paths["warehouse"].write_bytes(b"synthetic warehouse")
+    day = SimpleNamespace(period="2020-10-19", archives=())
+    contract = SimpleNamespace(
+        days=(day,),
+        design_sha256="a" * 64,
+        inventory_sha256="b" * 64,
+        inventory_file_sha256="c" * 64,
+        expected_files=6,
+        selected_compressed_bytes=10,
+        expected_rows=30,
+    )
+    result = SimpleNamespace(
+        day_id="synthetic",
+        period=day.period,
+        status="ingested",
+        source_count=6,
+        flow_rows=30,
+        compressed_bytes=10,
+        uncompressed_bytes=20,
+        combined_flow_sha256="d" * 64,
+    )
+    certificate = {
+        "day_count": 1,
+        "source_count": 6,
+        "flow_rows": 30,
+        "compressed_bytes": 10,
+    }
+    observed = []
+
+    class Store:
+        def ingest_day(
+            self,
+            value,
+            *,
+            timeout_seconds,
+            maximum_uncompressed_bytes,
+            progress,
+            **kwargs,
+        ):
+            assert value is day
+            assert timeout_seconds == 2.5 and maximum_uncompressed_bytes == 2 * 1024**3
+            progress("synthetic", 1, 1)
+            return result
+
+        def certify_corpus(self, value):
+            assert value is contract
+            return certificate
+
+        def connect(self):
+            return SimpleNamespace(execute=lambda query: observed.append(query))
+
+    def store(path, *, cache_root, memory_limit, threads):
+        assert path == paths["warehouse"].resolve()
+        assert cache_root == paths["cache_root"].resolve()
+        assert memory_limit == "4GB" and threads == 3
+        return nullcontext(Store())
+
+    def heartbeat(*args, interval_seconds, **kwargs):
+        observed.append(interval_seconds)
+        return nullcontext()
+
+    monkeypatch.setattr(runner, "load_frozen_round72_contract", lambda *args: contract)
+    monkeypatch.setattr(runner, "SpotPerpetualCorpusStore", store)
+    monkeypatch.setattr(
+        runner, "create_archive_http_session", lambda: nullcontext(object())
+    )
+    monkeypatch.setattr(runner, "progress_heartbeat", heartbeat)
+    cli = [
+        part
+        for name, path in paths.items()
+        for part in ("--" + name.replace("_", "-"), str(path))
+    ]
+    cli += [
+        "--memory-limit",
+        "4GB",
+        "--threads",
+        "3",
+        "--timeout",
+        "2.5",
+        "--heartbeat-seconds",
+        "2.5",
+        "--maximum-uncompressed-gb",
+        "2",
+        "--network-retries",
+        "1",
+    ]
+    args = runner.build_parser().parse_args(cli)
+    report = runner.run(args)
+    assert report["completed_days"] == 1 and report["status"] == "complete"
+    assert report == json.loads(paths["output"].read_text(encoding="utf-8"))
+    assert observed == [2.5, 2.5, "CHECKPOINT"]
+    assert paths["warehouse"].read_bytes() == b"synthetic warehouse"
+
+
 def test_round72_ingestion_distinct_paths_reach_source_admission(tmp_path, monkeypatch):
     from tools import ingest_round72_spot_perpetual_corpus as runner
 
