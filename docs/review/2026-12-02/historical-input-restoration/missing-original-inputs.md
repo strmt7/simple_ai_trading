@@ -1743,3 +1743,37 @@ from this software-only checkpoint.
 | Exact source combined JUnit | `36a0027834a962d224c938aeee38fd0a620b655db1797224795c9240e9579164` |
 | Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `a0790d43b62439f3481ede2faca2270cdbc5f89f58bec36ca9eae8902444ed61` |
+
+## CPU verification after native experiment and screening study contracts
+
+The exact source checkpoint `a90e25f808a40e92d8ab2c9a2d53820edf518672` completed 16,910
+cases over the same 1,034 paths and 11 verified groups:
+16,822 passed, 80 skipped, eight failed and zero errors. The remaining
+failure identities are exactly the same original historical-input
+cases. The execution restarted after group six; the first six receipts
+were verified against the same source tree and the incomplete invocation
+was not counted. This selection still excludes the seven designated
+hardware or specialist dependency paths.
+
+The hosted Linux job for `d447a5f8` recorded 16,672 passed,
+99 skipped, exactly eight original-input failures and zero errors;
+all 44 changed executable lines had coverage. The exact `d96db4d6`
+hosted Linux job recorded 16,680 passed, 99 skipped, those same eight
+failed-case identities and zero errors; all 43 changed executable
+lines had coverage. Windows and the locked wheel passed at both
+checkpoints. For `a90e25f8`, Windows, locked wheel, Ruff, Vulture,
+Super Linter and CodeQL passed; its hosted Linux job was still in progress
+when observed. These are software-only receipts, not workstation or
+economic qualification.
+
+[Previous Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47585630913/job/145879849322)
+· [Verified full Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47586095383/job/145881345258)
+· [Current Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47590716230/job/145896211288)
+· [Current wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47590716230/job/145896211450)
+· [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47590716230)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact source combined JUnit | `6581ab6499dd5218e6525fc1100deff3e4cf67e67ffff23849208a4268632c13` |
+| Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `2c8b610914911ebd641402e78d8dd284da51d2c5e62efb88042d7e2dd65ef228` |

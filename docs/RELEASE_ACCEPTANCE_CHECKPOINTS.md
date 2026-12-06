@@ -947,3 +947,8 @@ ninth failure from the previous checkpoint is resolved.
 
 **Preserve prior tape depth study evidence during resume qualification.** Reject occupied local study destinations before a fresh plan or run. On resume, verify every existing candidate report and its exact configuration before publishing a new status. Keep only compact status and file-digest receipts, then recheck the original file identity at reuse. Reject competing evidence without replacing it and preserve ordinary plan and completed-resume behavior. The ordinary generated screening study plan evidence retains exact identity 85bff80591f9b88208c2ebc1a6c6ece21eaf0b00ce37b86fedb402a7a44818df.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#preserve-prior-tape-depth-study-evidence-during-resume-qualification)
+
+The `a90e25f8` exact selected CPU checkpoint completed 16,910 cases with
+16,822 passing, 80 skipped, eight original-input failures and zero
+errors. The unchanged failure identity matches the previous source scope.
+[Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-native-experiment-and-screening-study-contracts)
