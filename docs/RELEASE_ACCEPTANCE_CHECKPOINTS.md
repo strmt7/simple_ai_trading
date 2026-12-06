@@ -1252,3 +1252,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Document all standalone BTC history runner input output and error contracts.** Standardize named Args, Returns and Raises documentation for 17 standalone runner, status, admission and progress interfaces. The runtime executable AST is unchanged.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-all-standalone-btc-history-runner-input-output-and-error-contracts)
+
+**Protect the original BTC history inventory and atomically publish only new destinations.** Validate date range and native request timeout before listing. Refuse the canonical frozen inventory destination, symlinks and occupied paths; publish strict finite JSON only to unused names with atomic no-clobber semantics. Generated provider stubs test normal and competing destinations. The generated new inventory publication bytes and listing progress evidence retains exact identity 37e234585007700d160103b1bd5b0d6b9d7d49252c5c642ce12f1a86b2a7d120.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#protect-the-original-btc-history-inventory-and-atomically-publish-only-new-destinations)

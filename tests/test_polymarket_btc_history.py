@@ -929,3 +929,82 @@ def test_history_native_runtime_admits_exact_day_result():
             runner._validate_history_day_result(
                 replace(result, **change), day, "a" * 64
             )
+
+
+def test_btc_inventory_builder_rejects_protected_destinations_and_controls_before_listing(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+    from tools import build_polymarket_btc_history_inventory as runner
+
+    output = tmp_path / "inventory.json"
+    args = dict(
+        first_day="2026-02-12", last_day="2026-02-13", output=output, timeout_seconds=10
+    )
+    monkeypatch.setattr(
+        runner, "list_archive_items", lambda **kwargs: pytest.fail("unapproved listing")
+    )
+    for change in (
+        {"first_day": "invalid"},
+        {"last_day": "2026-02-10"},
+        {"timeout_seconds": True},
+        {"timeout_seconds": 901},
+        {"output": runner.DEFAULT_OUTPUT},
+    ):
+        monkeypatch.setattr(
+            runner,
+            "_arguments",
+            lambda change=change: SimpleNamespace(**(args | change)),
+        )
+        with pytest.raises(ValueError):
+            runner.main()
+    output.write_bytes(b"prior")
+    monkeypatch.setattr(runner, "_arguments", lambda: SimpleNamespace(**args))
+    with pytest.raises(FileExistsError):
+        runner.main()
+    assert output.read_bytes() == b"prior"
+    link = tmp_path / "link.json"
+    try:
+        link.symlink_to(output)
+    except OSError as exc:
+        pytest.skip(f"symlink creation unavailable: {exc}")
+    monkeypatch.setattr(
+        runner, "_arguments", lambda: SimpleNamespace(**(args | {"output": link}))
+    )
+    with pytest.raises(ValueError, match="symlink"):
+        runner.main()
+
+
+@pytest.mark.parametrize("race", [False, True])
+def test_btc_inventory_builder_generated_listing_publication_cannot_clobber(
+    tmp_path, monkeypatch, race
+):
+    from types import SimpleNamespace
+    from tools import build_polymarket_btc_history_inventory as runner
+
+    output = tmp_path / "inventory.json"
+    args = SimpleNamespace(
+        first_day="2026-02-12", last_day="2026-02-13", output=output, timeout_seconds=10
+    )
+    monkeypatch.setattr(runner, "_arguments", lambda: args)
+    observed = []
+
+    def listing(**options):
+        observed.append(options)
+        assert options["timeout"] == 10
+        if race and len(observed) == 2:
+            output.write_bytes(b"competing evidence")
+        return tuple(
+            _item(options["market_type"], period, i)
+            for i, period in enumerate(("2026-02-12", "2026-02-13"))
+        )
+
+    monkeypatch.setattr(runner, "list_archive_items", listing)
+    if race:
+        with pytest.raises(FileExistsError):
+            runner.main()
+        assert output.read_bytes() == b"competing evidence"
+    else:
+        assert runner.main() == 0
+        assert load_polymarket_btc_history_contract(output).expected_files == 4
+    assert [value["market_type"] for value in observed] == ["spot", "futures"]

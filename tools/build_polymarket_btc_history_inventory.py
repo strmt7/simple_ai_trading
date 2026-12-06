@@ -18,6 +18,8 @@ if str(SRC) not in sys.path:
 from simple_ai_trading.binance_archive import list_archive_items  # noqa: E402
 from simple_ai_trading.polymarket_btc_history import (  # noqa: E402
     POLYMARKET_BTC_HISTORY_MARKET_TYPES,
+    _days,
+    _parse_day,
     build_polymarket_btc_history_inventory,
 )
 from simple_ai_trading.storage import write_json_atomic  # noqa: E402
@@ -33,6 +35,11 @@ DEFAULT_OUTPUT = (
 
 
 def _arguments() -> argparse.Namespace:
+    """Parse an explicit native BTC inventory creation request.
+
+    Returns:
+        Requested date limits, unused destination and request timeout.
+    """
     parser = argparse.ArgumentParser(
         description=(
             "Freeze every official BTCUSDT spot and USD-M aggTrades day in "
@@ -47,7 +54,33 @@ def _arguments() -> argparse.Namespace:
 
 
 def main() -> int:
+    """Create a new target-blind BTC source inventory without replacing evidence.
+
+    Returns:
+        Zero after a complete new inventory has been atomically published.
+
+    Raises:
+        ValueError: Native controls, protected destination or listing identity differs.
+        FileExistsError: A prior or competing destination already exists.
+    """
     args = _arguments()
+    _days(
+        _parse_day(args.first_day, name="first_day"),
+        _parse_day(args.last_day, name="last_day"),
+    )
+    if type(args.timeout_seconds) is not int or not 1 <= args.timeout_seconds <= 900:
+        raise ValueError(
+            "BTC history inventory request timeout is outside 1..900 seconds"
+        )
+    output = Path(args.output)
+    if output.is_symlink():
+        raise ValueError("BTC history inventory output cannot be a symlink")
+    if output.resolve() == DEFAULT_OUTPUT.resolve():
+        raise ValueError(
+            "canonical BTC history inventory is frozen; choose a new unused output"
+        )
+    if output.exists():
+        raise FileExistsError("BTC history inventory output already exists")
     listings = {}
     for market_type in POLYMARKET_BTC_HISTORY_MARKET_TYPES:
         print(
@@ -67,7 +100,7 @@ def main() -> int:
             market_type=market_type,
             cadence="daily",
             data_type="aggTrades",
-            timeout=int(args.timeout_seconds),
+            timeout=args.timeout_seconds,
         )
         print(
             json.dumps(
@@ -86,7 +119,7 @@ def main() -> int:
         last_day=args.last_day,
         observed_at_utc=datetime.now(UTC).isoformat(),
     )
-    write_json_atomic(args.output, artifact)
+    write_json_atomic(output, artifact, allow_nan=False, replace_existing=False)
     print(
         json.dumps(
             {
