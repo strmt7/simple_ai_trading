@@ -241,3 +241,32 @@ def test_native_flow_rejects_wrong_array_clock_and_audit_even_with_rehashed_payl
     with pytest.raises(ValueError, match="native boolean"):
         flow.validate(require_full_day=0)
     flow.validate(require_full_day=False)
+
+
+def test_causal_carry_validates_leading_missing_and_rehashed_carried_values(tmp_path):
+    from dataclasses import replace
+    import numpy as np
+    from simple_ai_trading.spot_perpetual_flow import _flow_sha256
+
+    flow = _native_flow_fixture(tmp_path)
+    assert np.isnan(flow.close[0])
+    assert flow.last_trade_age_seconds.tolist() == [2**32 - 1, 0, 1, 0, 1]
+    assert flow.close[1:].tolist() == [100, 100, 101, 101]
+    for index in (0, 2, 4):
+        prices = {}
+        for field in ("open", "high", "low", "close"):
+            values = getattr(flow, field).copy()
+            values[index] = 999
+            prices[field] = values
+        candidate = replace(flow, **prices)
+        with pytest.raises(ValueError, match="causal carried"):
+            replace(candidate, flow_sha256=_flow_sha256(candidate)).validate(
+                require_full_day=False
+            )
+    age = flow.last_trade_age_seconds.copy()
+    age[4] = 2
+    candidate = replace(flow, last_trade_age_seconds=age)
+    with pytest.raises(ValueError, match="causal carried"):
+        replace(candidate, flow_sha256=_flow_sha256(candidate)).validate(
+            require_full_day=False
+        )

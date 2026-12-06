@@ -1231,3 +1231,9 @@ temporary-alias cleanup failure.
 DuckDB 2.0 documents isfinite(x) as true only for finite floating-point values. Use it alongside explicit null and nonnegative checks in a shared grouped fact predicate. Source audit counts and exact day clocks are reconciled independently.
 
 [DuckDB 2.0 numeric functions](https://duckdb.org/docs/2.0/sql/functions/numeric.html#isfinitex)
+
+## Causal forward carry with native prefix accumulation, reviewed 2026-12-06
+
+NumPy 2.2 ufunc.accumulate implements a prefix accumulation. A maximum over observed trade positions selects only the most recent prior or same-second observation, never a future position. Preserve missing leading values and the registered age sentinel and reproduce the complete original flow fingerprint.
+
+[NumPy 2.2 ufunc.accumulate](https://numpy.org/doc/2.2/reference/generated/numpy.ufunc.accumulate.html)

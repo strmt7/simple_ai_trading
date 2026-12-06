@@ -181,6 +181,24 @@ class FlowDay:
             or np.any(self.last_trade_age_seconds[untraded] == 0)
         ):
             raise ValueError("untraded seconds contain nonzero flow or invalid age")
+        positions, latest = _last_traded_indices(traded)
+        leading = latest < 0
+        carried = untraded & ~leading
+        expected_prices = self.close[latest[carried]]
+        if (
+            any(np.any(~np.isnan(value[leading])) for value in prices)
+            or any(
+                not np.array_equal(value[carried], expected_prices) for value in prices
+            )
+            or np.any(self.last_trade_age_seconds[leading] != np.iinfo(np.uint32).max)
+            or np.any(
+                self.last_trade_age_seconds[carried]
+                != positions[carried] - latest[carried]
+            )
+        ):
+            raise ValueError(
+                "untraded seconds differ from the causal carried prices or ages"
+            )
         audit = self.audit
         if type(audit) is not FlowSourceAudit:
             raise ValueError("spot/perpetual source audit must be a native record")
@@ -230,6 +248,14 @@ class FlowDay:
         expected_hash = _flow_sha256(self)
         if self.flow_sha256 != expected_hash:
             raise ValueError("spot/perpetual flow fingerprint differs")
+
+
+def _last_traded_indices(traded: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return native row positions and their latest causally observed trade positions."""
+    positions = np.arange(traded.size, dtype=np.int32)
+    latest = np.where(traded, positions, -1)
+    np.maximum.accumulate(latest, out=latest)
+    return positions, latest
 
 
 def _period_bounds_ms(period: str) -> tuple[int, int]:
@@ -528,19 +554,14 @@ def aggregate_trade_zip(
     if source_rows <= 0 or aggregate_total != source_rows:
         raise ValueError("aggregate-trade archive has no data rows")
 
-    last_close = math.nan
-    age = np.iinfo(np.uint32).max
-    for index in range(row_count):
-        if aggregate_count[index] > 0:
-            last_close = float(close_price[index])
-            age = 0
-        elif math.isfinite(last_close):
-            age = min(int(age) + 1, np.iinfo(np.uint32).max - 1)
-            open_price[index] = last_close
-            high_price[index] = last_close
-            low_price[index] = last_close
-            close_price[index] = last_close
-        last_trade_age[index] = age
+    traded = aggregate_count > 0
+    positions, latest = _last_traded_indices(traded)
+    carried = ~traded & (latest >= 0)
+    carried_prices = close_price[latest[carried]]
+    for prices in (open_price, high_price, low_price, close_price):
+        prices[carried] = carried_prices
+    last_trade_age[traded] = 0
+    last_trade_age[carried] = positions[carried] - latest[carried]
 
     audit = FlowSourceAudit(
         source_rows=source_rows,

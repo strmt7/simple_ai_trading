@@ -1194,6 +1194,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native source flow clocks arrays audit totals and parser limits.** Require native integer, unsigned-count and floating array dtypes, exact UTC grid, native resource controls, zero untraded flow and reconciled audit counts, source identities and clock bounds. No source archives or market records were read; all tests generate local CSV rows. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
 
+**Vectorize causal flow price carry and validate the complete retained population.** Replace the per-second Python carry loop with a bounded native prefix maximum over observed trade indexes; share exact causal price and age validation, including leading missing positions. NumPy 2.2 ufunc.accumulate is the primary reference. The complete generated 86,400-second flow fingerprint retains exact identity 5ab7f229300f387bdc019487e3c64a00605a556d87b3a88bc35fb835306f3fb8. Three software-only timing samples per implementation: median 99.653 to 18.458 ms; separate traced peak 10,824,081 to 12,985,205 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

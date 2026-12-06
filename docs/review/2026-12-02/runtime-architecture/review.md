@@ -13838,3 +13838,24 @@ All 31 changed executable source lines had coverage, and all
 | Source distribution | `6f0fc600048e8fb6f4936fc00b9c6760eef9850ca44e17a82c0d4ae75029c024` |
 | Wheel built from source distribution | `eb29c061964dfe45e5dccb4334f3295023d4810cc86eff6dff8b5fb2f4c29ed2` |
 | Synthetic software-only parity receipt | `b1283a78103748eeec8fd8ae734541d7970c04807ea49861f7580c5a29ee6178` |
+
+## Vectorize causal flow price carry and validate the complete retained population
+
+Replace the per-second Python carry loop with a bounded native prefix maximum over observed trade indexes; share exact causal price and age validation, including leading missing positions. NumPy 2.2 ufunc.accumulate is the primary reference. The complete generated 86,400-second flow fingerprint retains exact identity 5ab7f229300f387bdc019487e3c64a00605a556d87b3a88bc35fb835306f3fb8. Three software-only timing samples per implementation: median 99.653 to 18.458 ms; separate traced peak 10,824,081 to 12,985,205 bytes.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 1132 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 466 supported cases without failures, skips or errors.
+All 19 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `71d059d6a3bfac9eca291ed8d90b426b7d826fa87090ddd8a2ef47491cca5185` |
+| Locked base JUnit | `d769a26aeb0b13d2af12a6a49d9572aa06c2ea59e6dcac54bb55b271963fedc1` |
+| Installed base wheel JUnit | `223f1e45b5a4f8aefe15839b0cbcc8a736e5d67702a74cdf4de8aff74f05594d` |
+| Prior-source regression JUnit | `aacd425f7e9e9de0457e8c70300cdbe30df5f0469b09791ed100be89f1621c23` |
+| Source distribution | `8053456dbdd4c898d36d1c516dd152730e200585e6c3f6dc187a5e62d5e743e5` |
+| Wheel built from source distribution | `3e75e3e6f60bb6bc6ed70f8c539eda6e189591b10ff045de712ec780b9454bdb` |
+| Synthetic software-only parity receipt | `e9733bbb4da1b0b1536330a408749226c7c9477c1474d6aba97db7d0f528a2ba` |
