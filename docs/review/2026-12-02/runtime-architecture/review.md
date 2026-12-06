@@ -13189,3 +13189,24 @@ All 13 changed executable source lines had coverage, and all
 | Source distribution | `65261e4df6e3b53d6373fb834e215d59147b2a64914439b81882f49a443b38dc` |
 | Wheel built from source distribution | `688cdde0078a35817492f7c13287b91fab38de621f79bb728b24750450301580` |
 | Synthetic software-only parity receipt | `5744820f8468f55b7f1314563c90cc3a88fa66402440bebced8dbe51fdd2cea8` |
+
+## Admit strict bounded Round 72 corpus completion evidence before warehouse access
+
+Read a bounded local corpus report, use strict duplicate/nonfinite-rejecting JSON and shared canonical SHA-256, validate exact native counts and source identities, and reuse the complete frozen certificate validator before opening the warehouse. The generated strict native corpus admission evidence retains exact identity 5362c08c0a5f3a1c6d222e6daf53e17834c93fd33c332efe7a70bd9a2e5b46b1.
+
+The prior source failed 12 of 14 selected regressions. Source passed
+all 894 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 394 supported cases without failures, skips or errors.
+All 19 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `266ad8d79be0a6c0f3810bd0e9308d4a6aeaf9073ce3b69db7bce4e78091057a` |
+| Locked base JUnit | `6ca6e74c0640f61b76d4c548dee856823f76d239ed7a30d19699ab5ac46deaec` |
+| Installed base wheel JUnit | `edcdc95f4e38738ce260644458d1a5f8a8acda0173daae81a3f7c3ecac947b20` |
+| Prior-source regression JUnit | `dbf45c93658332b38930835b80c17f818c5cd10fb771ebcc09e3a442015b199d` |
+| Source distribution | `b6aa7f8e6ada9dc8635239ac6198e46e8484a9cac94933ff00f0ec8d878d8ead` |
+| Wheel built from source distribution | `ab290a27d2b53c17b9b16c575120ecfd4b95a1e552398c5d5a647c693e07ce90` |
+| Synthetic software-only parity receipt | `2fb67c6412842c5b5cdb0f3de0da7271d5de09951cbf5cb8b1018bf7b578fed6` |

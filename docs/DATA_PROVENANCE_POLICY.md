@@ -1138,6 +1138,8 @@ non-finite selected labels and empty eligible populations.
 
 **Protect Round 72 original input paths from failed progress publication.** Resolve all input and output roles, including the warehouse companion WAL, and reject aliases by existing filesystem identity as well as normalized name. Recheck distinct paths before writing failure progress. Verify synthetic original and hard-linked input bytes remain unchanged. The generated distinct path and retained runner artifacts evidence retains exact identity 076361aba729a702a586331f2b4fdc5476aafcd96b3739cd3227fe4c30b05301.
 
+**Admit strict bounded Round 72 corpus completion evidence before warehouse access.** Read a bounded local corpus report, use strict duplicate/nonfinite-rejecting JSON and shared canonical SHA-256, validate exact native counts and source identities, and reuse the complete frozen certificate validator before opening the warehouse. The generated strict native corpus admission evidence retains exact identity 5362c08c0a5f3a1c6d222e6daf53e17834c93fd33c332efe7a70bd9a2e5b46b1.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -6,10 +6,8 @@ import argparse
 import csv
 from datetime import UTC, datetime
 import gc
-import hashlib
 from importlib import metadata
 from itertools import combinations
-import json
 import os
 from pathlib import Path
 import sys
@@ -19,7 +17,14 @@ import time
 from typing import Sequence
 
 from simple_ai_trading.price_discovery_dataset import build_price_discovery_datasets
+from simple_ai_trading.json_contract import (
+    _is_native_sha256,
+    canonical_json_sha256 as _canonical_sha256,
+    canonical_json_text as _canonical_json,
+    decode_strict_json,
+)
 from simple_ai_trading.price_discovery_evaluation import (
+    _validated_corpus_certificate,
     evaluate_price_discovery_primary,
 )
 from simple_ai_trading.price_discovery_model import run_price_discovery_models
@@ -45,20 +50,6 @@ CORPUS_REPORT_DEFAULT = Path("data/round72-spot-perpetual-corpus-ingestion.json"
 OUTPUT_DEFAULT = Path("data/round72-price-discovery-evaluation.json")
 METRICS_DEFAULT = Path("data/round72-price-discovery-metrics.csv")
 PROGRESS_DEFAULT = Path("data/round72-price-discovery.progress.json")
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
 class ProgressWriter:
@@ -90,37 +81,59 @@ def _load_corpus_report(
     inventory_sha256: str,
     warehouse_path: Path,
 ) -> tuple[dict[str, object], dict[str, object]]:
-    value = json.loads(path.read_text(encoding="utf-8"))
+    label = "Round 72 corpus completion report is invalid"
+    try:
+        with path.open("rb") as handle:
+            raw = handle.read(1_048_577)
+        if len(raw) > 1_048_576:
+            raise ValueError(label)
+        value = decode_strict_json(raw.decode("utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        raise ValueError(label) from exc
     if not isinstance(value, dict):
-        raise ValueError("Round 72 corpus report is not an object")
+        raise ValueError(label)
     canonical = dict(value)
-    observed_hash = str(canonical.pop("report_sha256", ""))
-    certificate = value.get("corpus_certificate")
-    reported_warehouse = Path(str(value.get("warehouse_path", ""))).resolve()
+    observed_hash = canonical.pop("report_sha256", "")
+    reported_path = value.get("warehouse_path")
     if (
-        observed_hash != _canonical_sha256(canonical)
-        or value.get("schema_version")
-        != "round-072-spot-perpetual-corpus-ingestion-v1"
+        not _is_native_sha256(observed_hash)
+        or not _is_native_sha256(inventory_sha256)
+        or type(reported_path) is not str
+        or not reported_path.strip()
+        or type(value.get("round")) is not int
+        or value["round"] != 72
+        or any(
+            type(value.get(name)) is not int or value[name] != expected
+            for name, expected in (
+                ("completed_days", 69),
+                ("completed_files", 414),
+                ("completed_compressed_bytes", 5_964_131_852),
+            )
+        )
+        or observed_hash != _canonical_sha256(canonical)
+        or value.get("schema_version") != "round-072-spot-perpetual-corpus-ingestion-v1"
         or value.get("status") != "complete"
         or value.get("inventory_sha256") != inventory_sha256
-        or reported_warehouse != warehouse_path
-        or value.get("completed_days") != 69
-        or value.get("completed_files") != 414
-        or value.get("completed_compressed_bytes") != 5_964_131_852
-        or value.get("raw_aggregate_trades_retained") is not False
-        or value.get("selected_archives_retained") is not False
-        or value.get("profitability_claim") is not False
-        or value.get("execution_or_fill_claim") is not False
-        or value.get("trading_authority") is not False
-        or not isinstance(certificate, dict)
-        or certificate.get("inventory_sha256") != inventory_sha256
-        or certificate.get("status") != "complete"
-        or certificate.get("day_count") != 69
-        or certificate.get("source_count") != 414
-        or certificate.get("flow_rows") != 17_884_800
+        or Path(reported_path).resolve() != warehouse_path
+        or any(
+            value.get(name) is not False
+            for name in (
+                "raw_aggregate_trades_retained",
+                "selected_archives_retained",
+                "profitability_claim",
+                "execution_or_fill_claim",
+                "trading_authority",
+            )
+        )
     ):
-        raise ValueError("Round 72 corpus completion report is invalid")
-    return value, dict(certificate)
+        raise ValueError(label)
+    try:
+        certificate, _ = _validated_corpus_certificate(
+            value.get("corpus_certificate"), inventory_sha256=inventory_sha256
+        )
+    except ValueError as exc:
+        raise ValueError(label) from exc
+    return value, certificate
 
 
 def _package_versions() -> dict[str, str]:

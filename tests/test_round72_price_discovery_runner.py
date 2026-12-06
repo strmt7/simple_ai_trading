@@ -210,3 +210,52 @@ def test_round72_runner_failure_progress_writes_only_distinct_destination(tmp_pa
         json.loads(progress.read_text(encoding="utf-8"))["event"]
         == "round72_screen_failed"
     )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"round": 72.0},
+        {"completed_days": 69.0},
+        {"completed_files": 414.0},
+        {"completed_compressed_bytes": 5_964_131_852.0},
+        {"warehouse_path": True},
+        {"corpus_certificate": _certificate() | {"symbol_count": 3.0}},
+        {"corpus_certificate": _certificate() | {"source_fingerprint": "A" * 64}},
+        {"corpus_certificate": _certificate() | {"first_period": "2020-10-20"}},
+    ],
+)
+def test_round72_runner_rejects_rehashed_non_native_corpus_report(tmp_path, change):
+    warehouse = (tmp_path / "warehouse.duckdb").resolve()
+    path = tmp_path / "corpus.json"
+    report = _corpus_report(warehouse) | change
+    report.pop("report_sha256")
+    report["report_sha256"] = _canonical_sha256(report)
+    path.write_text(json.dumps(report), encoding="utf-8")
+    with pytest.raises(ValueError, match="completion report"):
+        _load_corpus_report(
+            path, inventory_sha256=INVENTORY_SHA256, warehouse_path=warehouse
+        )
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        b'{"status":"complete","status":"complete"}',
+        b'{"value": NaN}',
+        b'{"value": 1e309}',
+        b"[]",
+        b"\xff",
+        b" " * 1_048_577,
+    ],
+)
+def test_round72_runner_rejects_malformed_or_oversized_corpus_report(
+    tmp_path, document
+):
+    warehouse = (tmp_path / "warehouse.duckdb").resolve()
+    path = tmp_path / "corpus.json"
+    path.write_bytes(document)
+    with pytest.raises(ValueError, match="completion report"):
+        _load_corpus_report(
+            path, inventory_sha256=INVENTORY_SHA256, warehouse_path=warehouse
+        )
