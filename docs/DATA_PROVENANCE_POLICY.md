@@ -1070,6 +1070,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share frozen price discovery model parameters and admit fit controls before backend work.** Use one registered native parameter identity and seed across implementation generation and CPU/accelerator fitting. Admit exact feature layers, heads, backend evidence and model parameters before role hashing or native model work; preflight full run controls before bundle validation or backend resolution. Reuse the admitted training target and positive mask rather than gathering the same population twice. Preserve ordinary generated CPU model and prediction identities. The ordinary generated CPU model and prediction blocks evidence retains exact identity 9dd0bc20324bfcc9fe314e0dd81f527e0ed6dc772bc359fc889d554d68b42f12.
 
+**Reuse admitted price discovery loss populations for pooled and fold reports.** Reuse admitted binary and continuous primary loss vectors across pooled metrics and exact chronological fold slices without changing baseline or stress populations. Generated pooled and fold report evidence retains exact digest 1ea0667893346d1b918d4a2ba2d47caf3f47563fa8bcc9000805356aab551b4e. Three software-only samples per implementation on 8,640 generated rows: report median 451.357 to 377.154 ms, traced peak 1,209,994 to 1,210,270 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

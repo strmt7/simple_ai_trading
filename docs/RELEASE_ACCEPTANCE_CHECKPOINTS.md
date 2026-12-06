@@ -984,3 +984,6 @@ The `dec74334` exact selected CPU checkpoint completed 17,037 cases with
 16,949 passing, 80 skipped, eight original-input failures and zero
 errors. The unchanged failure identity matches the previous source scope.
 [Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-native-price-discovery-data-and-model-contracts)
+
+**Reuse admitted price discovery loss populations for pooled and fold reports.** Reuse admitted binary and continuous primary loss vectors across pooled metrics and exact chronological fold slices without changing baseline or stress populations. Generated pooled and fold report evidence retains exact digest 1ea0667893346d1b918d4a2ba2d47caf3f47563fa8bcc9000805356aab551b4e. Three software-only samples per implementation on 8,640 generated rows: report median 451.357 to 377.154 ms, traced peak 1,209,994 to 1,210,270 bytes.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-admitted-price-discovery-loss-populations-for-pooled-and-fold-reports)

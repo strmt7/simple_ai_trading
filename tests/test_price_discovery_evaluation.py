@@ -452,3 +452,46 @@ def test_price_discovery_model_run_builds_all_registered_blocks_with_fake_backen
     assert len(result.blocks) == len(calls) == 108
     assert result.backend_requested == "cpu"
     assert result.trading_authority is False
+
+
+def test_price_discovery_layer_reports_score_each_admitted_population_once(monkeypatch):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    calls = {"binary": 0, "continuous": 0}
+    original_binary = evaluation._binary_loss_rows_admitted
+    original_continuous = evaluation._continuous_loss_rows_admitted
+
+    def binary(*args):
+        calls["binary"] += 1
+        return original_binary(*args)
+
+    def continuous(*args):
+        calls["continuous"] += 1
+        return original_continuous(*args)
+
+    monkeypatch.setattr(evaluation, "_binary_loss_rows_admitted", binary)
+    monkeypatch.setattr(evaluation, "_continuous_loss_rows_admitted", continuous)
+    for head in ("binary_direction", "continuous_return_bps"):
+        blocks = tuple(
+            _block(
+                symbol="BTCUSDT",
+                horizon=30,
+                layer="spot_perpetual",
+                head=head,
+                fold=fold,
+                paired_improves=True,
+            )
+            for fold in range(1, 7)
+        )
+        if head == "binary_direction":
+            report, arrays = evaluation._binary_layer_report(
+                blocks, bootstrap_draws=100, balanced_seed=31, mcc_seed=32
+            )
+        else:
+            report, arrays = evaluation._continuous_layer_report(
+                blocks, bootstrap_draws=100, spearman_seed=33
+            )
+        assert report["rows"] == 240
+        assert len(report["folds"]) == 6
+        assert arrays["target"].shape == (240,)
+    assert calls == {"binary": 4, "continuous": 3}

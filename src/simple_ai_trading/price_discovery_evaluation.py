@@ -324,6 +324,22 @@ def binary_predictive_metrics(
         target, probability, label="Round 72 binary loss inputs are invalid"
     )
     losses = _binary_loss_rows_admitted(truth, prediction)
+    return _binary_metrics_admitted(truth, prediction, losses)
+
+
+def _binary_metrics_admitted(
+    truth: np.ndarray, prediction: np.ndarray, losses: Mapping[str, np.ndarray]
+) -> dict[str, float | None | int]:
+    """Aggregate binary metrics on one admitted and scored population.
+
+    Args:
+        truth: Aligned admitted binary outcomes.
+        prediction: Aligned admitted positive-class probabilities.
+        losses: Exact per-row proper scores of those same observations.
+
+    Returns:
+        Pooled metrics and undefined-value diagnostics.
+    """
     positive = prediction >= 0.5
     prevalence = float(np.mean(truth))
     balanced = _balanced_accuracy(truth, positive)
@@ -370,6 +386,25 @@ def continuous_predictive_metrics(
         target, prediction, label="Round 72 continuous loss inputs are invalid"
     )
     losses = _continuous_loss_rows_admitted(truth, forecast)
+    return _continuous_metrics_admitted(truth, forecast, losses)
+
+
+def _continuous_metrics_admitted(
+    truth: np.ndarray, forecast: np.ndarray, losses: Mapping[str, np.ndarray]
+) -> dict[str, float | None | int]:
+    """Aggregate continuous metrics on the same admitted paired loss population.
+
+    Args:
+        truth: Admitted native observed returns in basis points.
+        forecast: Aligned admitted predictions in basis points.
+        losses: Exact per-row squared and absolute losses.
+
+    Returns:
+        Pooled metrics in their retained units, with undefined rank association as None.
+
+    Raises:
+        ValueError: A derived pooled metric is nonfinite.
+    """
     with np.errstate(over="ignore", invalid="ignore"):
         metrics = {
             "rows": len(truth),
@@ -557,20 +592,21 @@ def _binary_layer_report(
     baseline = np.concatenate(
         [np.full(block.test_rows, block.training_prevalence) for block in blocks]
     )
-    losses = binary_loss_rows(target, prediction)
+    target, prediction = _admit_binary_forecasts(
+        target, prediction, label="Round 72 binary loss inputs are invalid"
+    )
+    losses = _binary_loss_rows_admitted(target, prediction)
     baseline_losses = binary_loss_rows(target, baseline)
     fold_reports = []
     positive_folds = {metric: 0 for metric in PRIMARY_LOSS_METRICS["binary_direction"]}
+    offset = 0
     for block in blocks:
-        fold_loss = binary_loss_rows(block.primary_target, block.primary_prediction)
-        fold_baseline = binary_loss_rows(
-            block.primary_target,
-            np.full(block.test_rows, block.training_prevalence),
-        )
+        selected = slice(offset, offset + block.test_rows)
+        offset += block.test_rows
         values = {}
         for metric in PRIMARY_LOSS_METRICS["binary_direction"]:
-            model_mean = float(np.mean(fold_loss[metric]))
-            baseline_mean = float(np.mean(fold_baseline[metric]))
+            model_mean = float(np.mean(losses[metric][selected]))
+            baseline_mean = float(np.mean(baseline_losses[metric][selected]))
             improved = model_mean < baseline_mean
             positive_folds[metric] += int(improved)
             values[metric] = {
@@ -580,7 +616,7 @@ def _binary_layer_report(
                 "improved": improved,
             }
         fold_reports.append({"fold": block.fold, "rows": block.test_rows, "losses": values})
-    metrics = binary_predictive_metrics(target, prediction)
+    metrics = _binary_metrics_admitted(target, prediction, losses)
     prevalence_comparison = {}
     for metric in PRIMARY_LOSS_METRICS["binary_direction"]:
         model_mean = float(np.mean(losses[metric]))
@@ -643,7 +679,10 @@ def _continuous_layer_report(
     target = _concatenate(blocks, "primary_target")
     prediction = _concatenate(blocks, "primary_prediction")
     days = _concatenate(blocks, "utc_day")
-    losses = continuous_loss_rows(target, prediction)
+    target, prediction = _admit_continuous_forecasts(
+        target, prediction, label="Round 72 continuous loss inputs are invalid"
+    )
+    losses = _continuous_loss_rows_admitted(target, prediction)
     zero_losses = continuous_loss_rows(target, np.zeros_like(target))
     training_mean = np.concatenate(
         [np.full(block.test_rows, block.training_mean_target_bps) for block in blocks]
@@ -666,16 +705,16 @@ def _continuous_layer_report(
             ),
         }
     fold_reports = []
+    offset = 0
     for block in blocks:
-        fold_losses = continuous_loss_rows(
-            block.primary_target, block.primary_prediction
-        )
+        selected = slice(offset, offset + block.test_rows)
+        offset += block.test_rows
         fold_reports.append(
             {
                 "fold": block.fold,
                 "rows": block.test_rows,
                 "losses": {
-                    metric: float(np.mean(fold_losses[metric]))
+                    metric: float(np.mean(losses[metric][selected]))
                     for metric in PRIMARY_LOSS_METRICS["continuous_return_bps"]
                 },
             }
@@ -687,7 +726,7 @@ def _continuous_layer_report(
         {
             "rows": len(target),
             "utc_days": len(np.unique(days)),
-            "metrics": continuous_predictive_metrics(target, prediction),
+            "metrics": _continuous_metrics_admitted(target, prediction, losses),
             "controls": controls,
             "folds": fold_reports,
             "day_bootstrap": {
