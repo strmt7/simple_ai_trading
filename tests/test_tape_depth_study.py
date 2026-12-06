@@ -137,6 +137,23 @@ def test_screening_study_runs_sequentially_and_resumes_verified_reports(
     assert selection_calls[0]["design_path"] == design_path.resolve()
 
     calls.clear()
+    status_path = output_dir / "study-status.json"
+    original_status = status_path.read_bytes()
+    retained_report = Path(first["candidate_results"][-1]["report_path"])
+    original_report = retained_report.read_bytes()
+    retained_report.write_bytes(b'{"config": {}, "config": {}}')
+    with pytest.raises(ValueError, match="unreadable"):
+        run_tape_depth_screening_study(
+            None,
+            symbols=("BTCUSDT", "ETHUSDT", "SOLUSDT"),
+            design_path=design_path,
+            output_dir=output_dir,
+            compute_backend="directml",
+            resume=True,
+        )
+    assert status_path.read_bytes() == original_status
+    assert calls == []
+    retained_report.write_bytes(original_report)
     resumed = run_tape_depth_screening_study(
         object(),
         symbols=("BTCUSDT", "ETHUSDT", "SOLUSDT"),
@@ -149,6 +166,27 @@ def test_screening_study_runs_sequentially_and_resumes_verified_reports(
     assert resumed["status"] == "winner_frozen"
     assert calls == []
     assert all(item["reused"] is True for item in resumed["candidate_results"])
+
+    first_report = Path(first["candidate_results"][0]["report_path"])
+    original = first_report.read_bytes()
+
+    def drift(phase, completed, total):
+        if phase == "candidate_started":
+            first_report.write_bytes(original + b" ")
+
+    with pytest.raises(ValueError, match="changed after verification"):
+        run_tape_depth_screening_study(
+            None,
+            symbols=("BTCUSDT", "ETHUSDT", "SOLUSDT"),
+            design_path=design_path,
+            output_dir=output_dir,
+            compute_backend="directml",
+            resume=True,
+            progress=drift,
+        )
+    assert calls == []
+    first_report.write_bytes(original)
+
 
 
 @pytest.mark.parametrize(
@@ -252,6 +290,59 @@ def test_screening_resume_requires_exact_native_report_fields(
     monkeypatch.setattr(study, "verify_tape_depth_prequential_report", lambda *a: None)
     with pytest.raises(ValueError, match=message):
         study._load_verified_resume_report(path, expected_config=config)
+
+
+def test_screening_study_refuses_prior_destination_without_resume(tmp_path):
+    design_path = tmp_path / "design.json"
+    design_path.write_text(json.dumps(_design().asdict()), encoding="utf-8")
+    destination = tmp_path / "study"
+    destination.mkdir()
+    retained = destination / "study-status.json"
+    retained.write_bytes(b"retained study evidence")
+    with pytest.raises(ValueError, match="prior evidence"):
+        run_tape_depth_screening_study(
+            None,
+            symbols=("BTCUSDT",),
+            design_path=design_path,
+            output_dir=destination,
+            plan_only=True,
+        )
+    assert retained.read_bytes() == b"retained study evidence"
+    assert not (destination / "study-plan.json").exists()
+    with pytest.raises(ValueError, match="must be a directory"):
+        run_tape_depth_screening_study(
+            None,
+            symbols=("BTCUSDT",),
+            design_path=design_path,
+            output_dir=retained,
+            plan_only=True,
+        )
+
+
+def test_screening_study_refuses_report_appearing_after_resume_preflight(tmp_path):
+    design = _design()
+    design_path = tmp_path / "design.json"
+    design_path.write_text(json.dumps(design.asdict()), encoding="utf-8")
+    destination = tmp_path / "study"
+    report = (
+        destination / "candidates" / design.candidates[0].candidate_id / "report.json"
+    )
+
+    def appear(phase, completed, total):
+        if phase == "candidate_started":
+            report.parent.mkdir(parents=True)
+            report.write_bytes(b"competing evidence")
+
+    with pytest.raises(ValueError, match="appeared after verification"):
+        run_tape_depth_screening_study(
+            None,
+            symbols=("BTCUSDT",),
+            design_path=design_path,
+            output_dir=destination,
+            resume=True,
+            progress=appear,
+        )
+    assert report.read_bytes() == b"competing evidence"
 
 
 def test_screening_study_rejects_completed_report_with_coercive_config(

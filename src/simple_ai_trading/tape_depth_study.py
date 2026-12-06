@@ -17,6 +17,7 @@ from .tape_depth_prequential import (
     _admit_tape_compute_backend,
     _admit_tape_plan_controls,
     _admit_tape_symbols,
+    _sha256_file,
     run_tape_depth_prequential,
     verify_tape_depth_prequential_report,
 )
@@ -148,8 +149,20 @@ def _load_verified_resume_report(
     path: Path,
     *,
     expected_config: Mapping[str, object],
-) -> dict[str, object]:
-    report, _raw = _read_json_object(
+) -> tuple[object, str]:
+    """Verify a retained report and retain only its status and exact file digest.
+
+    Args:
+        path: Local candidate screening report.
+        expected_config: Exact native configuration for this candidate.
+
+    Returns:
+        Verified status and original report file digest.
+
+    Raises:
+        ValueError: Report configuration, completeness or authority differs.
+    """
+    report, raw = _read_json_object(
         path,
         description="screening resume report",
         maximum_bytes=_MAX_REPORT_BYTES,
@@ -171,7 +184,27 @@ def _load_verified_resume_report(
         or completed_folds != total_folds
     ):
         raise ValueError(f"screening resume report is incomplete or unsafe: {path}")
-    return report
+    return report.get("status"), _sha256_bytes(raw)
+
+
+def _validate_screening_destination(destination: Path, *, resume: bool) -> None:
+    """Admit local study output without replacing another run's evidence.
+
+    Args:
+        destination: Intended local study directory.
+        resume: Whether verified existing outputs may be reused.
+
+    Raises:
+        ValueError: The destination is not a directory or contains prior evidence.
+    """
+    if not destination.exists():
+        return
+    if not destination.is_dir():
+        raise ValueError("screening study output must be a directory")
+    if not resume and any(
+        path.name != "study-plan.json" for path in destination.iterdir()
+    ):
+        raise ValueError("screening study output contains prior evidence")
 
 
 def run_tape_depth_screening_study(
@@ -265,7 +298,7 @@ def run_tape_depth_screening_study(
         for candidate in candidates
     )
     destination = Path(output_dir).resolve()
-    destination.mkdir(parents=True, exist_ok=True)
+    _validate_screening_destination(destination, resume=resume)
     candidate_plan: list[dict[str, object]] = []
     for candidate in candidates:
         candidate_id = candidate["candidate_id"]
@@ -295,6 +328,8 @@ def run_tape_depth_screening_study(
         "candidate_plan": candidate_plan,
     }
     if plan_only:
+        destination.mkdir(parents=True, exist_ok=True)
+        _validate_screening_destination(destination, resume=False)
         payload = {
             **base_payload,
             "status": "planned_research_only",
@@ -330,14 +365,8 @@ def run_tape_depth_screening_study(
             sort_keys=True,
         )
 
-    persist("running")
-    for candidate_index, (candidate, options) in enumerate(
-        zip(candidates, admitted_options, strict=True), start=1
-    ):
-        candidate_id = candidate["candidate_id"]
-        candidate_dir = destination / "candidates" / candidate_id
-        report_path = candidate_dir / "report.json"
-        expected_config = _expected_report_config(
+    candidate_configs = tuple(
+        _expected_report_config(
             symbols=normalized_symbols,
             candidate_options=options,
             training_window_days=training_window_days,
@@ -352,16 +381,43 @@ def run_tape_depth_screening_study(
             compute_backend=compute_backend,
             minimum_segment_rows=minimum_segment_rows,
         )
+        for options in admitted_options
+    )
+    retained: dict[str, tuple[object, str]] = {}
+    if resume:
+        for candidate, expected_config in zip(
+            candidates, candidate_configs, strict=True
+        ):
+            candidate_id = candidate["candidate_id"]
+            report_path = destination / "candidates" / candidate_id / "report.json"
+            if report_path.is_file():
+                retained[candidate_id] = _load_verified_resume_report(
+                    report_path, expected_config=expected_config
+                )
+
+    destination.mkdir(parents=True, exist_ok=True)
+    _validate_screening_destination(destination, resume=resume)
+    persist("running")
+    for candidate_index, (candidate, options, expected_config) in enumerate(
+        zip(candidates, admitted_options, candidate_configs, strict=True), start=1
+    ):
+        candidate_id = candidate["candidate_id"]
+        candidate_dir = destination / "candidates" / candidate_id
+        report_path = candidate_dir / "report.json"
         if progress is not None:
             progress("candidate_started", candidate_index - 1, len(candidates))
-        reused = False
-        if resume and report_path.is_file():
-            report = _load_verified_resume_report(
-                report_path,
-                expected_config=expected_config,
-            )
-            reused = True
+        reused = candidate_id in retained
+        if reused:
+            status, digest = retained[candidate_id]
+            if not report_path.is_file() or _sha256_file(report_path) != digest:
+                raise ValueError(
+                    "retained screening candidate changed after verification"
+                )
         else:
+            if resume and report_path.exists():
+                raise ValueError(
+                    "screening candidate evidence appeared after verification"
+                )
             report = run_tape_depth_prequential(
                 warehouse,  # type: ignore[arg-type]
                 symbols=normalized_symbols,
@@ -402,12 +458,13 @@ def run_tape_depth_screening_study(
                 raise ValueError(
                     "completed screening report differs from its design candidate"
                 )
+            status = report.get("status")
         report_paths.append(report_path)
         candidate_results.append(
             {
                 "candidate_id": candidate_id,
                 "report_path": str(report_path),
-                "status": report.get("status"),
+                "status": status,
                 "reused": reused,
             }
         )

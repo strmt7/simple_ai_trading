@@ -1050,6 +1050,8 @@ non-finite selected labels and empty eligible populations.
 
 **Decode native experiment sample coordinates without overflow.** Validate finite native sample coordinates before deterministic clamping. Preserve ordinary linear and logarithmic interpolation while using bounded endpoint weighting for extreme finite float ranges, separate logarithmic endpoint differences for overflowing ratios, and exact integer ratios for otherwise unrepresentable integer grids. Reject domains with no representable floating sample. Preserve ordinary generated design identity. The ordinary generated experiment sampling evidence retains exact identity 9d9772cc3203764cbd051effa49aef1d15fcd272ec322f1f89a94d64e9f08390.
 
+**Preserve prior tape depth study evidence during resume qualification.** Reject occupied local study destinations before a fresh plan or run. On resume, verify every existing candidate report and its exact configuration before publishing a new status. Keep only compact status and file-digest receipts, then recheck the original file identity at reuse. Reject competing evidence without replacing it and preserve ordinary plan and completed-resume behavior. The ordinary generated screening study plan evidence retains exact identity 85bff80591f9b88208c2ebc1a6c6ece21eaf0b00ce37b86fedb402a7a44818df.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

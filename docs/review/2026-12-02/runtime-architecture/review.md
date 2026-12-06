@@ -12225,3 +12225,24 @@ All 38 changed executable application lines had coverage, and all
 | Source distribution | `dfe351a3ab4e609e45ed17a6a775b55075a7c9dbeed3209e838c91cc7aa4ac3a` |
 | Wheel built from source distribution | `fa6b18ea04a6e0a3a5577447c87c913834be90a01c7a62bcf92787bd4898f71c` |
 | Synthetic software-only parity receipt | `059f164de4debd69199ad441b83ca6cfbbc379e09f5cbbd0cea88f59f519da19` |
+
+## Preserve prior tape depth study evidence during resume qualification
+
+Reject occupied local study destinations before a fresh plan or run. On resume, verify every existing candidate report and its exact configuration before publishing a new status. Keep only compact status and file-digest receipts, then recheck the original file identity at reuse. Reject competing evidence without replacing it and preserve ordinary plan and completed-resume behavior. The ordinary generated screening study plan evidence retains exact identity 85bff80591f9b88208c2ebc1a6c6ece21eaf0b00ce37b86fedb402a7a44818df.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 644 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 384 supported cases without failures, skips or errors.
+All 35 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `9ec0411a15ce449eeea42225fbfc1d88e2d397a461a5c9c4e245fcabc209a643` |
+| Locked base JUnit | `28b465e36511f8b3e99e40b0036c9c023e8f0106521b6371eee050842690cfc4` |
+| Installed base wheel JUnit | `1a591d856be89ba1eb49385b7b9e5e053658398817e21c2ffe1723a278452eca` |
+| Prior-source regression JUnit | `435187ebbdf74d83da29208c1c6f8963c6de0d66167daaaa5262e53d24a411e6` |
+| Source distribution | `d288dc7614ff660ac39a9f7044fc4f86b539abfa88d810f4c827655031332a3c` |
+| Wheel built from source distribution | `dbe3c2eb1769856f14118e235d98d802e25af813536e781eba9d60ecd8df637b` |
+| Synthetic software-only parity receipt | `c8f53b0ad61f8e1037c058db66c9bd31a9da8fe9233de4618561b0bc031ca360` |
