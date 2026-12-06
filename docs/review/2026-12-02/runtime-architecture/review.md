@@ -14150,3 +14150,24 @@ All 11 changed executable source lines had coverage, and all
 | Source distribution | `52b5d86145be8a876d8bd6a9082dc0ae9ff7a8e7d276ac4b6a62c941cfc477c1` |
 | Wheel built from source distribution | `f89651b9fff60b8fd9c629225cb37046d782f3a9a26a8c695b1e33f5031a5f91` |
 | Synthetic software-only parity receipt | `9b557873be1ed8b6fd80380a6ee009dc458fd4f37430da22cb5ecd0344765964` |
+
+## Keep exact BTC history certification observable with the shared bounded heartbeat
+
+Reuse the shared bounded synchronous progress heartbeat during potentially long exact source and fact certification without altering completed status evidence or ordinary fast-path events. Test only synthetic status and owned context stubs. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 1189 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 579 supported cases without failures, skips or errors.
+All 6 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `1e752b1873aff18d5310542bc03e5c1317a3c39c91cc660d60433539be8632f0` |
+| Locked base JUnit | `31baa83abacd0ba64e575ac3cef3c70e960634543686bc573449d86d55f390c6` |
+| Installed base wheel JUnit | `c9426ede427da4d8442eb247c2f092677f4d67a4d1e038400ac869fdd79bbe45` |
+| Prior-source regression JUnit | `e47bcb3f1dc72fd6a9f1419b04b642270fbc56526aa045699e683b7f73239936` |
+| Source distribution | `598e6c9821fff50469c21d5c223124fd850596ca2c8303ddfb8b1e7f7a44cf86` |
+| Wheel built from source distribution | `db7bb5b8f42f16aa121bdc0caa1ece8ac1a09efcfc27a373b046e6515c481adc` |
+| Synthetic software-only parity receipt | `55168fd625b15409bfa46d09e90cfd3f9049a3e11cf03a6540222526c86c4ae7` |

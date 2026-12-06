@@ -266,6 +266,7 @@ def test_history_runner_named_contracts_cover_inputs_outputs_and_errors():
         runner._emit,
         runner._arguments,
         runner._status_snapshot,
+        runner._certified_status_with_progress,
         runner._validate_batch_controls,
         runner._validate_runtime,
         runner._HistoryProgress.__init__,
@@ -404,3 +405,41 @@ def test_certified_status_cli_uses_one_verified_snapshot_and_exact_completion(
         else ([period] if period else [day.period for day in contract.days])
     )
     assert len(receipts) == 1
+
+
+def test_history_certification_uses_bounded_shared_progress_context(monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    runner = _tool()
+    store = object()
+    contract = SimpleNamespace(days=(1, 2))
+    evidence = ({"completed_days": 2}, frozenset({"a", "b"}), ())
+    observed = []
+
+    @contextmanager
+    def heartbeat(sink, *, phase, interval_seconds, details):
+        assert sink is runner._emit
+        observed.append((phase, interval_seconds, details))
+        yield
+        observed.append("finished")
+
+    def snapshot(supplied_store, supplied_contract, *, verify_fingerprints):
+        assert supplied_store is store and supplied_contract is contract
+        assert verify_fingerprints is True
+        observed.append("verified")
+        return evidence
+
+    monkeypatch.setattr(runner, "progress_heartbeat", heartbeat, raising=False)
+    monkeypatch.setattr(runner, "_status_snapshot", snapshot)
+    assert (
+        runner._certified_status_with_progress(
+            store, contract, verify_fingerprints=True
+        )
+        == evidence
+    )
+    assert observed == [
+        ("history_status_certification", 30.0, {"days": 2, "exact_fingerprints": True}),
+        "verified",
+        "finished",
+    ]

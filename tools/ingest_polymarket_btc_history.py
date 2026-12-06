@@ -28,6 +28,7 @@ from simple_ai_trading.json_contract import (  # noqa: E402
     _is_native_sha256,
     canonical_json_sha256 as _canonical_sha256,
 )
+from simple_ai_trading.progress_heartbeat import progress_heartbeat  # noqa: E402
 from simple_ai_trading.storage import (  # noqa: E402
     paths_refer_to_same_file,
     write_bytes_atomic,
@@ -228,6 +229,37 @@ def _status_snapshot(
         frozenset(day.period for day in selected),
         tuple(latest[-3:]),
     )
+
+
+def _certified_status_with_progress(
+    store: SpotPerpetualCorpusStore,
+    contract: FrozenFlowContract,
+    *,
+    verify_fingerprints: bool,
+) -> tuple[dict[str, object], frozenset[str], tuple[dict[str, object], ...]]:
+    """Keep long retained status verification observable without changing its evidence.
+
+    Args:
+        store: Owned local BTC-only warehouse.
+        contract: Exact local source selection contract.
+        verify_fingerprints: Require exact retained stream fingerprint replay.
+
+    Returns:
+        The same certified status, completed periods and latest source receipts.
+
+    Raises:
+        ValueError: Retained source or fact populations differ.
+        RuntimeError: The owned heartbeat cannot publish or finish.
+    """
+    with progress_heartbeat(
+        _emit,
+        phase="history_status_certification",
+        interval_seconds=30.0,
+        details={"days": len(contract.days), "exact_fingerprints": verify_fingerprints},
+    ):
+        return _status_snapshot(
+            store, contract, verify_fingerprints=verify_fingerprints
+        )
 
 
 def _validate_batch_controls(
@@ -813,8 +845,10 @@ def main() -> int:
         research_round=POLYMARKET_BTC_HISTORY_RESEARCH_ROUND,
         read_only=args.phase in {"status", "publish-status"},
     ) as store:
-        current_status, completed_periods, current_batch = _status_snapshot(
-            store, contract, verify_fingerprints=args.phase != "run"
+        current_status, completed_periods, current_batch = (
+            _certified_status_with_progress(
+                store, contract, verify_fingerprints=args.phase != "run"
+            )
         )
         _emit(
             "history_status",
@@ -861,7 +895,7 @@ def main() -> int:
                     compressed_bytes=result.compressed_bytes,
                     combined_flow_sha256=result.combined_flow_sha256,
                 )
-            publication_status, _, publication_batch = _status_snapshot(
+            publication_status, _, publication_batch = _certified_status_with_progress(
                 store, contract, verify_fingerprints=True
             )
             _emit(

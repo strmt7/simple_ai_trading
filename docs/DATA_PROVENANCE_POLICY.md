@@ -1218,6 +1218,8 @@ non-finite selected labels and empty eligible populations.
 
 **Protect the original BTC history inventory and atomically publish only new destinations.** Validate date range and native request timeout before listing. Refuse the canonical frozen inventory destination, symlinks and occupied paths; publish strict finite JSON only to unused names with atomic no-clobber semantics. Generated provider stubs test normal and competing destinations. The generated new inventory publication bytes and listing progress evidence retains exact identity 37e234585007700d160103b1bd5b0d6b9d7d49252c5c642ce12f1a86b2a7d120.
 
+**Keep exact BTC history certification observable with the shared bounded heartbeat.** Reuse the shared bounded synchronous progress heartbeat during potentially long exact source and fact certification without altering completed status evidence or ordinary fast-path events. Test only synthetic status and owned context stubs. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
