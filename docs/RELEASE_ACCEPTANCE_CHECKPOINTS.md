@@ -1228,3 +1228,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Read and bind one bounded strict BTC history inventory snapshot.** Use shared strict finite JSON and canonical hashing with exact native lowercase inventory identity; bind the parsed payload and file fingerprint to the same bounded read. Compare generated inventory and original static metadata only. The generated BTC inventory and exact original static source metadata evidence retains exact identity 3ba7992a43a3d59d9ac7c65d6657f9cb3196754639c0b60c9bf8055952d3554a.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#read-and-bind-one-bounded-strict-btc-history-inventory-snapshot)
+
+**Admit native complete BTC history selection policy and source-day population.** Require exact native frozen schema, range, storage and non-authoritative boundaries; recompute target-blind complete-day selection fingerprints, ordered archive identities and native byte totals. Bound the interval before materializing dates. The generated BTC inventory and exact original static source metadata evidence retains exact identity 3ba7992a43a3d59d9ac7c65d6657f9cb3196754639c0b60c9bf8055952d3554a.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-native-complete-btc-history-selection-policy-and-source-day-population)

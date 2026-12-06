@@ -528,3 +528,89 @@ def test_btc_history_strict_read_is_bounded_and_noncoercive(tmp_path, monkeypatc
     monkeypatch.setattr(history, "_MAX_INVENTORY_BYTES", 10)
     with pytest.raises(ValueError, match="size"):
         load_polymarket_btc_history_contract(path)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "round",
+        "storage",
+        "resolution",
+        "purpose",
+        "created",
+        "range_count",
+        "range_length",
+        "day_bytes",
+        "day_digest",
+        "archive_order",
+        "source_count",
+        "total_bytes",
+        "extra_field",
+    ],
+)
+def test_btc_history_native_selection_rejects_rehashed_contract_drift(
+    tmp_path, mutation
+):
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    artifact = _generated_history_inventory()
+    artifact.pop("artifact_sha256")
+    if mutation == "round":
+        artifact["research_round"] = 15.0
+    elif mutation == "storage":
+        artifact["storage_policy"]["maximum_concurrent_archive_days"] = True
+    elif mutation == "resolution":
+        artifact["storage_policy"]["persisted_resolution"] = "daily"
+    elif mutation == "purpose":
+        artifact["purpose"] = "other"
+    elif mutation == "created":
+        artifact["created_at_utc"] = "2026-02-14"
+    elif mutation == "range_count":
+        artifact["range"]["day_count"] = 2.0
+    elif mutation == "range_length":
+        artifact["range"]["last_day"] = "2026-02-14"
+    elif mutation == "day_bytes":
+        artifact["days"][0]["compressed_bytes"] = float(
+            artifact["days"][0]["compressed_bytes"]
+        )
+    elif mutation == "day_digest":
+        artifact["days"][0]["selection_digest"] = "a" * 64
+    elif mutation == "archive_order":
+        artifact["days"][0]["archives"].reverse()
+    elif mutation == "source_count":
+        artifact["source_count"] = 4.0
+    elif mutation == "total_bytes":
+        artifact["selected_compressed_bytes"] = float(
+            artifact["selected_compressed_bytes"]
+        )
+    else:
+        artifact["days"][0]["extra"] = 1
+    artifact["artifact_sha256"] = canonical_json_sha256(artifact)
+    path = tmp_path / "inventory.json"
+    path.write_text(json.dumps(artifact))
+    with pytest.raises(ValueError):
+        load_polymarket_btc_history_contract(path)
+
+
+def test_btc_history_native_selection_bounds_and_exact_static_contract(tmp_path):
+    from simple_ai_trading import polymarket_btc_history as history
+    from datetime import date
+
+    with pytest.raises(ValueError, match="day budget"):
+        history._days(date(1900, 1, 1), date(2000, 1, 1))
+    with pytest.raises(ValueError, match="native"):
+        history._parse_day(20260212, name="day")
+    path = (
+        ROOT
+        / "docs/model-research/polymarket/round-015-btc-5m-full-history-inventory-v1.json"
+    )
+    contract = load_polymarket_btc_history_contract(path)
+    assert len(contract.days) == 154
+    assert (contract.days[0].period, contract.days[-1].period) == (
+        "2026-02-12",
+        "2026-07-15",
+    )
+    assert (
+        contract.inventory_sha256
+        == "f68c0dc7709c98f342d04bacbd1b120c87ee07712ab0aeedbb3e1915cb8e77e2"
+    )

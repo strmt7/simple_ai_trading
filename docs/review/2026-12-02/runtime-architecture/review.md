@@ -13963,3 +13963,24 @@ All 10 changed executable source lines had coverage, and all
 | Source distribution | `20f0129b4a6861e0fe331fb35645fcc790b2936ac44658d1f4cc0bd33cc28617` |
 | Wheel built from source distribution | `90f1cf4a97298931764e3ce104249d9100c107158f79e252f84f9770a53c5e9b` |
 | Synthetic software-only parity receipt | `681d7d7385a6f700b37f43b0176169344c4f2673b65a59e18c4d62d5f33bb3f1` |
+
+## Admit native complete BTC history selection policy and source-day population
+
+Require exact native frozen schema, range, storage and non-authoritative boundaries; recompute target-blind complete-day selection fingerprints, ordered archive identities and native byte totals. Bound the interval before materializing dates. The generated BTC inventory and exact original static source metadata evidence retains exact identity 3ba7992a43a3d59d9ac7c65d6657f9cb3196754639c0b60c9bf8055952d3554a.
+
+The prior source failed 13 of 14 selected regressions. Source passed
+all 1157 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 571 supported cases without failures, skips or errors.
+All 20 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `ef282642c0e9a43aa37500a5adee9902286d4549d2d43cea0f745d272ac23469` |
+| Locked base JUnit | `c75adb190301174c74aaecd61b23b60f680fea3f3011ecbb43381e55f2b2175a` |
+| Installed base wheel JUnit | `99ff1be1617b02ebc9b26eb53c1d4665a2f6020dd490010865ca9cfae7368c66` |
+| Prior-source regression JUnit | `c25890ccbf4a573a468ff2f69bb77351bc6e4604720a67ec66cb63e9bf4f3249` |
+| Source distribution | `08d197f1c6768eb814ff4cf2761dcdbbd747a5bf248cc12f6c4876fee44cd309` |
+| Wheel built from source distribution | `df9eb2c8ac4f05e82a0485bd44fb3acb24fb5dbf0d17f5381f70f4d02ae3d838` |
+| Synthetic software-only parity receipt | `681d7d7385a6f700b37f43b0176169344c4f2673b65a59e18c4d62d5f33bb3f1` |
