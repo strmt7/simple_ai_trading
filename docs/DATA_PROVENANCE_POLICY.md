@@ -1254,6 +1254,8 @@ non-finite selected labels and empty eligible populations.
 
 **Batch tick archive manifest admission and scope physical verification precisely.** Select current manifests for the exact requested native period population in one parameterized query; reject ambiguous current rows before physical verification. Perform grouped physical verification once for the exact admitted archive identities, not one query per archive or a whole-stream scan. Preserve listing order and ordinary evidence identity. Exact generated receipts for 21 of 30 retained archives have parity identity b09e518c76ace2278b2e750213b8127b3e05f8aff645ce193af9cf68e2ce0349. Three single-threaded CPU samples per implementation: median 90.712 to 15.286 ms.
 
+**Require complete retained tick inventory and manifest source identities.** Admit retained provider, market, stream, canonical object version, official URL and bounded calendar identities before interpreting retained dates or querying physical facts. Return failed certificates rather than calendar exceptions on malformed persisted inventory. Reject noncanonical source digests and retained manifest versions without changing ordinary certified evidence. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity c53f055ec33f4dd0d7dcf826312447aee459b1aad75fd5b0c0f719f8c99d786a.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

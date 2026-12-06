@@ -1514,7 +1514,9 @@ class MicrostructureWarehouse:
             item, modified_ms = eligible[period]
             source_hash = manifest["source_sha256"]
             if (
-                manifest["url"] != item["url"]
+                manifest["provider"] != "binance"
+                or manifest["market_type"] != "futures"
+                or manifest["url"] != item["url"]
                 or manifest["schema_version"] != TICK_WAREHOUSE_SCHEMA_VERSION
                 or manifest["expected_bytes"] != item["expected_bytes"]
                 or manifest["compressed_bytes"] != item["expected_bytes"]
@@ -2131,7 +2133,7 @@ class MicrostructureWarehouse:
                 """
                 SELECT snapshot_id, schema_version, full_history,
                        scope_start_period, scope_end_period, item_count,
-                       first_period, last_period, listing_sha256, observed_at_ms
+                       first_period, last_period, listing_sha256, observed_at_ms, provider, market_type
                 FROM archive_inventory_snapshot
                 WHERE symbol = ? AND data_type = ? AND is_current
                 ORDER BY observed_at_ms DESC, snapshot_id
@@ -2158,31 +2160,84 @@ class MicrostructureWarehouse:
                 last_period,
                 listing_sha256,
                 observed_at_ms,
+                provider,
+                market_type,
             ) = snapshots[0]
             inventory_rows = conn.execute(
                 """
                 SELECT period, url, expected_bytes, last_modified, etag,
                        checksum_expected_bytes, checksum_last_modified,
-                       checksum_etag
+                       checksum_etag, symbol, data_type
                 FROM archive_inventory_item
                 WHERE snapshot_id = ?
                 ORDER BY period, url
                 """,
                 [snapshot_id],
             ).fetchall()
-            inventory = {
-                str(row[0]): {
-                    "period": str(row[0]),
-                    "url": str(row[1]),
-                    "expected_bytes": int(row[2] or 0),
-                    "last_modified": str(row[3] or ""),
-                    "etag": _normalize_s3_etag(row[4]),
-                    "checksum_expected_bytes": int(row[5] or 0),
-                    "checksum_last_modified": str(row[6] or ""),
-                    "checksum_etag": _normalize_s3_etag(row[7]),
+            # Validate retained source identities before interpreting the days or
+            # scanning fact tables. Malformed persisted evidence is a failed
+            # certificate, not a calendar/parsing exception.
+            try:
+                if (
+                    provider != "binance"
+                    or market_type != "futures"
+                    or observed_at_ms < 0
+                ):
+                    raise ValueError("retained snapshot source identity differs")
+                if not inventory_rows or any(
+                    row[8:] != (normalized, data_type) for row in inventory_rows
+                ):
+                    raise ValueError("retained item source identity differs")
+                admitted = _normalize_listing_population(
+                    [
+                        dict(
+                            zip(
+                                (
+                                    "period",
+                                    "url",
+                                    "size_bytes",
+                                    "last_modified",
+                                    "etag",
+                                    "checksum_size_bytes",
+                                    "checksum_last_modified",
+                                    "checksum_etag",
+                                ),
+                                row[:8],
+                                strict=True,
+                            )
+                        )
+                        for row in inventory_rows
+                    ],
+                    symbol=normalized,
+                    data_type=data_type,
+                    require_complete=True,
+                )
+                if any(
+                    item["etag"] != row[4] or item["checksum_etag"] != row[7]
+                    for item, row in zip(admitted, inventory_rows, strict=True)
+                ):
+                    raise ValueError("retained object versions are not canonical")
+                scope_first = _calendar_day_from_period(scope_start)
+                scope_last = _calendar_day_from_period(scope_end)
+                if (scope_last - scope_first).days not in range(
+                    _MAX_CERTIFICATE_CALENDAR_DAYS
+                ):
+                    raise ValueError("retained snapshot calendar bounds differ")
+                if any(
+                    not scope_start <= item["period"] <= scope_end for item in admitted
+                ):
+                    raise ValueError("retained item lies outside snapshot scope")
+            except ValueError:
+                reasons.append(f"{data_type}:inventory_source_identity_invalid")
+                by_type[data_type] = {
+                    "status": "fail",
+                    "reason": "inventory_source_identity_invalid",
+                    "snapshot_id": snapshot_id,
                 }
-                for row in inventory_rows
-            }
+                expected_sets.append(set())
+                expected_by_type[data_type] = set()
+                continue
+            inventory = {item["period"]: item for item in admitted}
             expected = set(inventory)
             expected_sets.append(expected)
             expected_by_type[data_type] = expected
@@ -2203,26 +2258,6 @@ class MicrostructureWarehouse:
                 type_reasons.append("inventory_is_not_full_history")
             if len(inventory_rows) != int(item_count or 0) or len(inventory) != len(inventory_rows):
                 type_reasons.append("inventory_row_count_mismatch")
-            invalid_inventory_metadata = [
-                period
-                for period, item in inventory.items()
-                if (
-                    int(item["expected_bytes"]) <= 0
-                    or int(item["checksum_expected_bytes"]) <= 0
-                    or _listing_last_modified_ms(str(item["last_modified"])) is None
-                    or _listing_last_modified_ms(
-                        str(item["checksum_last_modified"])
-                    )
-                    is None
-                    or not str(item["etag"])
-                    or not str(item["checksum_etag"])
-                )
-            ]
-            if invalid_inventory_metadata:
-                type_reasons.append(
-                    "inventory_object_metadata_invalid="
-                    + ",".join(invalid_inventory_metadata[:3])
-                )
             if _canonical_sha256([inventory[key] for key in sorted(inventory)]) != str(
                 listing_sha256
             ):
@@ -2230,7 +2265,10 @@ class MicrostructureWarehouse:
             if expected and (
                 str(first_period) != min(expected)
                 or str(last_period) != max(expected)
-                or any(period < str(scope_start) or period > str(scope_end) for period in expected)
+                or (
+                    full_history
+                    and (scope_start != min(expected) or scope_end != max(expected))
+                )
             ):
                 type_reasons.append("inventory_boundary_mismatch")
             expected_snapshot_id = _inventory_snapshot_id(
@@ -2258,7 +2296,7 @@ class MicrostructureWarehouse:
                        out_of_order_rows, crossed_books, schema_version,
                        ingested_at_ms, official_etag,
                        checksum_object_size_bytes, checksum_last_modified,
-                       checksum_etag
+                       checksum_etag, provider, market_type
                 FROM archive_manifest
                 WHERE symbol = ? AND data_type = ?
                   AND status = 'complete' AND is_current
@@ -2312,6 +2350,8 @@ class MicrostructureWarehouse:
                     checksum_object_size_bytes,
                     manifest_checksum_last_modified,
                     manifest_checksum_etag,
+                    manifest_provider,
+                    manifest_market_type,
                 ) = row
                 expected_item = inventory[period]
                 period_start_ms, period_end_ms = _period_bounds_ms(period)
@@ -2324,15 +2364,20 @@ class MicrostructureWarehouse:
                     expected_item["checksum_last_modified"]
                 )
                 expected_checksum_etag = str(expected_item["checksum_etag"])
-                source_hash = str(source_sha256).lower()
-                expected_hash = str(expected_sha256).lower()
+                source_hash = source_sha256
+                expected_hash = expected_sha256
                 physical = physical_by_archive.get(str(archive_id), {})
                 failures: list[str] = []
+                if manifest_provider != "binance" or manifest_market_type != "futures":
+                    failures.append("manifest_source_identity_mismatch")
                 if str(manifest_schema) != TICK_WAREHOUSE_SCHEMA_VERSION:
                     failures.append("manifest_schema_mismatch")
                 if str(url) != str(expected_item["url"]):
                     failures.append("official_url_mismatch")
-                if str(checksum_status) != "verified" or len(source_hash) != 64:
+                if (
+                    str(checksum_status) != "verified"
+                    or re.fullmatch(r"[0-9a-f]{64}", source_hash) is None
+                ):
                     failures.append("checksum_not_verified")
                 elif source_hash != expected_hash:
                     failures.append("checksum_hash_mismatch")
@@ -2366,16 +2411,13 @@ class MicrostructureWarehouse:
                     < max(archive_modified_ms or 0, checksum_modified_ms or 0)
                 ):
                     failures.append("manifest_predates_official_object_version")
-                if _normalize_s3_etag(official_etag) != expected_etag:
+                if official_etag != expected_etag:
                     failures.append("official_etag_mismatch")
                 if int(checksum_object_size_bytes or 0) != expected_checksum_size:
                     failures.append("checksum_object_size_mismatch")
                 if str(manifest_checksum_last_modified or "") != expected_checksum_last_modified:
                     failures.append("checksum_object_last_modified_mismatch")
-                if (
-                    _normalize_s3_etag(manifest_checksum_etag)
-                    != expected_checksum_etag
-                ):
+                if manifest_checksum_etag != expected_checksum_etag:
                     failures.append("checksum_object_etag_mismatch")
                 if int(physical.get("raw_rows", 0)) != int(rows_read or 0):
                     failures.append("physical_raw_row_count_mismatch")

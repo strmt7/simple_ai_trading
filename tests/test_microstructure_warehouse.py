@@ -2546,3 +2546,106 @@ def test_reuse_batch_scope_scans_only_exact_admitted_archive_ids(tmp_path, monke
             == {}
         )
         assert calls == []
+
+
+@pytest.mark.parametrize(
+    "table,update",
+    [
+        ("archive_inventory_snapshot", "provider = 'wrong'"),
+        ("archive_inventory_snapshot", "market_type = 'spot'"),
+        ("archive_inventory_snapshot", "observed_at_ms = -1"),
+        ("archive_inventory_snapshot", "scope_start_period = 'bad-day'"),
+        ("archive_inventory_snapshot", "scope_start_period = '1000-01-01'"),
+        (
+            "archive_inventory_snapshot",
+            "scope_start_period = '2026-07-10', scope_end_period = '2026-07-11'",
+        ),
+        ("archive_inventory_item", "symbol = 'ETHUSDT'"),
+        ("archive_inventory_item", "data_type = 'bookTicker'"),
+        ("archive_inventory_item", "period = 'bad-day'"),
+        ("archive_inventory_item", "url = 'https://example.invalid/not-the-source'"),
+        ("archive_inventory_item", "etag = chr(34) || etag || chr(34)"),
+        ("archive_inventory_item", "checksum_expected_bytes = 4097"),
+    ],
+)
+def test_certificate_source_identity_rejects_invalid_retained_inventory(
+    tmp_path, monkeypatch, table, update
+):
+    period = "2026-07-09"
+    item = dict(
+        _generated_native_listing(period), checksum_last_modified=f"{period}T00:00:00Z"
+    )
+    with MicrostructureWarehouse(
+        tmp_path / "generated.duckdb", threads=1, memory_limit="256MB"
+    ) as warehouse:
+        warehouse.record_official_archive_inventory(
+            symbol="BTCUSDT", data_type="trades", items=[item], full_history=True
+        )
+        warehouse.connect().execute(f"UPDATE {table} SET {update}")
+
+        def unexpected_scan(**kwargs):
+            raise AssertionError("invalid source identity cannot authorize fact scans")
+
+        monkeypatch.setattr(warehouse, "_physical_archive_stats", unexpected_scan)
+        certificate = warehouse.corpus_certificate(
+            "BTCUSDT", required_data_types=("trades",)
+        )
+        assert certificate["status"] == "fail"
+        assert (
+            certificate["data_types"]["trades"]["reason"]
+            == "inventory_source_identity_invalid"
+        )
+
+
+@pytest.mark.parametrize(
+    "update,reason",
+    [
+        ("provider = 'wrong'", "manifest_source_identity_mismatch"),
+        ("market_type = 'spot'", "manifest_source_identity_mismatch"),
+        (
+            "source_sha256 = upper(source_sha256), expected_sha256 = upper(expected_sha256)",
+            "checksum_not_verified",
+        ),
+        (
+            "official_etag = chr(34) || official_etag || chr(34)",
+            "official_etag_mismatch",
+        ),
+        (
+            "checksum_etag = chr(34) || checksum_etag || chr(34)",
+            "checksum_object_etag_mismatch",
+        ),
+    ],
+)
+def test_certificate_source_identity_rejects_noncanonical_manifest(
+    tmp_path, update, reason
+):
+    period = "2026-07-09"
+    item = dict(
+        _generated_native_listing(period), checksum_last_modified=f"{period}T00:00:00Z"
+    )
+    with MicrostructureWarehouse(
+        tmp_path / "generated.duckdb", threads=1, memory_limit="256MB"
+    ) as warehouse:
+        warehouse.record_official_archive_inventory(
+            symbol="BTCUSDT", data_type="trades", items=[item], full_history=True
+        )
+        _insert_certified_manifest(
+            warehouse,
+            symbol="BTCUSDT",
+            data_type="trades",
+            period=period,
+            size_bytes=item["size_bytes"],
+            hash_character="a",
+        )
+        warehouse.connect().execute(f"UPDATE archive_manifest SET {update}")
+        certificate = warehouse.corpus_certificate(
+            "BTCUSDT", required_data_types=("trades",)
+        )
+        assert certificate["status"] == "fail"
+        assert reason in certificate["data_types"]["trades"]["invalid_details"][period]
+        assert (
+            warehouse.reusable_official_archives(
+                symbol="BTCUSDT", data_type="trades", items=[item]
+            )
+            == {}
+        )

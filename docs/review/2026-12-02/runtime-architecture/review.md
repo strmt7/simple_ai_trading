@@ -14538,3 +14538,24 @@ All 28 changed executable source lines had coverage, and all
 | Source distribution | `923d97717fb693c135bf287e6bde64084bfe2000a9fb745402588cdf9fbbf865` |
 | Wheel built from source distribution | `6c7b10e8341637ac67827ae5795a5d9747fda04fa04271d90f8fdf1fc061ce62` |
 | Synthetic software-only parity receipt | `76bb14b3d5f6d231265538f157fb99c6b9bdd974c3e328371a74d311ecfaaae5` |
+
+## Require complete retained tick inventory and manifest source identities
+
+Admit retained provider, market, stream, canonical object version, official URL and bounded calendar identities before interpreting retained dates or querying physical facts. Return failed certificates rather than calendar exceptions on malformed persisted inventory. Reject noncanonical source digests and retained manifest versions without changing ordinary certified evidence. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity c53f055ec33f4dd0d7dcf826312447aee459b1aad75fd5b0c0f719f8c99d786a.
+
+The prior source failed 17 of 17 selected regressions. Source passed
+all 1375 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 744 supported cases without failures, skips or errors.
+All 28 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `8b8db9fc6476fb3546433725c894dd48c4a4971fceabae43bb46e294b02a8674` |
+| Locked base JUnit | `3831201eef6cadc09af43f68b9901d970298c74c35e6b7527f38fe37f1bd27c3` |
+| Installed base wheel JUnit | `bb3733ffe5881570f6f51008f2b3905b3dec65e436200764e2f244ef775208c9` |
+| Prior-source regression JUnit | `ea8fa04ce14584c40293c93db62c1e0e120332eebdbcd1fd3f9b8d37d85a8446` |
+| Source distribution | `f98b44440b64320b49da5808b3ee50c75918ff2ccea797ba0d9630c5b67e8bf1` |
+| Wheel built from source distribution | `5b9bae15d71aa35de7ffe47df0ec4714a7fe39d49956ffebc00242510a6bc863` |
+| Synthetic software-only parity receipt | `5228e5188a6fae15f1400bce5fe84937b8f6aaeb19469d7ddfe3e5173c0daff5` |
