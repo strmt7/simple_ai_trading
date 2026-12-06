@@ -119,7 +119,27 @@ def evaluate_depth_stress_symbol(
     seed: int = 20260717,
     progress: Callable[..., None] | None = None,
 ) -> dict[str, object]:
-    """Run expanding monthly folds for one symbol and both frozen horizons."""
+    """Run expanding monthly folds for one symbol and both frozen horizons.
+
+    Args:
+        panel: Immutable source-bound depth snapshot and descriptor population.
+        examples_by_horizon: Both registered causal example populations keyed
+            by exact horizon in seconds.
+        eligible_month_ordinals: Consecutive UTC months since January 1970,
+            at least eight, in chronological order.
+        compute_backend: Registered LightGBM backend request.
+        maximum_iterations: Native boosting-round limit from 32 through 2048.
+        permutation_draws: Native UTC-day permutation count from 100 through 1000000.
+        seed: Native nonnegative model and permutation seed with derived seed space.
+        progress: Optional callback receiving phase name and keyword diagnostics.
+
+    Returns:
+        Source-bound fold, model, proper-score and paired statistical
+        comparison evidence with no profitability or trading authority.
+
+    Raises:
+        ValueError: Input, control, fold, model or statistical evidence is invalid.
+    """
 
     _admit_depth_stress_fit_controls(compute_backend, maximum_iterations, seed)
     if (
@@ -408,7 +428,24 @@ def finalize_depth_stress_gate(
     maximum_q_value: float = 0.05,
     minimum_relative_improvement: float = 0.005,
 ) -> dict[str, object]:
-    """Apply one FDR family and the strict all-comparison preregistered gate."""
+    """Apply one FDR family and the strict all-comparison preregistered gate.
+
+    Args:
+        symbol_reports: Exact BTCUSDT, ETHUSDT and SOLUSDT reports in registered
+            order, containing all eight comparisons per symbol.
+        maximum_q_value: Inclusive native adjusted-probability threshold in [0, 1].
+        minimum_relative_improvement: Inclusive native dimensionless improvement
+            threshold in [0, 1].
+
+    Returns:
+        Ordered comparisons with adjusted q-values, per-comparison decisions
+        and the aggregate research-only gate result. This consistency check
+        does not reconstruct the raw historical loss populations.
+
+    Raises:
+        ValueError: Thresholds, symbol authority, comparison identities,
+            statistical arithmetic or population counts are inconsistent.
+    """
 
     if (
         not _finite_native_float64_number(maximum_q_value)
