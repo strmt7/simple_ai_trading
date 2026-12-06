@@ -1921,3 +1921,32 @@ not workstation or economic qualification.
 | Exact source combined JUnit | `c81af11a01b398cfbf526e1119f5152a301ea5f22d9358b7ae968617697e14e6` |
 | Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `d5752fc595cb1ee7745ac8d2ec50548c671e54a30d52a39852c3a3c8fd000ed2` |
+
+## CPU verification after retained flow integrity and causal aggregation
+
+The exact source checkpoint `c9344c118060fb536cc784cb799acf23d2e5bbc8` completed 17,487
+cases over the same 1,034 paths and 11 verified groups:
+17,399 passed, 80 skipped, eight failed and zero errors. The remaining
+failure identities are exactly the same original historical-input
+cases. All group receipts were verified against the same source tree. This
+selection still excludes the seven designated
+hardware or specialist dependency paths.
+
+The exact hosted Linux job for `27f8836a` recorded 17,373 passed,
+99 skipped, exactly eight original-input failures and zero errors.
+The documentation-only application diff had no changed coverage
+lines. For `c9344c11`, Windows, locked wheel, Ruff, Vulture, Super
+Linter and CodeQL passed; hosted Linux was running when observed.
+These are software-only receipts, not physical workstation or
+economic qualification.
+
+[Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47610942234/job/145960252438)
+· [Current Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47615118483/job/145973376565)
+· [Current wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47615118483/job/145973376580)
+· [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47615118483)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact source combined JUnit | `3f45f701ada5651f7e554a603731a177bd8b5ecc640f4ab4c6121174309d68e5` |
+| Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `61a0bb16b361d1666405326ba729c9d218e1e6f65d5364f12133c7df4c94239a` |

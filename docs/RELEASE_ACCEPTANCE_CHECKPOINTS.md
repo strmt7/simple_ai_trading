@@ -1220,3 +1220,8 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Reuse exact admitted per-second flow count and notional scalars.** Hoist the fixed uint32 bound and reuse each per-row integer count and squared notional rather than repeated scalar extraction or dtype lookup. Keep sequential arithmetic and complete generated flow identity. The complete generated 86,400-second flow fingerprint retains exact identity 27e8c470d8a51e238ca742c2a6421ca7d068282e57d839eea530c78e3f0a4b7e. Three software-only timing samples per implementation: median 532.743 to 444.822 ms; separate traced peak 11,979,812 to 11,979,812 bytes.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-exact-admitted-per-second-flow-count-and-notional-scalars)
+
+The `c9344c11` exact selected CPU checkpoint completed 17,487 cases with
+17,399 passing, 80 skipped, eight original-input failures and zero
+errors. The unchanged failure identity matches the previous source scope.
+[Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-retained-flow-integrity-and-causal-aggregation)
