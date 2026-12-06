@@ -1124,6 +1124,8 @@ non-finite selected labels and empty eligible populations.
 
 **Recompute native binary layer loss arithmetic and retained fold consistency.** Admit native binary diagnostics and undefined-class identities, exact prevalence majority, baseline and stress skill arithmetic, fold-loss relative improvement and positive fold counts. Compare aggregate loss against retained weighted fold means with explicit floating reduction tolerance. This verifies retained summaries, not underlying prediction vectors. The generated binary layer report and paired gate evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
 
+**Validate continuous price discovery control and fold metric summaries.** Require finite native continuous error, rank and mean diagnostics, exact zero-return and training-mean control skill, explicit undefined values for zero baselines and weighted fold loss consistency. Preserve ordinary generated report and gate identities. The generated continuous layer report and paired gate evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -1160,6 +1160,56 @@ def _validate_binary_layer_metrics(
         raise ValueError(label) from exc
 
 
+def _validate_continuous_layer_metrics(
+    layer: Mapping[str, object], folds: list[dict[str, object]], rows: int
+) -> None:
+    """Cross-check native pooled and fold continuous loss evidence.
+
+    Args:
+        layer: One ordered continuous return layer report.
+        folds: Already admitted six fold reports with exact row counts.
+        rows: Aligned pooled primary row count.
+
+    Raises:
+        ValueError: Metric ranges, control arithmetic or retained fold means differ.
+    """
+    label = "Round 72 continuous layer metric or fold evidence differs"
+    try:
+        metrics = layer["metrics"]
+        _bounded_report_metric(metrics["Spearman"], -1.0, 1.0, undefined=True)
+        _bounded_report_metric(metrics["sign_accuracy"], 0.0, 1.0)
+        _report_number(metrics["mean_target_bps"])
+        _report_number(metrics["mean_prediction_bps"])
+        for metric in PRIMARY_LOSS_METRICS["continuous_return_bps"]:
+            pooled = _bounded_report_metric(metrics[metric], 0.0, math.inf)
+            control = layer["controls"][metric]
+            model = _bounded_report_metric(control["model"], 0.0, math.inf)
+            if model != pooled:
+                raise ValueError(label)
+            for baseline_name, skill_name in (
+                ("zero_return", "skill_vs_zero"),
+                ("fold_training_mean", "skill_vs_fold_training_mean"),
+            ):
+                baseline = _bounded_report_metric(control[baseline_name], 0.0, math.inf)
+                skill = control[skill_name]
+                if baseline > 0.0:
+                    if _report_number(skill) != 1.0 - model / baseline:
+                        raise ValueError(label)
+                elif skill is not None:
+                    raise ValueError(label)
+            values = [
+                (
+                    fold["rows"],
+                    _bounded_report_metric(fold["losses"][metric], 0.0, math.inf),
+                )
+                for fold in folds
+            ]
+            if not _fold_mean_matches(model, values, rows):
+                raise ValueError(label)
+    except (KeyError, TypeError) as exc:
+        raise ValueError(label) from exc
+
+
 def _component_reasons(
     binary: Mapping[str, object], continuous: Mapping[str, object]
 ) -> list[str]:
@@ -1689,6 +1739,8 @@ def validate_price_discovery_evaluation(report: dict[str, object]) -> None:
             raise ValueError("Round 72 evaluation layer population differs")
         if key[-1] == "binary_direction":
             _validate_binary_layer_metrics(layer, folds, rows)
+        else:
+            _validate_continuous_layer_metrics(layer, folds, rows)
     expected_run = _run_fingerprint(
         schema_version=PRICE_DISCOVERY_MODEL_RUN_SCHEMA,
         implementation_sha256=report["implementation_sha256"],

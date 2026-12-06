@@ -1030,3 +1030,90 @@ def test_price_fold_mean_comparison_rejects_nonfinite_weighted_reduction():
     from simple_ai_trading import price_discovery_evaluation as evaluation
 
     assert evaluation._fold_mean_matches(1.0, [(1, 1e308), (1, 1e308)], rows=1) is False
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "rank",
+        "sign_accuracy",
+        "mean_target",
+        "pooled_mse",
+        "control_model",
+        "zero_skill",
+        "training_skill",
+        "negative_baseline",
+        "zero_baseline_skill",
+        "fold_loss",
+        "missing_control",
+    ],
+)
+def test_price_continuous_report_rejects_inconsistent_layer_evidence(
+    change, _synthetic_evaluation_report
+):
+    from copy import deepcopy
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    report = deepcopy(_synthetic_evaluation_report)
+    layer = next(
+        value
+        for value in report["layer_reports"]
+        if value["head"] == "continuous_return_bps"
+    )
+    metrics = layer["metrics"]
+    control = layer["controls"]["mean_squared_error"]
+    if change == "rank":
+        metrics["Spearman"] = 1.1
+    elif change == "sign_accuracy":
+        metrics["sign_accuracy"] = True
+    elif change == "mean_target":
+        metrics["mean_target_bps"] = "0.0"
+    elif change == "pooled_mse":
+        metrics["mean_squared_error"] = -0.1
+    elif change == "control_model":
+        control["model"] += 0.1
+    elif change == "zero_skill":
+        control["skill_vs_zero"] += 0.1
+    elif change == "training_skill":
+        control["skill_vs_fold_training_mean"] += 0.1
+    elif change == "negative_baseline":
+        control["zero_return"] = -1.0
+    elif change == "zero_baseline_skill":
+        control["zero_return"] = 0.0
+        control["skill_vs_zero"] = 0.0
+    elif change == "fold_loss":
+        layer["folds"][0]["losses"]["mean_squared_error"] += 0.1
+    else:
+        control.pop("fold_training_mean")
+    report.pop("report_sha256")
+    report["report_sha256"] = canonical_json_sha256(report)
+    with pytest.raises(ValueError):
+        evaluation.validate_price_discovery_evaluation(report)
+
+
+def test_price_continuous_report_allows_undefined_skill_for_zero_baseline():
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    losses = {"mean_squared_error": 0.0, "mean_absolute_error": 0.0}
+    controls = {
+        name: {
+            "model": 0.0,
+            "zero_return": 0.0,
+            "skill_vs_zero": None,
+            "fold_training_mean": 0.0,
+            "skill_vs_fold_training_mean": None,
+        }
+        for name in losses
+    }
+    metrics = {
+        **losses,
+        "Spearman": None,
+        "sign_accuracy": 1.0,
+        "mean_target_bps": 0.0,
+        "mean_prediction_bps": 0.0,
+    }
+    folds = [{"rows": 10, "losses": losses} for _ in range(6)]
+    evaluation._validate_continuous_layer_metrics(
+        {"metrics": metrics, "controls": controls}, folds, 60
+    )
