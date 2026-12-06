@@ -72,6 +72,12 @@ class FlowDay:
         return int(np.count_nonzero(self.aggregate_count))
 
     def validate(self, *, require_full_day: bool = True) -> None:
+        self._validate_population(require_full_day=require_full_day)
+        expected_hash = _flow_sha256(self)
+        if self.flow_sha256 != expected_hash:
+            raise ValueError("spot/perpetual flow fingerprint differs")
+
+    def _validate_population(self, *, require_full_day: bool) -> None:
         if type(require_full_day) is not bool:
             raise ValueError("require_full_day must be a native boolean")
         if (
@@ -245,9 +251,6 @@ class FlowDay:
             raise ValueError(
                 "spot/perpetual source audit differs from the flow population"
             )
-        expected_hash = _flow_sha256(self)
-        if self.flow_sha256 != expected_hash:
-            raise ValueError("spot/perpetual flow fingerprint differs")
 
 
 def _last_traded_indices(traded: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -599,9 +602,8 @@ def aggregate_trade_zip(
         audit=audit,
         flow_sha256="",
     )
-    result = replace(provisional, flow_sha256=_flow_sha256(provisional))
-    result.validate(require_full_day=row_count == SECONDS_PER_DAY)
-    return result
+    provisional._validate_population(require_full_day=row_count == SECONDS_PER_DAY)
+    return replace(provisional, flow_sha256=_flow_sha256(provisional))
 
 
 __all__ = [

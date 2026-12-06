@@ -270,3 +270,25 @@ def test_causal_carry_validates_leading_missing_and_rehashed_carried_values(tmp_
         replace(candidate, flow_sha256=_flow_sha256(candidate)).validate(
             require_full_day=False
         )
+
+
+def test_single_fingerprint_computes_new_flow_digest_once(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from simple_ai_trading import spot_perpetual_flow as module
+
+    calls = []
+    original = module._flow_sha256
+
+    def observed(flow):
+        calls.append(flow.period)
+        return original(flow)
+
+    monkeypatch.setattr(module, "_flow_sha256", observed)
+    flow = _native_flow_fixture(tmp_path)
+    assert calls == ["2026-01-01"]
+    flow.validate(require_full_day=False)
+    assert calls == ["2026-01-01", "2026-01-01"]
+
+    with pytest.raises(ValueError, match="flow fingerprint differs"):
+        replace(flow, flow_sha256="0" * 64).validate(require_full_day=False)

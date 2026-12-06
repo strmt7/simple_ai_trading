@@ -1196,6 +1196,8 @@ non-finite selected labels and empty eligible populations.
 
 **Vectorize causal flow price carry and validate the complete retained population.** Replace the per-second Python carry loop with a bounded native prefix maximum over observed trade indexes; share exact causal price and age validation, including leading missing positions. NumPy 2.2 ufunc.accumulate is the primary reference. The complete generated 86,400-second flow fingerprint retains exact identity 5ab7f229300f387bdc019487e3c64a00605a556d87b3a88bc35fb835306f3fb8. Three software-only timing samples per implementation: median 99.653 to 18.458 ms; separate traced peak 10,824,081 to 12,985,205 bytes.
 
+**Compute each newly validated causal flow fingerprint once.** Separate the structural and causal population validation from independent digest replay. Newly aggregated data is admitted before calculating its fingerprint once, while externally supplied records retain exact independent replay. The complete generated 86,400-second flow fingerprint retains exact identity 5ab7f229300f387bdc019487e3c64a00605a556d87b3a88bc35fb835306f3fb8. Three software-only timing samples per implementation: median 26.752 to 14.812 ms; separate traced peak 12,985,211 to 12,984,679 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
