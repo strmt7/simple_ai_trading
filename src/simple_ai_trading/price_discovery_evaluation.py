@@ -687,6 +687,44 @@ def _blocks(
     return values
 
 
+def _paired_fold_groups(
+    run: PriceDiscoveryPredictionRun,
+) -> dict[tuple[str, int, str, str], tuple[PriceDiscoveryFoldPrediction, ...]]:
+    """Bind both model layers to exact chronological fold populations.
+
+    Args:
+        run: Admitted complete primary prediction run.
+
+    Returns:
+        Ordered fold groups indexed by symbol, horizon, feature layer and head.
+
+    Raises:
+        ValueError: Paired primary or stress clocks or targets differ.
+    """
+    groups = {}
+    for symbol in FLOW_SYMBOLS:
+        for horizon in HORIZONS_SECONDS:
+            for head in PRICE_DISCOVERY_HEADS:
+                baseline, challenger = (
+                    _blocks(run, symbol, horizon, layer, head)
+                    for layer in PRIMARY_FEATURE_LAYERS
+                )
+                for left, right in zip(baseline, challenger, strict=True):
+                    if any(
+                        not np.array_equal(getattr(left, name), getattr(right, name))
+                        for name in (
+                            "anchor_second_ms",
+                            "primary_target",
+                            "stress_anchor_second_ms",
+                            "stress_target",
+                        )
+                    ):
+                        raise ValueError("Round 72 paired feature-layer rows differ")
+                groups[(symbol, horizon, "perpetual_only", head)] = baseline
+                groups[(symbol, horizon, "spot_perpetual", head)] = challenger
+    return groups
+
+
 def _concatenate(
     blocks: tuple[PriceDiscoveryFoldPrediction, ...],
     name: str,
@@ -1122,6 +1160,7 @@ def evaluate_price_discovery_primary(
     if type(family_cardinality) is not int or len(family) != family_cardinality:
         raise ValueError("Round 72 FDR family cardinality differs")
     run.validate()
+    groups = _paired_fold_groups(run)
 
     layer_reports: list[dict[str, object]] = []
     cache: dict[tuple[str, int, str, str], dict[str, np.ndarray]] = {}
@@ -1134,7 +1173,7 @@ def evaluate_price_discovery_primary(
         for horizon in HORIZONS_SECONDS:
             for layer in PRIMARY_FEATURE_LAYERS:
                 for head in PRICE_DISCOVERY_HEADS:
-                    blocks = _blocks(run, symbol, horizon, layer, head)
+                    blocks = groups[(symbol, horizon, layer, head)]
                     if head == "binary_direction":
                         first_seed = ROUND72_SEED + family_index[
                             (symbol, horizon, head, "log_loss")
@@ -1185,11 +1224,6 @@ def evaluate_price_discovery_primary(
     for index, (symbol, horizon, head, metric) in enumerate(family):
         baseline = cache[(symbol, horizon, "perpetual_only", head)]
         challenger = cache[(symbol, horizon, "spot_perpetual", head)]
-        if (
-            not np.array_equal(baseline["utc_day"], challenger["utc_day"])
-            or not np.array_equal(baseline["target"], challenger["target"])
-        ):
-            raise ValueError("Round 72 paired feature-layer rows differ")
         baseline_mean = float(np.mean(baseline[metric]))
         challenger_mean = float(np.mean(challenger[metric]))
         if baseline_mean > 0.0:

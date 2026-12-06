@@ -1011,3 +1011,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Share bounded depth stress array streams and canonical metadata.** Reuse canonical JSON serialization and bounded named-shape array payload traversal. Preserve retained registered array headers, storage bytes and ordinary generated panel and example identities. Generated named-shape depth stream evidence retains exact digest c8862f8004e3a90bbd2ea12c469763053d4ad5b3c4d869a97fff8fc88320e7bb. Three software-only samples per implementation on 300,000 generated rows: named_stream median 4.222 to 3.229 ms, traced peak 3,602,801 to 1,050,164 bytes.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-bounded-depth-stress-array-streams-and-canonical-metadata)
+
+**Bind paired price discovery feature layers to exact primary and stress fold populations.** Verify exact primary and stress anchor and target populations by chronological fold before report metrics or resampling. Retain separately admitted prediction arrays and ordinary reports. The complete generated paired evaluation reports evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-paired-price-discovery-feature-layers-to-exact-primary-and-stress-fold-populations)

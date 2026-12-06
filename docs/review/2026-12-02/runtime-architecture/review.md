@@ -12623,3 +12623,24 @@ All 4 changed executable application lines had coverage, and all
 | Source distribution | `1d28eff31c4026a29a19ebd387811d77be75eaf13880e8e091480b9b439bb517` |
 | Wheel built from source distribution | `310baf00353c4810886aa151f9b453721587f94584904c797cfeffda96f0b23e` |
 | Synthetic software-only parity receipt | `9f63c67dc1f69bf7fb6187bd29b17df046228ec8f4ccbdbc2d972e1d0d22fa6a` |
+
+## Bind paired price discovery feature layers to exact primary and stress fold populations
+
+Verify exact primary and stress anchor and target populations by chronological fold before report metrics or resampling. Retain separately admitted prediction arrays and ordinary reports. The complete generated paired evaluation reports evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 749 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 393 supported cases without failures, skips or errors.
+All 14 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `38840881fb6822d62813d27a9133b7bf1f94ff630e35eadd4c0c6835a5c92b3c` |
+| Locked base JUnit | `0c57be6edc96bd64143ebe165b82046e0d192a608a9f8f8e83d0d548bd8bea4b` |
+| Installed base wheel JUnit | `64f6c2ec99ef4ac28955d123459926da2f1ad1923c92730aa063fb7f32704f8b` |
+| Prior-source regression JUnit | `312a1a983a9617fd02db7fa23286e12fbe6d9fc6ce92a87557420e8fdd5466bc` |
+| Source distribution | `12704cc8b4885f59e3e5a60a42e80c54cd2271bc27ed1f16ab9fb4ac0d501fe0` |
+| Wheel built from source distribution | `7ae98be81c3cc3fef68ed54b3e7ca80bf4cea99010a65142fa9b338035fb3810` |
+| Synthetic software-only parity receipt | `8df700cf41a5fa538b4bc9cca720ca056326943fe1195a78fff701c0c7c66f35` |

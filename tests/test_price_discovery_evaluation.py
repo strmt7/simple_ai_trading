@@ -787,6 +787,41 @@ def test_price_discovery_bootstrap_rejects_nonfinite_derived_means_and_endpoint(
         day_block_bootstrap_lower(np.arange(10, dtype=np.float64), draws=100)
 
 
+@pytest.mark.parametrize(
+    "field", ["anchor_second_ms", "stress_anchor_second_ms", "stress_target"]
+)
+def test_price_discovery_paired_population_rejects_valid_rehashed_fold_drift(
+    field, monkeypatch
+):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    run = _run(paired_improves=True)
+    index = next(
+        i
+        for i, block in enumerate(run.blocks)
+        if block.feature_layer == "spot_perpetual"
+    )
+    block = run.blocks[index]
+    value = getattr(block, field)
+    altered = 1.0 - value if field == "stress_target" else value + 30_000
+    altered.setflags(write=False)
+    changed = replace(block, **{field: altered})
+    changed = replace(changed, prediction_sha256=_prediction_sha256(changed))
+    changed.validate()
+    run = replace(run, blocks=(*run.blocks[:index], changed, *run.blocks[index + 1 :]))
+    run = replace(run, run_sha256=_run_sha256(run))
+    run.validate()
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("unaligned population reached metric evaluation")
+
+    monkeypatch.setattr(evaluation, "_binary_layer_report", forbidden)
+    with pytest.raises(ValueError, match="paired feature-layer rows differ"):
+        evaluate_price_discovery_primary(
+            run, implementation_path=IMPLEMENTATION, corpus_certificate=_certificate()
+        )
+
+
 @pytest.mark.parametrize("invalid_certificate", [True, False])
 def test_price_discovery_corpus_certificate_requires_native_mapping_and_inventory(
     invalid_certificate,
