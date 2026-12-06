@@ -31,6 +31,7 @@ from .depth_stress_screen import (
     DEPTH_STRESS_HORIZONS_SECONDS,
     DepthStressExamples,
     DepthStressPanel,
+    _verify_example_panel_clocks,
     benjamini_hochberg_q_values,
     paired_blocked_permutation_test,
     utc_month_label,
@@ -102,6 +103,7 @@ def _validate_inputs(
             or examples.panel_sha256 != panel_sha256
         ):
             raise ValueError("depth-stress examples do not match their panel")
+        _verify_example_panel_clocks(panel, examples, panel_months)
         example_months = set(map(int, np.unique(examples.month_ordinal)))
         if not eligible.issubset(example_months):
             raise ValueError(f"{horizon}s examples are missing an eligible month")

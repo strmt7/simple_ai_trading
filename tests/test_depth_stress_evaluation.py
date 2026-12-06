@@ -285,6 +285,82 @@ def test_depth_gate_rejects_inconsistent_retained_comparison_statistics(change):
         finalize_depth_stress_gate(reports)
 
 
+def test_depth_evaluation_rejects_rehashed_inconsistent_source_indexes(monkeypatch):
+    from dataclasses import replace
+    from simple_ai_trading import depth_stress_screen as screen
+    from simple_ai_trading import depth_stress_evaluation as evaluation
+
+    panel, months = _monthly_panel()
+    examples = {
+        horizon: build_depth_stress_examples(panel, horizon_seconds=horizon)
+        for horizon in DEPTH_STRESS_HORIZONS_SECONDS
+    }
+    original = examples[60]
+    pre = original.pre_index.copy()
+    pre[0] -= 1
+    identity = screen._examples_sha256(
+        symbol=original.symbol,
+        horizon_seconds=original.horizon_seconds,
+        maximum_snapshot_age_seconds=original.maximum_snapshot_age_seconds,
+        maximum_gap_seconds=original.maximum_gap_seconds,
+        panel_sha256=original.panel_sha256,
+        anchor_time_ms=original.anchor_time_ms,
+        pre_index=pre,
+        post_index=original.post_index,
+        month_ordinal=original.month_ordinal,
+        utc_day=original.utc_day,
+        base_features=original.base_features,
+    )
+    examples[60] = replace(original, pre_index=pre, examples_sha256=identity)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("inconsistent example source reached threshold fitting")
+
+    monkeypatch.setattr(evaluation, "fit_depth_stress_thresholds", unexpected)
+    with pytest.raises(ValueError, match="example source clocks"):
+        evaluate_depth_stress_symbol(panel, examples, eligible_month_ordinals=months)
+
+
+def test_depth_source_clock_verification_rejects_exact_indexes_across_gap():
+    from dataclasses import replace
+    from simple_ai_trading import depth_stress_screen as screen
+
+    panel, _ = _monthly_panel()
+    original = build_depth_stress_examples(panel, horizon_seconds=60)
+    # The exact next source snapshot is on the next generated UTC day.
+    anchor = np.asarray([panel.timestamp_ms[118]], dtype=np.int64)
+    pre = np.asarray([118], dtype=np.int64)
+    post = np.asarray([120], dtype=np.int64)
+    months = original.month_ordinal[:1]
+    days = anchor // 86_400_000
+    features = original.base_features[:1]
+    identity = screen._examples_sha256(
+        symbol=original.symbol,
+        horizon_seconds=60,
+        maximum_snapshot_age_seconds=original.maximum_snapshot_age_seconds,
+        maximum_gap_seconds=original.maximum_gap_seconds,
+        panel_sha256=original.panel_sha256,
+        anchor_time_ms=anchor,
+        pre_index=pre,
+        post_index=post,
+        month_ordinal=months,
+        utc_day=days,
+        base_features=features,
+    )
+    examples = replace(
+        original,
+        anchor_time_ms=anchor,
+        pre_index=pre,
+        post_index=post,
+        month_ordinal=months,
+        utc_day=days,
+        base_features=features,
+        examples_sha256=identity,
+    )
+    with pytest.raises(ValueError, match="example source clocks"):
+        screen._verify_example_panel_clocks(panel, examples, panel.month_ordinals)
+
+
 def test_depth_gate_requires_registered_report_population_and_symbol_order():
     with pytest.raises(ValueError, match="symbol reports"):
         finalize_depth_stress_gate(None)

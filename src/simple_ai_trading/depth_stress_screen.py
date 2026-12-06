@@ -371,6 +371,79 @@ class PairedLossComparison:
     seed: int
 
 
+def _snapshot_segments(
+    timestamps: np.ndarray, months: np.ndarray, maximum_gap_seconds: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Identify exact chronological source segments without crossing UTC months.
+
+    Args:
+        timestamps: Admitted ordered source clocks in milliseconds.
+        months: Aligned UTC month ordinals.
+        maximum_gap_seconds: Inclusive allowed adjacent snapshot gap.
+
+    Returns:
+        Boolean segment starts and aligned integer segment identities.
+    """
+    breaks = np.concatenate(
+        (
+            np.asarray([True]),
+            (np.diff(timestamps) > maximum_gap_seconds * 1_000)
+            | (np.diff(months) != 0),
+        )
+    )
+    return breaks, np.cumsum(breaks, dtype=np.int64) - 1
+
+
+def _verify_example_panel_clocks(
+    panel: DepthStressPanel, examples: DepthStressExamples, panel_months: np.ndarray
+) -> None:
+    """Verify retained example source indexes against exact causal snapshots.
+
+    Args:
+        panel: Admitted source-bound snapshot panel.
+        examples: Retained example population already bound to that panel digest.
+        panel_months: Aligned admitted source UTC month ordinals.
+
+    Raises:
+        ValueError: A retained anchor, source index, snapshot age or segment differs.
+    """
+    timestamps = panel.timestamp_ms
+    anchors = examples.anchor_time_ms
+    post_target = anchors + examples.horizon_seconds * 1_000
+    pre = np.searchsorted(timestamps, anchors, side="right") - 1
+    post = np.searchsorted(timestamps, post_target, side="left")
+    lag_60_target = anchors - 60_000
+    lag_300_target = anchors - 300_000
+    lag_60 = np.searchsorted(timestamps, lag_60_target, side="right") - 1
+    lag_300 = np.searchsorted(timestamps, lag_300_target, side="right") - 1
+    label = "depth-stress example source clocks differ"
+    if (
+        np.any(pre < 1)
+        or np.any(post >= len(timestamps))
+        or np.any(lag_60 < 0)
+        or np.any(lag_300 < 0)
+        or not np.array_equal(pre, examples.pre_index)
+        or not np.array_equal(post, examples.post_index)
+    ):
+        raise ValueError(label)
+    _, segments = _snapshot_segments(
+        timestamps, panel_months, examples.maximum_gap_seconds
+    )
+    maximum_age = examples.maximum_snapshot_age_seconds * 1_000
+    if (
+        np.any(anchors - timestamps[pre] > maximum_age)
+        or np.any(timestamps[post] - post_target > maximum_age)
+        or np.any(lag_60_target - timestamps[lag_60] > maximum_age)
+        or np.any(lag_300_target - timestamps[lag_300] > maximum_age)
+        or np.any(panel_months[pre] != examples.month_ordinal)
+        or any(
+            np.any(segments[pre] != segments[index])
+            for index in (post, pre - 1, lag_60, lag_300)
+        )
+    ):
+        raise ValueError(label)
+
+
 def build_depth_stress_examples(
     panel: DepthStressPanel,
     *,
@@ -406,14 +479,7 @@ def build_depth_stress_examples(
     )
     timestamps = panel.timestamp_ms
     months = panel.month_ordinals
-    gap_ms = maximum_gap * 1_000
-    segment_break = np.concatenate(
-        (
-            np.asarray([True]),
-            (np.diff(timestamps) > gap_ms) | (np.diff(months) != 0),
-        )
-    )
-    segment_id = np.cumsum(segment_break, dtype=np.int64) - 1
+    segment_break, segment_id = _snapshot_segments(timestamps, months, maximum_gap)
     starts = np.flatnonzero(segment_break)
     ends = np.concatenate((starts[1:] - 1, np.asarray([len(timestamps) - 1])))
     horizon_ms = horizon * 1_000
@@ -484,12 +550,13 @@ def build_depth_stress_examples(
         )
     ).astype(np.float32)
     anchor_months = _month_ordinals(anchors)
+    panel_sha256 = panel.panel_sha256
     examples_sha256 = _examples_sha256(
         symbol=panel.symbol,
         horizon_seconds=horizon,
         maximum_snapshot_age_seconds=maximum_age,
         maximum_gap_seconds=maximum_gap,
-        panel_sha256=panel.panel_sha256,
+        panel_sha256=panel_sha256,
         anchor_time_ms=anchors,
         pre_index=pre,
         post_index=post,
@@ -508,7 +575,7 @@ def build_depth_stress_examples(
         month_ordinal=anchor_months,
         utc_day=utc_day,
         base_features=base_features,
-        panel_sha256=panel.panel_sha256,
+        panel_sha256=panel_sha256,
         examples_sha256=examples_sha256,
     )
 
