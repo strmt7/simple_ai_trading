@@ -1078,6 +1078,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit exact native price discovery corpus and evaluation controls.** Require exact native certificate counts, frozen date and digest identities, and registered evaluation controls before prediction hashing. Reject malformed canonical metadata without reading any original source data. The generated evaluation and corpus admission evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
 
+**Recompute price discovery report consistency and frozen gate identities.** Validate native report metadata, ordered model, layer, component and comparison populations, cross-bound counts, retained calibration evidence, adjusted probabilities and the frozen gate decision. This verifies internal consistency, not independent reconstruction of raw prediction populations. The complete generated evaluation report and gate evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

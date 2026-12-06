@@ -14,11 +14,13 @@ from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text
 from .array_contract import (
     _exact_float64_vector,
+    _finite_native_float64_number,
     _nonnegative_integer_vector,
     _require_finite_values,
     _stable_average_ranks,
 )
 
+from .lightgbm_backend import SUPPORTED_LIGHTGBM_BACKEND_KINDS
 from .depth_stress_screen import (
     benjamini_hochberg_q_values,
     paired_blocked_permutation_test,
@@ -924,6 +926,134 @@ def _validated_corpus_certificate(
     return value, digest
 
 
+def _report_number(value: object) -> float:
+    """Admit a finite native numeric report field.
+
+    Args:
+        value: Recorded scalar without coercion.
+
+    Returns:
+        Finite numeric value in its existing report units.
+
+    Raises:
+        ValueError: The field is not a native finite number.
+    """
+    if not _finite_native_float64_number(value) or float(value) != value:
+        raise ValueError(
+            "Round 72 evaluation metric is not an exact finite native number"
+        )
+    return float(value)
+
+
+def _report_count(value: object, *, minimum: int = 1, maximum: int = 2**63 - 1) -> int:
+    """Admit a bounded native report count.
+
+    Args:
+        value: Recorded integer field.
+        minimum: Inclusive minimum allowed count.
+        maximum: Inclusive maximum allowed count.
+
+    Returns:
+        Exact admitted native integer.
+
+    Raises:
+        ValueError: The field is coercive or out of bounds.
+    """
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError("Round 72 evaluation count is outside its native bounds")
+    return value
+
+
+def _component_reasons(
+    binary: Mapping[str, object], continuous: Mapping[str, object]
+) -> list[str]:
+    """Recompute the fixed component gates from reported native metric fields.
+
+    Args:
+        binary: Paired-layer binary diagnostic report.
+        continuous: Paired-layer continuous diagnostic report.
+
+    Returns:
+        Ordered list of the registered failed component reasons.
+
+    Raises:
+        ValueError: Required component evidence is malformed.
+    """
+    try:
+        binary_comparison = binary["prevalence_comparison"]
+        binary_metrics = binary["metrics"]
+        binary_bootstrap = binary["day_bootstrap"]
+        stress = binary["stress_comparison"]
+        continuous_controls = continuous["controls"]
+        continuous_bootstrap = continuous["day_bootstrap"]
+        reasons: list[str] = []
+        for metric in PRIMARY_LOSS_METRICS["binary_direction"]:
+            values = binary_comparison[metric]
+            if _report_number(values["relative_improvement"]) < 0.002:
+                reasons.append(f"binary_{metric}_relative_improvement_below_0_002")
+            if _report_count(values["positive_folds"], minimum=0, maximum=6) < 4:
+                reasons.append(f"binary_{metric}_positive_folds_below_4")
+            if _report_number(stress[metric]["skill"]) <= 0.0:
+                reasons.append(f"stress_{metric}_skill_not_positive")
+        accuracy = _report_number(binary_metrics["accuracy"])
+        majority = _report_number(binary_metrics["majority_accuracy"])
+        if not 0.0 <= accuracy <= 1.0 or not 0.5 <= majority <= 1.0:
+            raise ValueError("Round 72 binary accuracy is outside its metric bounds")
+        if accuracy <= majority:
+            reasons.append("binary_accuracy_not_above_majority")
+        balanced_lower = binary_bootstrap["balanced_accuracy"]["lower_95"]
+        mcc_lower = binary_bootstrap["MCC"]["lower_95"]
+        if balanced_lower is None or _report_number(balanced_lower) <= 0.5:
+            reasons.append("balanced_accuracy_day_bootstrap_lower_not_above_0_5")
+        if mcc_lower is None or _report_number(mcc_lower) <= 0.0:
+            reasons.append("MCC_day_bootstrap_lower_not_above_0")
+        mse_skill = continuous_controls["mean_squared_error"]["skill_vs_zero"]
+        if mse_skill is None or _report_number(mse_skill) < 0.001:
+            reasons.append("continuous_MSE_skill_vs_zero_below_0_001")
+        spearman_lower = continuous_bootstrap["Spearman"]["lower_95"]
+        for lower, minimum in (
+            (balanced_lower, 0.0),
+            (mcc_lower, -1.0),
+            (spearman_lower, -1.0),
+        ):
+            if lower is not None and not minimum <= _report_number(lower) <= 1.0:
+                raise ValueError(
+                    "Round 72 bootstrap lower endpoint is outside metric bounds"
+                )
+        if spearman_lower is None or _report_number(spearman_lower) <= 0.0:
+            reasons.append("Spearman_day_bootstrap_lower_not_above_0")
+    except (KeyError, TypeError) as exc:
+        raise ValueError("Round 72 component report fields are invalid") from exc
+    return reasons
+
+
+def _ordered_report_rows(
+    value: object, fields: tuple[str, ...], keys: tuple[tuple, ...]
+) -> list[dict[str, object]]:
+    """Admit the exact ordered native report population and key sequence.
+
+    Args:
+        value: Candidate report-row list.
+        fields: Registered key field names in order.
+        keys: Expected native key tuples in exact population order.
+
+    Returns:
+        Original admitted report-row list.
+
+    Raises:
+        ValueError: Row count, type, keys or order differs.
+    """
+    if not isinstance(value, list) or len(value) != len(keys):
+        raise ValueError("Round 72 evaluation report population differs")
+    for row, key in zip(value, keys, strict=True):
+        if not isinstance(row, dict) or any(
+            type(row.get(field)) is not type(expected) or row[field] != expected
+            for field, expected in zip(fields, key, strict=True)
+        ):
+            raise ValueError("Round 72 evaluation report ordered keys differ")
+    return value
+
+
 def evaluate_price_discovery_primary(
     run: PriceDiscoveryPredictionRun,
     *,
@@ -1107,37 +1237,7 @@ def evaluate_price_discovery_primary(
             continuous = report_by_key[
                 (symbol, horizon, "spot_perpetual", "continuous_return_bps")
             ]
-            binary_comparison = binary["prevalence_comparison"]
-            binary_metrics = binary["metrics"]
-            binary_bootstrap = binary["day_bootstrap"]
-            stress = binary["stress_comparison"]
-            continuous_controls = continuous["controls"]
-            continuous_bootstrap = continuous["day_bootstrap"]
-            reasons: list[str] = []
-            for metric in PRIMARY_LOSS_METRICS["binary_direction"]:
-                values = binary_comparison[metric]
-                if float(values["relative_improvement"]) < 0.002:
-                    reasons.append(f"binary_{metric}_relative_improvement_below_0_002")
-                if int(values["positive_folds"]) < 4:
-                    reasons.append(f"binary_{metric}_positive_folds_below_4")
-                if float(stress[metric]["skill"]) <= 0.0:
-                    reasons.append(f"stress_{metric}_skill_not_positive")
-            if float(binary_metrics["accuracy"]) <= float(
-                binary_metrics["majority_accuracy"]
-            ):
-                reasons.append("binary_accuracy_not_above_majority")
-            balanced_lower = binary_bootstrap["balanced_accuracy"]["lower_95"]
-            mcc_lower = binary_bootstrap["MCC"]["lower_95"]
-            if balanced_lower is None or float(balanced_lower) <= 0.5:
-                reasons.append("balanced_accuracy_day_bootstrap_lower_not_above_0_5")
-            if mcc_lower is None or float(mcc_lower) <= 0.0:
-                reasons.append("MCC_day_bootstrap_lower_not_above_0")
-            mse_skill = continuous_controls["mean_squared_error"]["skill_vs_zero"]
-            if mse_skill is None or float(mse_skill) < 0.001:
-                reasons.append("continuous_MSE_skill_vs_zero_below_0_001")
-            spearman_lower = continuous_bootstrap["Spearman"]["lower_95"]
-            if spearman_lower is None or float(spearman_lower) <= 0.0:
-                reasons.append("Spearman_day_bootstrap_lower_not_above_0")
+            reasons = _component_reasons(binary, continuous)
             passed = not reasons
             all_predictive_components = all_predictive_components and passed
             components.append(
@@ -1203,48 +1303,71 @@ def validate_price_discovery_evaluation(report: dict[str, object]) -> None:
     """Validate the frozen report population and non-authoritative gate contract.
 
     Args:
-        report: Candidate Round 72 evaluation report.
+        report: Candidate Round 72 evaluation report. This consistency check does
+            not reproduce underlying prediction or corpus populations.
 
     Raises:
         ValueError: Schema, population cardinality, component keys, gate result
             or authority declarations differ.
     """
 
+    if not isinstance(report, dict):
+        raise ValueError("Round 72 evaluation report must be an object")
     canonical = dict(report)
     observed_hash = canonical.pop("report_sha256", "")
+    if not _is_native_sha256(observed_hash):
+        raise ValueError("Round 72 evaluation report fingerprint is invalid")
+    try:
+        matches = observed_hash == _canonical_sha256(canonical)
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise ValueError("Round 72 evaluation report fields are invalid") from exc
+    if not matches or report.get("schema_version") != PRICE_DISCOVERY_EVALUATION_SCHEMA:
+        raise ValueError("Round 72 evaluation report fingerprint or schema differs")
+    if any(
+        not _is_native_sha256(report.get(name))
+        for name in (
+            "implementation_sha256",
+            "dataset_bundle_sha256",
+            "model_run_sha256",
+            "corpus_certificate_sha256",
+        )
+    ):
+        raise ValueError("Round 72 evaluation source identities differ")
     raw_certificate = report.get("corpus_certificate")
     if not isinstance(raw_certificate, dict):
         raise ValueError("Round 72 evaluation corpus certificate is missing")
-    certificate, certificate_sha256 = _validated_corpus_certificate(
-        raw_certificate,
-        inventory_sha256=raw_certificate.get("inventory_sha256"),
+    _, certificate_sha256 = _validated_corpus_certificate(
+        raw_certificate, inventory_sha256=raw_certificate.get("inventory_sha256")
     )
-    components = report.get("symbol_horizon_components")
-    comparisons = report.get("feature_comparisons")
-    layer_reports = report.get("layer_reports")
-    models = report.get("models")
-    expected_component_keys = [
-        (symbol, horizon) for symbol in FLOW_SYMBOLS for horizon in HORIZONS_SECONDS
-    ]
+    if report.get("corpus_certificate_sha256") != certificate_sha256:
+        raise ValueError("Round 72 evaluation certificate fingerprint differs")
+    expected_scope = {
+        "symbols": list(FLOW_SYMBOLS),
+        "horizons_seconds": list(HORIZONS_SECONDS),
+        "feature_layers": list(PRIMARY_FEATURE_LAYERS),
+        "heads": list(PRICE_DISCOVERY_HEADS),
+        "terminal_holdout_read": False,
+        "development_last_month": "2026-03",
+        "terminal_months_excluded": ["2026-04", "2026-05", "2026-06"],
+        "profit_or_execution_target": False,
+    }
+    expected_resampling = {
+        "permutation_draws": 10_000,
+        "bootstrap_draws": 10_000,
+        "seed": ROUND72_SEED,
+        "unit": "UTC day",
+    }
+    backend = report.get("backend")
     if (
-        report.get("schema_version") != PRICE_DISCOVERY_EVALUATION_SCHEMA
-        or observed_hash != _canonical_sha256(canonical)
-        or report.get("corpus_certificate") != certificate
-        or report.get("corpus_certificate_sha256") != certificate_sha256
-        or not isinstance(components, list)
-        or not isinstance(comparisons, list)
-        or not isinstance(layer_reports, list)
-        or not isinstance(models, list)
-        or len(components) != 9
-        or len(comparisons) != 36
-        or len(layer_reports) != 36
-        or len(models) != 216
-        or [
-            (str(value.get("symbol")), int(value.get("horizon_seconds", -1)))
-            for value in components
-            if isinstance(value, dict)
-        ]
-        != expected_component_keys
+        _canonical_json(report.get("scope")) != _canonical_json(expected_scope)
+        or _canonical_json(report.get("resampling"))
+        != _canonical_json(expected_resampling)
+        or not isinstance(backend, dict)
+        or any(
+            type(backend.get(name)) is not str or not backend[name].strip()
+            for name in ("requested", "kind", "device", "lightgbm_version")
+        )
+        or backend["kind"] not in SUPPORTED_LIGHTGBM_BACKEND_KINDS
         or any(
             report.get(name) is not False
             for name in (
@@ -1254,16 +1377,155 @@ def validate_price_discovery_evaluation(report: dict[str, object]) -> None:
                 "leverage_authority",
             )
         )
-        or report.get("primary_gate_passed")
-        is not bool(
-            report.get("feature_increment_gate_passed")
-            and all(
-                isinstance(value, dict) and value.get("passed") is True
-                for value in components
-            )
-        )
     ):
-        raise ValueError("Round 72 evaluation report contract is invalid")
+        raise ValueError("Round 72 evaluation report scope or authority differs")
+    family = _family_keys()
+    component_keys = tuple(
+        (symbol, horizon) for symbol in FLOW_SYMBOLS for horizon in HORIZONS_SECONDS
+    )
+    layer_keys = tuple(
+        (symbol, horizon, layer, head)
+        for symbol, horizon in component_keys
+        for layer in PRIMARY_FEATURE_LAYERS
+        for head in PRICE_DISCOVERY_HEADS
+    )
+    comparison_keys = tuple((index, *key) for index, key in enumerate(family))
+    model_keys = tuple((*key, fold) for key in layer_keys for fold in range(1, 7))
+    components = _ordered_report_rows(
+        report.get("symbol_horizon_components"),
+        ("symbol", "horizon_seconds"),
+        component_keys,
+    )
+    comparisons = _ordered_report_rows(
+        report.get("feature_comparisons"),
+        ("family_index", "symbol", "horizon_seconds", "head", "metric"),
+        comparison_keys,
+    )
+    layers = _ordered_report_rows(
+        report.get("layer_reports"),
+        ("symbol", "horizon_seconds", "feature_layer", "head"),
+        layer_keys,
+    )
+    models = _ordered_report_rows(
+        report.get("models"),
+        ("symbol", "horizon_seconds", "feature_layer", "head", "fold"),
+        model_keys,
+    )
+    by_layer = dict(zip(layer_keys, layers, strict=True))
+    for index, (key, layer) in enumerate(zip(layer_keys, layers, strict=True)):
+        rows = _report_count(layer.get("rows"))
+        _report_count(layer.get("utc_days"), maximum=rows)
+        metrics = layer.get("metrics")
+        folds = _ordered_report_rows(
+            layer.get("folds"), ("fold",), tuple((fold,) for fold in range(1, 7))
+        )
+        group = models[index * 6 : (index + 1) * 6]
+        for model, fold in zip(group, folds, strict=True):
+            for name in (
+                "training_rows",
+                "tuning_rows",
+                "test_rows",
+                "stress_test_rows",
+                "best_iteration",
+                "model_bytes",
+            ):
+                _report_count(model.get(name))
+            calibration = _report_number(model.get("calibration_value"))
+            lower_calibration = 0.25 if key[-1] == "binary_direction" else 0.0
+            if (
+                _report_count(fold.get("rows")) != model["test_rows"]
+                or model["best_iteration"] > 256
+                or not lower_calibration <= calibration <= 4.0
+                or (model.get("calibration_retained") is False and calibration != 1.0)
+                or not _is_native_sha256(model.get("model_sha256"))
+                or not _is_native_sha256(model.get("prediction_sha256"))
+                or type(model.get("calibration_retained")) is not bool
+                or not 0.0
+                <= _report_number(
+                    model.get("reload_max_absolute_prediction_difference")
+                )
+                <= 1e-12
+            ):
+                raise ValueError(
+                    "Round 72 evaluation model and layer populations differ"
+                )
+        if (
+            not isinstance(metrics, dict)
+            or _report_count(metrics.get("rows")) != rows
+            or sum(model["test_rows"] for model in group) != rows
+            or (
+                key[-1] == "binary_direction"
+                and _report_count(layer.get("stress_rows"))
+                != sum(model["stress_test_rows"] for model in group)
+            )
+        ):
+            raise ValueError("Round 72 evaluation layer population differs")
+    p_values = []
+    for index, ((symbol, horizon, head, metric), comparison) in enumerate(
+        zip(family, comparisons, strict=True)
+    ):
+        baseline = by_layer[(symbol, horizon, "perpetual_only", head)]
+        challenger = by_layer[(symbol, horizon, "spot_perpetual", head)]
+        baseline_mean = _report_number(comparison.get("baseline_mean_loss"))
+        challenger_mean = _report_number(comparison.get("challenger_mean_loss"))
+        p_value = _report_number(comparison.get("one_sided_p_value"))
+        q_value = _report_number(comparison.get("q_value"))
+        relative = comparison.get("relative_improvement")
+        expected_relative = (
+            (baseline_mean - challenger_mean) / baseline_mean
+            if baseline_mean > 0.0
+            else None
+        )
+        if relative is not None:
+            relative = _report_number(relative)
+        if (
+            min(baseline_mean, challenger_mean) < 0.0
+            or baseline_mean != _report_number(baseline["metrics"].get(metric))
+            or challenger_mean != _report_number(challenger["metrics"].get(metric))
+            or _report_number(comparison.get("mean_loss_difference"))
+            != challenger_mean - baseline_mean
+            or relative != expected_relative
+            or comparison.get("degenerate_baseline") is not (baseline_mean == 0.0)
+            or not 0.0 < p_value <= 1.0
+            or not 0.0 <= q_value <= 1.0
+            or (baseline_mean == 0.0 and p_value != 1.0)
+            or _report_count(comparison.get("rows")) != baseline["rows"]
+            or baseline["rows"] != challenger["rows"]
+            or _report_count(comparison.get("blocks")) != baseline["utc_days"]
+            or baseline["utc_days"] != challenger["utc_days"]
+            or _report_count(comparison.get("permutation_draws")) != 10_000
+            or _report_count(comparison.get("seed")) != ROUND72_SEED + index
+            or comparison.get("passed")
+            is not bool(relative is not None and relative >= 0.001 and q_value <= 0.05)
+        ):
+            raise ValueError("Round 72 evaluation comparison evidence differs")
+        p_values.append(p_value)
+    q_values = benjamini_hochberg_q_values(p_values)
+    if any(
+        comparison["q_value"] != float(q)
+        for comparison, q in zip(comparisons, q_values, strict=True)
+    ):
+        raise ValueError("Round 72 evaluation adjusted p-values differ")
+    feature_gate = all(comparison["passed"] is True for comparison in comparisons)
+    if report.get("feature_increment_gate_passed") is not feature_gate:
+        raise ValueError("Round 72 evaluation feature gate differs")
+    for (symbol, horizon), component in zip(component_keys, components, strict=True):
+        reasons = _component_reasons(
+            by_layer[(symbol, horizon, "spot_perpetual", "binary_direction")],
+            by_layer[(symbol, horizon, "spot_perpetual", "continuous_return_bps")],
+        )
+        if component.get("reasons") != reasons or component.get("passed") is not (
+            not reasons
+        ):
+            raise ValueError("Round 72 evaluation component gate differs")
+    passed = feature_gate and all(
+        component["passed"] is True for component in components
+    )
+    if report.get("primary_gate_passed") is not passed or report.get("decision") != (
+        "open_frozen_terminal_holdout" if passed else "reject_round_072_price_discovery"
+    ):
+        raise ValueError("Round 72 evaluation decision differs")
+
 
 
 __all__ = [

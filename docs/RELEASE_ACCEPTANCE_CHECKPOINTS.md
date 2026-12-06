@@ -996,3 +996,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Admit exact native price discovery corpus and evaluation controls.** Require exact native certificate counts, frozen date and digest identities, and registered evaluation controls before prediction hashing. Reject malformed canonical metadata without reading any original source data. The generated evaluation and corpus admission evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-exact-native-price-discovery-corpus-and-evaluation-controls)
+
+**Recompute price discovery report consistency and frozen gate identities.** Validate native report metadata, ordered model, layer, component and comparison populations, cross-bound counts, retained calibration evidence, adjusted probabilities and the frozen gate decision. This verifies internal consistency, not independent reconstruction of raw prediction populations. The complete generated evaluation report and gate evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#recompute-price-discovery-report-consistency-and-frozen-gate-identities)

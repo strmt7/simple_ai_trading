@@ -654,6 +654,126 @@ def test_price_discovery_evaluation_rejects_non_native_resampling_contract(
         )
 
 
+@pytest.fixture(scope="module")
+def _synthetic_evaluation_report():
+    return evaluate_price_discovery_primary(
+        _run(paired_improves=True),
+        implementation_path=IMPLEMENTATION,
+        corpus_certificate=_certificate(),
+    )
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "scope",
+        "family",
+        "adjusted",
+        "relative",
+        "model_order",
+        "model_rows",
+        "layer_rows",
+        "component_reason",
+        "decision",
+        "coercive_metric",
+        "missing_metric",
+        "feature_gate",
+        "source_identity",
+        "backend",
+        "accuracy",
+        "bootstrap_bound",
+        "missing_certificate",
+        "certificate_fingerprint",
+        "model_count",
+        "model_calibration",
+        "population_length",
+    ],
+)
+def test_price_discovery_report_rejects_rehashed_internal_contract_drift(
+    case,
+    _synthetic_evaluation_report,
+):
+    from copy import deepcopy
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    report = deepcopy(_synthetic_evaluation_report)
+    comparisons = report["feature_comparisons"]
+    layer = next(
+        item
+        for item in report["layer_reports"]
+        if item["feature_layer"] == "spot_perpetual"
+        and item["head"] == "binary_direction"
+    )
+    if case == "scope":
+        report["scope"]["terminal_holdout_read"] = 0
+    elif case == "family":
+        comparisons[0]["family_index"] = 0.0
+    elif case == "adjusted":
+        comparisons[0]["q_value"] *= 2
+    elif case == "relative":
+        comparisons[0]["relative_improvement"] += 0.1
+    elif case == "model_order":
+        report["models"][0]["fold"] = 2
+    elif case == "model_rows":
+        report["models"][0]["test_rows"] += 1
+    elif case == "layer_rows":
+        report["layer_reports"][0]["rows"] += 1
+    elif case == "component_reason":
+        report["symbol_horizon_components"][0]["reasons"] = ["invented diagnostic"]
+    elif case == "decision":
+        report["decision"] = "reject_round_072_price_discovery"
+    elif case == "coercive_metric":
+        layer["metrics"]["accuracy"] = "1.0"
+    elif case == "missing_metric":
+        layer["metrics"].pop("accuracy")
+    elif case == "feature_gate":
+        report["feature_increment_gate_passed"] = 1
+    elif case == "source_identity":
+        report["implementation_sha256"] = "A" * 64
+    elif case == "backend":
+        report["backend"]["kind"] = "unknown"
+    elif case == "accuracy":
+        layer["metrics"]["accuracy"] = 2.0
+    elif case == "missing_certificate":
+        report["corpus_certificate"] = None
+    elif case == "certificate_fingerprint":
+        report["corpus_certificate_sha256"] = "f" * 64
+    elif case == "model_count":
+        report["models"][0]["training_rows"] = False
+    elif case == "model_calibration":
+        report["models"][0]["calibration_value"] = 4.5
+    elif case == "population_length":
+        report["models"].pop()
+    else:
+        layer["day_bootstrap"]["MCC"]["lower_95"] = 2.0
+    report.pop("report_sha256")
+    report["report_sha256"] = canonical_json_sha256(report)
+    with pytest.raises(ValueError):
+        evaluation.validate_price_discovery_evaluation(report)
+
+
+def test_price_discovery_report_requires_native_object_and_exact_fingerprint(
+    _synthetic_evaluation_report,
+):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    with pytest.raises(ValueError, match="must be an object"):
+        evaluation.validate_price_discovery_evaluation(None)
+    with pytest.raises(ValueError, match="fingerprint is invalid"):
+        evaluation.validate_price_discovery_evaluation(
+            _synthetic_evaluation_report | {"report_sha256": True}
+        )
+    with pytest.raises(ValueError, match="fingerprint or schema"):
+        evaluation.validate_price_discovery_evaluation(
+            _synthetic_evaluation_report | {"report_sha256": "f" * 64}
+        )
+    with pytest.raises(ValueError, match="report fields are invalid"):
+        evaluation.validate_price_discovery_evaluation(
+            _synthetic_evaluation_report | {"extra": object()}
+        )
+
+
 @pytest.mark.parametrize("invalid_certificate", [True, False])
 def test_price_discovery_corpus_certificate_requires_native_mapping_and_inventory(
     invalid_certificate,
@@ -668,3 +788,47 @@ def test_price_discovery_corpus_certificate_requires_native_mapping_and_inventor
                 certificate["inventory_sha256"] if invalid_certificate else 7
             ),
         )
+
+
+def test_price_discovery_component_reasons_cover_each_failed_gate(
+    _synthetic_evaluation_report,
+):
+    from copy import deepcopy
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    layers = _synthetic_evaluation_report["layer_reports"]
+    binary, continuous = (
+        deepcopy(
+            next(
+                row
+                for row in layers
+                if row["feature_layer"] == "spot_perpetual" and row["head"] == head
+            )
+        )
+        for head in ("binary_direction", "continuous_return_bps")
+    )
+    for metric in ("log_loss", "brier_score"):
+        binary["prevalence_comparison"][metric]["relative_improvement"] = 0.0
+        binary["prevalence_comparison"][metric]["positive_folds"] = 0
+        binary["stress_comparison"][metric]["skill"] = 0.0
+    binary["metrics"]["accuracy"] = 0.5
+    binary["day_bootstrap"]["balanced_accuracy"]["lower_95"] = None
+    binary["day_bootstrap"]["MCC"]["lower_95"] = 0.0
+    continuous["controls"]["mean_squared_error"]["skill_vs_zero"] = 0.0
+    continuous["day_bootstrap"]["Spearman"]["lower_95"] = None
+    expected = [
+        reason
+        for metric in ("log_loss", "brier_score")
+        for reason in (
+            f"binary_{metric}_relative_improvement_below_0_002",
+            f"binary_{metric}_positive_folds_below_4",
+            f"stress_{metric}_skill_not_positive",
+        )
+    ] + [
+        "binary_accuracy_not_above_majority",
+        "balanced_accuracy_day_bootstrap_lower_not_above_0_5",
+        "MCC_day_bootstrap_lower_not_above_0",
+        "continuous_MSE_skill_vs_zero_below_0_001",
+        "Spearman_day_bootstrap_lower_not_above_0",
+    ]
+    assert evaluation._component_reasons(binary, continuous) == expected
