@@ -160,3 +160,84 @@ def test_flow_parser_rejects_wrong_or_unsafe_single_member_identity(tmp_path) ->
                 maximum_uncompressed_bytes=1_000_000,
                 expected_seconds=4,
             )
+
+
+def _native_flow_fixture(tmp_path):
+    path = _archive(
+        tmp_path / "BTCUSDT-aggTrades-2026-01-01.zip",
+        [
+            f"10,100,2,100,101,{DAY_START_MS + 1000},false,true",
+            f"12,101,1,103,103,{DAY_START_MS + 3000},true,true",
+        ],
+    )
+    return aggregate_trade_zip(
+        path,
+        symbol="BTCUSDT",
+        market_type="spot",
+        period="2026-01-01",
+        maximum_uncompressed_bytes=1_000_000,
+        expected_seconds=5,
+    )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("expected_seconds", 4.0),
+        ("expected_seconds", True),
+        ("expected_seconds", "4"),
+        ("maximum_uncompressed_bytes", 1.0),
+        ("maximum_uncompressed_bytes", True),
+        ("maximum_uncompressed_bytes", 2**63),
+        ("symbol", None),
+        ("market_type", 1),
+        ("period", 20260101),
+    ],
+)
+def test_native_flow_controls_reject_before_archive_open(tmp_path, field, value):
+    args = dict(
+        symbol="BTCUSDT",
+        market_type="spot",
+        period="2026-01-01",
+        maximum_uncompressed_bytes=1_000_000,
+        expected_seconds=4,
+    )
+    args[field] = value
+    with pytest.raises(ValueError):
+        aggregate_trade_zip(tmp_path / "never-opened.zip", **args)
+
+
+def test_native_flow_rejects_wrong_array_clock_and_audit_even_with_rehashed_payload(
+    tmp_path,
+):
+    from dataclasses import replace
+    import numpy as np
+    from simple_ai_trading.spot_perpetual_flow import _flow_sha256
+
+    flow = _native_flow_fixture(tmp_path)
+    volume = flow.base_volume.copy()
+    volume[0] = 1
+    constituent = flow.constituent_trade_count.copy()
+    constituent[0] = 1
+    invalid = [
+        replace(flow, aggregate_count=flow.aggregate_count.astype(np.int64)),
+        replace(flow, second_ms=flow.second_ms + 1000),
+        replace(flow, symbol="XRPUSDT"),
+        replace(flow, base_volume=volume),
+        replace(flow, constituent_trade_count=constituent),
+        replace(flow, audit=replace(flow.audit, source_rows=1)),
+        replace(flow, audit=replace(flow.audit, first_trade_time_ms=DAY_START_MS)),
+        replace(flow, audit=replace(flow.audit, aggregate_trade_id_gaps=0)),
+        replace(flow, audit=replace(flow.audit, member_name="other.csv")),
+        replace(flow, audit=replace(flow.audit, header_present=1)),
+    ]
+    for candidate in invalid:
+        with pytest.raises(ValueError):
+            replace(candidate, flow_sha256=_flow_sha256(candidate)).validate(
+                require_full_day=False
+            )
+    with pytest.raises(ValueError, match="native record"):
+        replace(flow, audit=object()).validate(require_full_day=False)
+    with pytest.raises(ValueError, match="native boolean"):
+        flow.validate(require_full_day=0)
+    flow.validate(require_full_day=False)

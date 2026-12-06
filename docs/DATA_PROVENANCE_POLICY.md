@@ -1192,6 +1192,8 @@ non-finite selected labels and empty eligible populations.
 
 **Require exact retained fact verification before Round 72 completion publication.** The standalone corpus completion runner now explicitly requires the bounded full source-bound physical fingerprint audit before checkpointing and completion publication; the generated orchestration retains the same report and progress identity. No historical inputs were opened. The generated fully stubbed exact completion audit orchestration evidence retains exact identity 4d629efd810881cb3e5abdd5a9a0962d683ee9ecf11a45501a189907b6b59616.
 
+**Admit native source flow clocks arrays audit totals and parser limits.** Require native integer, unsigned-count and floating array dtypes, exact UTC grid, native resource controls, zero untraded flow and reconciled audit counts, source identities and clock bounds. No source archives or market records were read; all tests generate local CSV rows. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

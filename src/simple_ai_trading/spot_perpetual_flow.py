@@ -72,7 +72,16 @@ class FlowDay:
         return int(np.count_nonzero(self.aggregate_count))
 
     def validate(self, *, require_full_day: bool = True) -> None:
-        expected_rows = SECONDS_PER_DAY if require_full_day else self.rows
+        if type(require_full_day) is not bool:
+            raise ValueError("require_full_day must be a native boolean")
+        if (
+            type(self.symbol) is not str
+            or self.symbol not in FLOW_SYMBOLS
+            or type(self.market_type) is not str
+            or self.market_type not in FLOW_MARKET_TYPES
+        ):
+            raise ValueError("spot/perpetual flow stream identity differs")
+        start_ms, _ = _period_bounds_ms(self.period)
         arrays = (
             self.second_ms,
             self.open,
@@ -89,12 +98,35 @@ class FlowDay:
             self.squared_aggregate_quote_sum,
             self.last_trade_age_seconds,
         )
-        if self.rows != expected_rows or any(value.ndim != 1 for value in arrays):
+        expected_dtypes = (
+            np.int64,
+            *([np.float64] * 8),
+            np.uint32,
+            np.uint32,
+            np.float64,
+            np.float64,
+            np.uint32,
+        )
+        if any(
+            type(value) is not np.ndarray or value.ndim != 1 or value.dtype != dtype
+            for value, dtype in zip(arrays, expected_dtypes, strict=True)
+        ):
+            raise ValueError(
+                "spot/perpetual flow arrays have invalid native dimensions or dtypes"
+            )
+        expected_rows = SECONDS_PER_DAY if require_full_day else self.rows
+        if not 1 <= self.rows <= SECONDS_PER_DAY or self.rows != expected_rows:
             raise ValueError("spot/perpetual flow arrays have invalid dimensions")
         if any(len(value) != self.rows for value in arrays):
             raise ValueError("spot/perpetual flow arrays have different lengths")
-        if self.rows > 1 and np.any(np.diff(self.second_ms) != 1_000):
-            raise ValueError("spot/perpetual flow seconds are not contiguous")
+        if (
+            self.second_ms[0] != start_ms
+            or self.second_ms[-1] != start_ms + (self.rows - 1) * 1_000
+            or np.any(np.diff(self.second_ms) != 1_000)
+        ):
+            raise ValueError(
+                "spot/perpetual flow seconds differ from the contiguous UTC day"
+            )
         numeric = (
             self.base_volume,
             self.quote_volume,
@@ -142,14 +174,69 @@ class FlowDay:
             raise ValueError("traded seconds violate OHLC bounds")
         if np.any(self.last_trade_age_seconds[traded] != 0):
             raise ValueError("traded seconds have a nonzero last-trade age")
+        untraded = ~traded
+        if (
+            np.any(self.constituent_trade_count[untraded] != 0)
+            or any(np.any(value[untraded] != 0) for value in numeric)
+            or np.any(self.last_trade_age_seconds[untraded] == 0)
+        ):
+            raise ValueError("untraded seconds contain nonzero flow or invalid age")
+        audit = self.audit
+        if type(audit) is not FlowSourceAudit:
+            raise ValueError("spot/perpetual source audit must be a native record")
+        audit_counts = (
+            audit.source_rows,
+            audit.aggregate_trade_count,
+            audit.constituent_trade_count,
+            audit.first_aggregate_trade_id,
+            audit.last_aggregate_trade_id,
+            audit.aggregate_trade_id_gaps,
+            audit.constituent_trade_id_gaps,
+            audit.first_trade_time_ms,
+            audit.last_trade_time_ms,
+            audit.best_match_false_count,
+            audit.member_uncompressed_bytes,
+        )
+        traded_indices = np.flatnonzero(traded)
+        if (
+            any(
+                type(value) is not int or not 0 <= value < 2**64
+                for value in audit_counts
+            )
+            or audit.source_rows != audit.aggregate_trade_count
+            or audit.aggregate_trade_count
+            != int(self.aggregate_count.sum(dtype=np.uint64))
+            or audit.constituent_trade_count
+            != int(self.constituent_trade_count.sum(dtype=np.uint64))
+            or audit.last_aggregate_trade_id - audit.first_aggregate_trade_id + 1
+            != audit.aggregate_trade_count + audit.aggregate_trade_id_gaps
+            or not self.second_ms[traded_indices[0]]
+            <= audit.first_trade_time_ms
+            < self.second_ms[traded_indices[0]] + 1_000
+            or not self.second_ms[traded_indices[-1]]
+            <= audit.last_trade_time_ms
+            < self.second_ms[traded_indices[-1]] + 1_000
+            or audit.first_trade_time_ms > audit.last_trade_time_ms
+            or audit.best_match_false_count > audit.source_rows
+            or (self.market_type == "futures" and audit.best_match_false_count != 0)
+            or type(audit.header_present) is not bool
+            or type(audit.member_name) is not str
+            or audit.member_name != f"{self.symbol}-aggTrades-{self.period}.csv"
+            or not 0 < audit.member_uncompressed_bytes < 2**63
+        ):
+            raise ValueError(
+                "spot/perpetual source audit differs from the flow population"
+            )
         expected_hash = _flow_sha256(self)
         if self.flow_sha256 != expected_hash:
             raise ValueError("spot/perpetual flow fingerprint differs")
 
 
 def _period_bounds_ms(period: str) -> tuple[int, int]:
+    if type(period) is not str:
+        raise ValueError("flow period must be a native YYYY-MM-DD value")
     try:
-        parsed = date.fromisoformat(str(period))
+        parsed = date.fromisoformat(period)
     except ValueError as exc:
         raise ValueError("flow period must be a valid YYYY-MM-DD value") from exc
     if parsed.isoformat() != period:
@@ -159,6 +246,8 @@ def _period_bounds_ms(period: str) -> tuple[int, int]:
 
 
 def _normalize_market(symbol: str, market_type: str) -> tuple[str, str]:
+    if type(symbol) is not str or type(market_type) is not str:
+        raise ValueError("flow symbol and market type must be native strings")
     normalized_symbol = normalize_symbol(symbol, default="")
     normalized_market = str(market_type or "").strip().lower()
     if (
@@ -309,11 +398,14 @@ def aggregate_trade_zip(
 
     normalized_symbol, normalized_market = _normalize_market(symbol, market_type)
     day_start_ms, day_end_ms = _period_bounds_ms(period)
-    row_count = int(expected_seconds)
-    if not 1 <= row_count <= SECONDS_PER_DAY:
+    row_count = expected_seconds
+    if type(row_count) is not int or not 1 <= row_count <= SECONDS_PER_DAY:
         raise ValueError("expected_seconds is outside one UTC day")
-    if int(maximum_uncompressed_bytes) <= 0:
-        raise ValueError("maximum_uncompressed_bytes must be positive")
+    if (
+        type(maximum_uncompressed_bytes) is not int
+        or not 0 < maximum_uncompressed_bytes < 2**63
+    ):
+        raise ValueError("maximum_uncompressed_bytes must be a positive native integer")
     effective_end_ms = day_start_ms + row_count * 1_000
     second_ms = day_start_ms + np.arange(row_count, dtype=np.int64) * 1_000
     open_price = np.full(row_count, np.nan, dtype=np.float64)
@@ -348,7 +440,7 @@ def aggregate_trade_zip(
     with zipfile.ZipFile(Path(path)) as archive:
         member = _safe_member(
             archive,
-            maximum_uncompressed_bytes=int(maximum_uncompressed_bytes),
+            maximum_uncompressed_bytes=maximum_uncompressed_bytes,
             expected_member_name=f"{normalized_symbol}-aggTrades-{period}.csv",
         )
         member_name = member.filename
