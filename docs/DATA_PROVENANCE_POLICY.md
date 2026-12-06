@@ -1154,6 +1154,8 @@ non-finite selected labels and empty eligible populations.
 
 **Preserve occupied Round 72 ingestion evidence and primary terminal failures.** Refuse occupied final output before source access, publish completed and terminal reports with strict atomic no-clobber semantics, and retain previous completion progress. Preserve the originating failure or interruption even when secondary receipt publication fails. The generated fully stubbed ingestion and static contract evidence retains exact identity eff7d4287773ca648ca9074894e41163b7b2a8f78a310af3c41f6aff6643a278.
 
+**Admit exact native Round 72 ingestion backend resource and retry controls.** Validate native memory, thread, retry, heartbeat, timeout and uncompressed-size controls before source loading; reuse normalized values throughout. Exercise retry and final publication only with fully stubbed local source operations. The generated fully stubbed ingestion and static contract evidence retains exact identity 18b2e7de4526ab673ef2b7a025e24c6f25e015db6696ed14d8bf7db48b4a6ec3.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

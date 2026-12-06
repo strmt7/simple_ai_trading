@@ -188,8 +188,9 @@ def test_round72_ingestion_preserves_primary_failure_and_interrupt_exit_when_rec
     assert runner.main() == 130
 
 
+@pytest.mark.parametrize("retry", [False, True])
 def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_output(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, retry
 ):
     import json
     from contextlib import nullcontext
@@ -237,6 +238,8 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
     observed = []
 
     class Store:
+        attempts = 0
+
         def ingest_day(
             self,
             value,
@@ -248,6 +251,9 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
         ):
             assert value is day
             assert timeout_seconds == 2.5 and maximum_uncompressed_bytes == 2 * 1024**3
+            self.attempts += 1
+            if retry and self.attempts == 1:
+                raise runner.requests.RequestException("synthetic retry")
             progress("synthetic", 1, 1)
             return result
 
@@ -274,6 +280,7 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
         runner, "create_archive_http_session", lambda: nullcontext(object())
     )
     monkeypatch.setattr(runner, "progress_heartbeat", heartbeat)
+    monkeypatch.setattr(runner.time, "sleep", lambda delay: observed.append(delay))
     cli = [
         part
         for name, path in paths.items()
@@ -281,7 +288,7 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
     ]
     cli += [
         "--memory-limit",
-        "4GB",
+        " 4gb ",
         "--threads",
         "3",
         "--timeout",
@@ -291,14 +298,46 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
         "--maximum-uncompressed-gb",
         "2",
         "--network-retries",
-        "1",
+        "2" if retry else "1",
     ]
     args = runner.build_parser().parse_args(cli)
     report = runner.run(args)
     assert report["completed_days"] == 1 and report["status"] == "complete"
     assert report == json.loads(paths["output"].read_text(encoding="utf-8"))
-    assert observed == [2.5, 2.5, "CHECKPOINT"]
+    assert observed == (
+        [2.5, 2.0, 2.5, 2.5, "CHECKPOINT"] if retry else [2.5, 2.5, "CHECKPOINT"]
+    )
     assert paths["warehouse"].read_bytes() == b"synthetic warehouse"
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("memory_limit", True),
+        ("memory_limit", "0GB"),
+        ("threads", 8.0),
+        ("network_retries", "12"),
+        ("network_retries", True),
+        ("heartbeat_seconds", "30"),
+        ("timeout", float("nan")),
+        ("timeout", 901.0),
+        ("maximum_uncompressed_gb", 8.0),
+    ],
+)
+def test_round72_ingestion_requires_native_runtime_controls_before_any_source(
+    tmp_path, monkeypatch, name, value
+):
+    from tools import ingest_round72_spot_perpetual_corpus as runner
+
+    args = runner.build_parser().parse_args(["--output", str(tmp_path / "report.json")])
+    setattr(args, name, value)
+    monkeypatch.setattr(
+        runner,
+        "load_frozen_round72_contract",
+        lambda *args: pytest.fail("invalid control reached source loading"),
+    )
+    with pytest.raises(ValueError, match="runtime limits"):
+        runner.run(args)
 
 
 def test_round72_ingestion_distinct_paths_reach_source_admission(tmp_path, monkeypatch):

@@ -14,7 +14,11 @@ import time
 
 import requests
 
-from simple_ai_trading.microstructure_warehouse import create_archive_http_session
+from simple_ai_trading.array_contract import _finite_native_float64_number
+from simple_ai_trading.microstructure_warehouse import (
+    _MEMORY_LIMIT_PATTERN,
+    create_archive_http_session,
+)
 from simple_ai_trading.progress_heartbeat import progress_heartbeat
 from simple_ai_trading.spot_perpetual_corpus import (
     SpotPerpetualCorpusStore,
@@ -169,6 +173,46 @@ def _output_occupied(arguments: argparse.Namespace, output_path: Path) -> bool:
     return output_path.exists() or Path(arguments.output).is_symlink()
 
 
+def _admit_ingestion_controls(
+    arguments: argparse.Namespace,
+) -> tuple[str, int, int, float, float, int]:
+    """Admit native bounded ingestion controls without opening any sources.
+
+    Args:
+        arguments: Parsed memory, thread, retry, heartbeat, timeout and byte controls.
+
+    Returns:
+        Normalized memory limit, thread and retry counts, heartbeat and timeout
+        in seconds, and exact maximum uncompressed bytes.
+
+    Raises:
+        ValueError: A native runtime limit or registered memory string differs.
+    """
+    if (
+        type(arguments.memory_limit) is not str
+        or not _MEMORY_LIMIT_PATTERN.fullmatch(arguments.memory_limit.strip())
+        or type(arguments.threads) is not int
+        or not 1 <= arguments.threads <= 32
+        or type(arguments.network_retries) is not int
+        or not 1 <= arguments.network_retries <= 100
+        or not _finite_native_float64_number(arguments.heartbeat_seconds)
+        or not 1.0 <= arguments.heartbeat_seconds <= 300.0
+        or not _finite_native_float64_number(arguments.timeout)
+        or not 1.0 <= arguments.timeout <= 900.0
+        or type(arguments.maximum_uncompressed_gb) is not int
+        or not 1 <= arguments.maximum_uncompressed_gb <= 16
+    ):
+        raise ValueError("Round 72 ingestion runtime limits are invalid")
+    return (
+        arguments.memory_limit.strip().upper(),
+        arguments.threads,
+        arguments.network_retries,
+        float(arguments.heartbeat_seconds),
+        float(arguments.timeout),
+        arguments.maximum_uncompressed_gb * 1024**3,
+    )
+
+
 def run(arguments: argparse.Namespace) -> dict[str, object]:
     started_at_utc = datetime.now(UTC).isoformat()
     paths = _ingestion_paths(arguments)
@@ -187,14 +231,14 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
     ) = (paths[name] for name in _INGESTION_PATH_FIELDS)
     if _output_occupied(arguments, output_path):
         raise ValueError("Round 72 ingestion output destination is occupied")
-    if (
-        not 1 <= int(arguments.threads) <= 32
-        or not 1 <= int(arguments.network_retries) <= 100
-        or not 1.0 <= float(arguments.heartbeat_seconds) <= 300.0
-        or not 1.0 <= float(arguments.timeout) <= 900.0
-        or not 1 <= int(arguments.maximum_uncompressed_gb) <= 16
-    ):
-        raise ValueError("Round 72 ingestion runtime limits are invalid")
+    (
+        memory_limit,
+        threads,
+        retries,
+        heartbeat_seconds,
+        timeout_seconds,
+        maximum_uncompressed_bytes,
+    ) = _admit_ingestion_controls(arguments)
     contract = load_frozen_round72_contract(design_path, inventory_path)
     progress = ProgressWriter(progress_path)
     progress(
@@ -217,8 +261,8 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
         SpotPerpetualCorpusStore(
             warehouse_path,
             cache_root=cache_root,
-            memory_limit=str(arguments.memory_limit),
-            threads=int(arguments.threads),
+            memory_limit=memory_limit,
+            threads=threads,
         ) as store,
         create_archive_http_session() as session,
     ):
@@ -228,15 +272,15 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
                 period=day.period,
                 day_index=day_index,
                 total_days=len(contract.days),
-                interval_seconds=float(arguments.heartbeat_seconds),
+                interval_seconds=heartbeat_seconds,
             )
             result = None
-            for attempt in range(1, int(arguments.network_retries) + 1):
+            for attempt in range(1, retries + 1):
                 try:
                     with progress_heartbeat(
                         progress,
                         phase="spot_perpetual_day_ingestion",
-                        interval_seconds=float(arguments.heartbeat_seconds),
+                        interval_seconds=heartbeat_seconds,
                         details={
                             "period": day.period,
                             "day_index": day_index,
@@ -247,16 +291,14 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
                         result = store.ingest_day(
                             day,
                             inventory_sha256=contract.inventory_sha256,
-                            timeout_seconds=float(arguments.timeout),
-                            maximum_uncompressed_bytes=(
-                                int(arguments.maximum_uncompressed_gb) * 1024**3
-                            ),
+                            timeout_seconds=timeout_seconds,
+                            maximum_uncompressed_bytes=maximum_uncompressed_bytes,
                             session=session,
                             progress=throttle,
                         )
                     break
                 except requests.RequestException as exc:
-                    if attempt >= int(arguments.network_retries):
+                    if attempt >= retries:
                         raise
                     delay = min(300.0, float(2 ** min(attempt, 8)))
                     progress(
@@ -307,7 +349,7 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
         with progress_heartbeat(
             progress,
             phase="spot_perpetual_corpus_certification",
-            interval_seconds=float(arguments.heartbeat_seconds),
+            interval_seconds=heartbeat_seconds,
             details={
                 "days": len(contract.days),
                 "expected_flow_rows": contract.expected_rows,

@@ -13378,3 +13378,24 @@ All 18 changed executable source lines had coverage, and all
 | Source distribution | `cc72b7c01f20043ecd2a47b163073bfe989ab82bbe2b3aefa80c7eb20588c86d` |
 | Wheel built from source distribution | `57dc67fb5f835332f8b9ce2b7b4d9cd8559fc5428fcd62e6afedfc9fc0600092` |
 | Synthetic software-only parity receipt | `0b26722da6eb91fb3c79abe575e4b20ae991b4789893c2636ced1de7d6594c92` |
+
+## Admit exact native Round 72 ingestion backend resource and retry controls
+
+Validate native memory, thread, retry, heartbeat, timeout and uncompressed-size controls before source loading; reuse normalized values throughout. Exercise retry and final publication only with fully stubbed local source operations. The generated fully stubbed ingestion and static contract evidence retains exact identity 18b2e7de4526ab673ef2b7a025e24c6f25e015db6696ed14d8bf7db48b4a6ec3.
+
+The prior source failed 7 of 9 selected regressions. Source passed
+all 963 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 417 supported cases without failures, skips or errors.
+All 9 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `c1a4f6a569446cab1e9feb62f364c654f023b86231bc079eb5d276ce73ea2f4d` |
+| Locked base JUnit | `ce6db70cfe5c94206747c7c106f7f22a75b4c5b9099f9645deb9a0d67947ae7a` |
+| Installed base wheel JUnit | `4802334eed0cd9f6b7add3c41683cfca36b0ee36e5c8873cfe4e3ad953f7a6d7` |
+| Prior-source regression JUnit | `bfe1152b2b00887c3de13dc58b8b2471943197479ce13c1b6b9348d7f2e8cc0a` |
+| Source distribution | `10ca0184165bba4db1eba659b0468b301a57fdd51bd81e21daf5014d8a1c0dbe` |
+| Wheel built from source distribution | `816e8f652a5d05483e9fec03a587e5a8d38a6377f5b5f2d0b182721b5ef31ca5` |
+| Synthetic software-only parity receipt | `330bcf0e113097c865c55493592f1ab4bf4e8fb1f37ca47693153b297fbc342b` |
