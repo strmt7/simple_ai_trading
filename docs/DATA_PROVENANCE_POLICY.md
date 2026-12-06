@@ -1236,6 +1236,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind archive transfer bytes to the retained object-version headers.** Verify the exact registered archive ETag and Last-Modified headers on downloaded source objects, while verified retained cache identity remains source-hash and size bound. Both standalone corpus paths pass their original object metadata. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 931c51853c4aac533b4f8be2cc03a0eceb145afff7fc03ff054e31f697b14f98.
 
+**Preserve native owned writer-lock and serialized stale-recovery identities.** Admit bounded strict native local writer receipts; preserve active, changed or unverified lock evidence. Serialize verified same-host stale recovery and release only an owned local name, keeping primary failures and cleanup diagnostics. Generated local lock states exercise all paths. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity af7f1909eddeb00f4602e2fac1572e3a992c990394c5fc3e8330ecd9e4f5347d.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

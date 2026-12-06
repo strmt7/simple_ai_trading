@@ -2036,3 +2036,243 @@ def test_archive_response_version_binds_generated_object_headers_before_transfer
         **options,
     ) == (len(payload), digest)
     assert target.read_bytes() == payload
+
+
+def test_warehouse_lock_native_rejects_unverified_receipt_without_interpreting_or_replacing(
+    tmp_path, monkeypatch
+):
+    import json
+    import socket
+
+    path = tmp_path / "warehouse.writer.lock"
+    monkeypatch.setattr(
+        warehouse_module,
+        "_pid_is_running",
+        lambda pid: pytest.fail("unverified pid used"),
+    )
+    payloads = (
+        b"x" * 501,
+        json.dumps(
+            {"pid": True, "host": socket.gethostname(), "started_at_ms": 0}
+        ).encode(),
+        b'{"pid":1,"pid":2,"host":"generated","started_at_ms":0}',
+    )
+    for payload in payloads:
+        path.write_bytes(payload)
+        with pytest.raises(RuntimeError, match="unverified"):
+            with warehouse_module._exclusive_operation_lock(path):
+                pytest.fail("unverified lock acquired")
+        assert path.read_bytes() == payload
+
+
+def test_warehouse_lock_native_recovers_verified_stale_receipt_and_preserves_recovery_guard(
+    tmp_path, monkeypatch
+):
+    import json
+    import socket
+    from types import SimpleNamespace
+
+    path = tmp_path / "warehouse.writer.lock"
+    payload = json.dumps(
+        {"pid": 42, "host": socket.gethostname(), "started_at_ms": 0}
+    ).encode()
+    path.write_bytes(payload)
+    monkeypatch.setattr(
+        warehouse_module,
+        "time",
+        SimpleNamespace(time=lambda: 100.0, time_ns=lambda: 100000000000),
+    )
+    monkeypatch.setattr(warehouse_module, "_pid_is_running", lambda pid: False)
+    guard = path.with_name(path.name + ".recovery")
+    guard.write_bytes(b"other recovery")
+    with pytest.raises(RuntimeError, match="could not recover"):
+        with warehouse_module._exclusive_operation_lock(path):
+            pytest.fail("competing recovery bypassed")
+    assert path.read_bytes() == payload and guard.read_bytes() == b"other recovery"
+    guard.unlink()
+    with warehouse_module._exclusive_operation_lock(path):
+        assert path.is_file() and not guard.exists()
+        stale = tuple(tmp_path.glob("*.stale-*"))
+        assert len(stale) == 1 and stale[0].read_bytes() == payload
+    assert not path.exists()
+
+
+def test_warehouse_lock_native_does_not_remove_a_different_owned_name_on_release(
+    tmp_path,
+):
+    path = tmp_path / "warehouse.writer.lock"
+    with warehouse_module._exclusive_operation_lock(path):
+        path.rename(tmp_path / "original.lock")
+        path.write_bytes(b"different local owner")
+    assert path.read_bytes() == b"different local owner"
+
+
+def test_warehouse_lock_native_preserves_primary_error_on_cleanup_failure(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "warehouse.writer.lock"
+    original = warehouse_module._unlink_owned_lock
+
+    def reject(candidate, identity):
+        raise OSError("synthetic cleanup failure")
+
+    monkeypatch.setattr(warehouse_module, "_unlink_owned_lock", reject)
+    with pytest.raises(ValueError, match="primary") as caught:
+        with warehouse_module._exclusive_operation_lock(path):
+            raise ValueError("primary generated failure")
+    assert "synthetic cleanup failure" in caught.value.__notes__[0]
+    monkeypatch.setattr(warehouse_module, "_unlink_owned_lock", original)
+    path.unlink()
+
+
+def test_warehouse_lock_native_active_and_changed_receipts_remain_untouched(
+    tmp_path, monkeypatch
+):
+    import json
+    import socket
+    from types import SimpleNamespace
+
+    path = tmp_path / "warehouse.writer.lock"
+    payload = json.dumps(
+        {"pid": 42, "host": socket.gethostname(), "started_at_ms": 0}
+    ).encode()
+    path.write_bytes(payload)
+    monkeypatch.setattr(
+        warehouse_module,
+        "time",
+        SimpleNamespace(time=lambda: 100.0, time_ns=lambda: 100000000000),
+    )
+    monkeypatch.setattr(warehouse_module, "_pid_is_running", lambda pid: True)
+    with pytest.raises(RuntimeError, match="already active"):
+        with warehouse_module._exclusive_operation_lock(path):
+            pytest.fail("active receipt acquired")
+    assert path.read_bytes() == payload
+    original = warehouse_module._read_writer_lock
+    calls = []
+
+    def changed(candidate):
+        value, identity = original(candidate)
+        calls.append(True)
+        if len(calls) > 1:
+            return value, (identity[0], identity[1] + 1)
+        return value, identity
+
+    monkeypatch.setattr(warehouse_module, "_pid_is_running", lambda pid: False)
+    monkeypatch.setattr(warehouse_module, "_read_writer_lock", changed)
+    with pytest.raises(RuntimeError, match="could not recover"):
+        with warehouse_module._exclusive_operation_lock(path):
+            pytest.fail("changed receipt acquired")
+    assert (
+        path.read_bytes() == payload
+        and not path.with_name(path.name + ".recovery").exists()
+    )
+
+
+def test_warehouse_lock_native_recovery_guard_failure_leaves_verified_stale_receipt(
+    tmp_path, monkeypatch
+):
+    import json
+    import socket
+    from types import SimpleNamespace
+
+    path = tmp_path / "warehouse.writer.lock"
+    payload = json.dumps(
+        {"pid": 42, "host": socket.gethostname(), "started_at_ms": 0}
+    ).encode()
+    path.write_bytes(payload)
+    monkeypatch.setattr(
+        warehouse_module,
+        "time",
+        SimpleNamespace(time=lambda: 100.0, time_ns=lambda: 100000000000),
+    )
+    monkeypatch.setattr(warehouse_module, "_pid_is_running", lambda pid: False)
+    original = warehouse_module._unlink_owned_lock
+
+    def reject(candidate, identity):
+        if candidate.name.endswith(".recovery"):
+            raise OSError("synthetic owned guard cleanup failure")
+        original(candidate, identity)
+
+    monkeypatch.setattr(warehouse_module, "_unlink_owned_lock", reject)
+    with pytest.raises(RuntimeError, match="could not recover"):
+        with warehouse_module._exclusive_operation_lock(path):
+            pytest.fail("failed guard cleanup acquired")
+    assert not path.exists()
+    assert tuple(tmp_path.glob("*.stale-*"))[0].read_bytes() == payload
+    assert path.with_name(path.name + ".recovery").exists()
+
+
+def test_warehouse_lock_native_symlink_missing_and_cleanup_error_are_fail_closed(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "warehouse.writer.lock"
+    unrelated = tmp_path / "unrelated.txt"
+    unrelated.write_bytes(b"generated unrelated evidence")
+    try:
+        path.symlink_to(unrelated)
+    except OSError as exc:
+        pytest.skip(f"symlink creation unavailable: {exc}")
+    with pytest.raises(RuntimeError, match="unverified"):
+        with warehouse_module._exclusive_operation_lock(path):
+            pytest.fail("symlink acquired")
+    assert unrelated.read_bytes() == b"generated unrelated evidence"
+    path.unlink()
+    with warehouse_module._exclusive_operation_lock(path):
+        path.unlink()
+    assert not path.exists()
+
+    def reject(candidate, identity):
+        raise OSError("synthetic owned cleanup failure")
+
+    monkeypatch.setattr(warehouse_module, "_unlink_owned_lock", reject)
+    with pytest.raises(OSError, match="owned cleanup failure"):
+        with warehouse_module._exclusive_operation_lock(path):
+            pass
+    path.unlink()
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_warehouse_lock_native_recovery_cleanup_keeps_primary_diagnostics(
+    tmp_path, monkeypatch, changed
+):
+    import json
+    import socket
+    from types import SimpleNamespace
+
+    path = tmp_path / "warehouse.writer.lock"
+    payload = json.dumps(
+        {"pid": 42, "host": socket.gethostname(), "started_at_ms": 0}
+    ).encode()
+    path.write_bytes(payload)
+    monkeypatch.setattr(
+        warehouse_module,
+        "time",
+        SimpleNamespace(time=lambda: 100.0, time_ns=lambda: 100000000000),
+    )
+    monkeypatch.setattr(warehouse_module, "_pid_is_running", lambda pid: False)
+    original = warehouse_module._read_writer_lock
+    calls = []
+
+    def observed(candidate):
+        value, identity = original(candidate)
+        calls.append(True)
+        if changed and len(calls) > 1:
+            return value, (identity[0], identity[1] + 1)
+        return value, identity
+
+    def reject(candidate, identity):
+        raise OSError("generated cleanup discrepancy")
+
+    monkeypatch.setattr(warehouse_module, "_read_writer_lock", observed)
+    monkeypatch.setattr(warehouse_module, "_unlink_owned_lock", reject)
+    with pytest.raises(RuntimeError, match="could not recover") as caught:
+        with warehouse_module._exclusive_operation_lock(path):
+            pytest.fail("failed recovery acquired ownership")
+    if changed:
+        assert (
+            "Stale recovery guard cleanup failed" in caught.value.__cause__.__notes__[0]
+        )
+        assert path.read_bytes() == payload
+    else:
+        assert "New writer lock cleanup failed" in caught.value.__cause__.__notes__[0]
+        assert tuple(tmp_path.glob("*.stale-*"))[0].read_bytes() == payload

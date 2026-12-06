@@ -25,7 +25,7 @@ from urllib3.util.retry import Retry
 
 from .assets import is_supported_major_symbol, normalize_symbol
 from .binance_archive import archive_file_url
-from .json_contract import _is_native_sha256
+from .json_contract import _is_native_sha256, decode_strict_json
 from .microstructure_validation import nonnegative_native_integer
 from .storage import _atomic_file_descriptor
 
@@ -604,6 +604,97 @@ def _extract_member(path: Path, member: zipfile.ZipInfo, destination: Path) -> N
         raise
 
 
+def _lock_file_identity(stat_result: os.stat_result) -> tuple[int, int]:
+    return stat_result.st_dev, stat_result.st_ino
+
+
+def _unlink_owned_lock(path: Path, identity: tuple[int, int]) -> None:
+    """Remove only a lock name still referring to this operation's file."""
+    try:
+        current = _lock_file_identity(path.stat(follow_symlinks=False))
+    except FileNotFoundError:
+        return
+    if current == identity:
+        path.unlink()
+
+
+def _read_writer_lock(path: Path) -> tuple[dict[str, object], tuple[int, int]]:
+    """Read a bounded native lock receipt without interpreting ambiguous fields."""
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("writer lock is not a regular local file")
+    with path.open("rb") as handle:
+        before = os.fstat(handle.fileno())
+        raw = handle.read(501)
+        after = os.fstat(handle.fileno())
+    identity = _lock_file_identity(before)
+    current = path.stat(follow_symlinks=False)
+    if len(raw) > 500 or any(
+        _lock_file_identity(item) != identity
+        or item.st_size != len(raw)
+        or item.st_mtime_ns != before.st_mtime_ns
+        for item in (before, after, current)
+    ):
+        raise ValueError("writer lock evidence is oversized or changed")
+    value = decode_strict_json(raw.decode("utf-8"))
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"pid", "host", "started_at_ms"}
+        or type(value["pid"]) is not int
+        or not 0 < value["pid"] < 2**31
+        or type(value["host"]) is not str
+        or not value["host"]
+        or type(value["started_at_ms"]) is not int
+        or not 0 <= value["started_at_ms"] < 2**63
+    ):
+        raise ValueError("writer lock native receipt differs")
+    return value, identity
+
+
+def _recover_stale_writer_lock(
+    lock_path: Path,
+    *,
+    identity: tuple[int, int],
+    expected: dict[str, object],
+) -> int:
+    """Serialize stale recovery while preserving competing lock identities."""
+    recovery = lock_path.with_name(f"{lock_path.name}.recovery")
+    guard = os.open(recovery, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    guard_identity = _lock_file_identity(os.fstat(guard))
+    descriptor: int | None = None
+    body_error: BaseException | None = None
+    try:
+        current, current_identity = _read_writer_lock(lock_path)
+        if current != expected or current_identity != identity:
+            raise RuntimeError("writer lock changed before stale recovery")
+        stale = lock_path.with_name(
+            f"{lock_path.name}.stale-{time.time_ns()}-{os.getpid()}"
+        )
+        lock_path.rename(stale)
+        descriptor = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except BaseException as error:
+        body_error = error
+        raise
+    finally:
+        try:
+            os.close(guard)
+            _unlink_owned_lock(recovery, guard_identity)
+        except OSError as cleanup_error:
+            if descriptor is not None:
+                try:
+                    owned = _lock_file_identity(os.fstat(descriptor))
+                    os.close(descriptor)
+                    _unlink_owned_lock(lock_path, owned)
+                except OSError as secondary:
+                    cleanup_error.add_note(
+                        f"New writer lock cleanup failed: {secondary}"
+                    )
+            if body_error is None:
+                raise
+            body_error.add_note(f"Stale recovery guard cleanup failed: {cleanup_error}")
+    assert descriptor is not None
+    return descriptor
+
+
 @contextmanager
 def _exclusive_operation_lock(lock_path: Path) -> Iterator[None]:
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -618,44 +709,46 @@ def _exclusive_operation_lock(lock_path: Path) -> Iterator[None]:
     try:
         descriptor = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError as exc:
-        detail = lock_path.read_text(encoding="utf-8", errors="replace")[:500]
         try:
-            existing = json.loads(detail)
-            existing_pid = int(existing.get("pid", 0))
-            existing_host = str(existing.get("host", ""))
-            started_at_ms = int(existing.get("started_at_ms", 0))
-        except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
-            existing_pid = 0
-            existing_host = ""
-            started_at_ms = 0
-        age_ms = int(time.time() * 1000) - started_at_ms
+            existing, identity = _read_writer_lock(lock_path)
+        except (OSError, UnicodeError, ValueError, RecursionError) as invalid:
+            raise RuntimeError(
+                "tick warehouse writer lock has unverified local evidence"
+            ) from invalid
+        age_ms = int(time.time() * 1000) - existing["started_at_ms"]
         if (
-            existing_host == socket.gethostname()
-            and existing_pid > 0
+            existing["host"] == socket.gethostname()
             and age_ms >= 30_000
-            and not _pid_is_running(existing_pid)
+            and not _pid_is_running(existing["pid"])
         ):
-            stale = lock_path.with_name(f"{lock_path.name}.stale-{int(time.time())}")
             try:
-                lock_path.replace(stale)
-                descriptor = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            except OSError as recovery_exc:
+                descriptor = _recover_stale_writer_lock(
+                    lock_path, identity=identity, expected=existing
+                )
+            except (OSError, RuntimeError, ValueError) as recovery_exc:
                 raise RuntimeError(
-                    f"could not recover stale tick warehouse writer lock: {detail}"
+                    "could not recover verified stale tick warehouse writer lock"
                 ) from recovery_exc
         else:
-            raise RuntimeError(f"tick warehouse writer is already active: {detail}") from exc
+            raise RuntimeError("tick warehouse writer is already active") from exc
+    identity = _lock_file_identity(os.fstat(descriptor))
+    body_error: BaseException | None = None
     try:
         with os.fdopen(descriptor, "wb") as handle:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
         yield
+    except BaseException as error:
+        body_error = error
+        raise
     finally:
         try:
-            lock_path.unlink()
-        except OSError:
-            pass
+            _unlink_owned_lock(lock_path, identity)
+        except OSError as cleanup_error:
+            if body_error is None:
+                raise
+            body_error.add_note(f"Owned warehouse lock cleanup failed: {cleanup_error}")
 
 
 def _pid_is_running(pid: int) -> bool:
