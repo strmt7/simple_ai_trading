@@ -3,26 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 import hashlib
-import json
 import math
 from typing import Mapping, Sequence
+
+from .json_contract import canonical_json_sha256 as _canonical_sha256
 
 
 Scalar = bool | float | int | str
 EXPERIMENT_DESIGN_CONTRACT = "causal-multi-fidelity-model-experiment-v1"
-
-
-def _canonical_sha256(value: object) -> str:
-    encoded = json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    ).encode("ascii")
-    return hashlib.sha256(encoded).hexdigest()
 
 
 def _uniform(seed: int, *parts: object) -> float:
@@ -348,13 +338,12 @@ class ExperimentWindow:
 
 def _contiguous_windows(periods: Sequence[str], window_days: int) -> list[tuple[date, date]]:
     parsed = sorted({datetime.strptime(value, "%Y-%m-%d").date() for value in periods})
-    available = set(parsed)
-    output: list[tuple[date, date]] = []
-    for first in parsed:
-        last = first + timedelta(days=window_days - 1)
-        if all(first + timedelta(days=offset) in available for offset in range(window_days)):
-            output.append((first, last))
-    return output
+    offset = window_days - 1
+    return [
+        (parsed[index], parsed[index + offset])
+        for index in range(len(parsed) - offset)
+        if (parsed[index + offset] - parsed[index]).days == offset
+    ]
 
 
 def plan_calendar_windows(
@@ -374,32 +363,29 @@ def plan_calendar_windows(
     for symbol in sorted(periods_by_symbol):
         possibilities = _contiguous_windows(periods_by_symbol[symbol], days)
         if len(possibilities) < count:
-            raise ValueError(f"{symbol} has too few contiguous periods for the requested windows")
-        remaining = list(possibilities)
+            raise ValueError(
+                f"{symbol} has too few contiguous periods for the requested windows"
+            )
         selected: list[tuple[date, date]] = []
+        denominator = max(1, len(possibilities) - 1)
         for slot in range(count):
             target = (slot + 0.5) / count
-            denominator = max(1, len(possibilities) - 1)
-            ranked = sorted(
-                remaining,
-                key=lambda value: (
-                    abs(possibilities.index(value) / denominator - target),
-                    _uniform(seed, symbol, slot, value[0].isoformat()),
-                    value[0],
-                ),
-            )
-            chosen = next(
+            chosen = min(
                 (
-                    value
-                    for value in ranked
+                    (index, value)
+                    for index, value in enumerate(possibilities)
                     if all(value[1] < prior[0] or value[0] > prior[1] for prior in selected)
                 ),
-                None,
+                key=lambda item: (
+                    abs(item[0] / denominator - target),
+                    _uniform(seed, symbol, slot, item[1][0].isoformat()),
+                    item[1][0],
+                ),
+                default=None,
             )
             if chosen is None:
                 raise ValueError(f"{symbol} cannot supply {count} non-overlapping windows")
-            selected.append(chosen)
-            remaining.remove(chosen)
+            selected.append(chosen[1])
         for first, last in sorted(selected):
             identity = {
                 "contract": EXPERIMENT_DESIGN_CONTRACT,

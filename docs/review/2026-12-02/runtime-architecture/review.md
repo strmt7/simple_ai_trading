@@ -12121,3 +12121,24 @@ All 31 changed executable application lines had coverage, and all
 | Source distribution | `0ab6abeac18484e737e0dd2d70cef108fca61a335c2575bbc53ab4f6a83fe59e` |
 | Wheel built from source distribution | `495981e8b89be09a51f37b696447082778f89adac32ea7ebc284a28f782e763f` |
 | Synthetic software-only parity receipt | `26e7138743c8d6a893da0f4698b3bb0197eefe51e25c2cbbdbc2fff0cb040bc3` |
+
+## Select exact experiment calendar windows with linear candidate indexing
+
+Use the endpoint difference of a sorted unique date sequence to identify complete contiguous windows without repeated date-range scans. Select each non-overlapping candidate by its original space-filling key and deterministic hash tie-break using one minimum traversal, eliminating repeated linear index searches and full sorting. Handle calendar-end bounds without constructing an out-of-range date and reuse canonical JSON fingerprints. Preserve exact ordinary generated design and window identities. Generated deterministic experiment calendar window evidence retains exact digest 805253c470be232856d1412ad88d947c8f3d4e879c59c23ecb9a55133d475c01. Three software-only samples per implementation on 3,500 generated rows: calendar median 1417.903 to 500.444 ms, traced peak 1,431,099 to 822,192 bytes.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 555 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 297 supported cases without failures, skips or errors.
+All 8 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `2988691a01aaa34a377175a8a587d4487e64bc98a927ede7f990b6260b405bc2` |
+| Locked base JUnit | `d6852afeed206846c8f201dd26a3bed9fa2b4708982f9b7067fbf2c398cc708a` |
+| Installed base wheel JUnit | `f9809e2a94689c063008af0570cc48bdb6ca577e9aa80aaf5a6b8175b08dec7f` |
+| Prior-source regression JUnit | `6b7e423dd1bc269c709ebfac00c2c82fb503e11d4aee701a3ed13924d5ca7d56` |
+| Source distribution | `9a9985be23fabbd339451990421896a57da591300c996932f6cb50d4345a0854` |
+| Wheel built from source distribution | `1402c0e8c21df2489dc7b6df070b85f761628e72c0cbd8363a0bae4de3592416` |
+| Synthetic software-only parity receipt | `ddc2d5b81a0e26854256e80a503d660975b56243463898264f680fcd5adcac76` |

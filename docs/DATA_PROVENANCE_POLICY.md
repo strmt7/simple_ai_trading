@@ -1042,6 +1042,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share exact tape depth build and slice causal source intervals.** Share the exact integer entry-delay ceiling and causal warehouse prior-reference query between planning, feature builds and prefetched slices. Admit UTC coverage and derived interval bounds before querying a prior reference; require exact whole-second native warehouse source clocks and a retained reference within the requested historical bound. Preserve ordinary source and plan fingerprints. The ordinary generated causal source bounds and fold plan evidence retains exact identity ba0272e779db1a9a97646f7b558d0dab08241bbbe89d114b79956b57ec502038.
 
+**Select exact experiment calendar windows with linear candidate indexing.** Use the endpoint difference of a sorted unique date sequence to identify complete contiguous windows without repeated date-range scans. Select each non-overlapping candidate by its original space-filling key and deterministic hash tie-break using one minimum traversal, eliminating repeated linear index searches and full sorting. Handle calendar-end bounds without constructing an out-of-range date and reuse canonical JSON fingerprints. Preserve exact ordinary generated design and window identities. Generated deterministic experiment calendar window evidence retains exact digest 805253c470be232856d1412ad88d947c8f3d4e879c59c23ecb9a55133d475c01. Three software-only samples per implementation on 3,500 generated rows: calendar median 1417.903 to 500.444 ms, traced peak 1,431,099 to 822,192 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

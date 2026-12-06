@@ -1124,3 +1124,16 @@ output and compare the persisted exact configuration.
 
 [Python 3.14 typing](https://docs.python.org/3.14/library/typing.html#typing.TypedDict) ·
 [Python 3.14 built-in types](https://docs.python.org/3.14/library/stdtypes.html#mapping-types-dict)
+
+## Exact contiguous calendar windows and deterministic minimum selection, reviewed 2026-12-06
+
+Python date subtraction yields an exact timedelta without constructing
+a destination date beyond the representable calendar. For sorted unique
+dates, a fixed endpoint distance proves that all intervening dates are
+present. The documented minimum operation chooses the first occurrence
+of an equal key, matching the earlier first sorted result. Preserve the
+original space-filling score, hash tie-break and output order in synthetic
+parity and software-only timing comparisons.
+
+[Python 3.14 date arithmetic](https://docs.python.org/3.14/library/datetime.html#date-objects) ·
+[Python 3.14 min](https://docs.python.org/3.14/library/functions.html#min)

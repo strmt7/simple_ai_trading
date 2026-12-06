@@ -262,3 +262,52 @@ def test_default_fidelity_stages_preserve_risk_order_without_authority() -> None
         < aggressive[index].maximum_drawdown_bps
         for index in range(4)
     )
+
+
+def test_calendar_window_planner_preserves_gaps_and_duplicate_periods():
+    from simple_ai_trading.model_experiment import _contiguous_windows
+
+    first = date(2020, 1, 1)
+    periods = [
+        (first + timedelta(days=offset)).isoformat()
+        for offset in (8, 2, 1, 0, 1, 9, 10, 11, 20)
+    ]
+    expected = [(0, 2), (8, 10), (9, 11)]
+    assert _contiguous_windows(periods, 3) == [
+        (first + timedelta(days=left), first + timedelta(days=right))
+        for left, right in expected
+    ]
+    windows = plan_calendar_windows(
+        {"BTCUSDT": periods}, window_days=3, windows_per_symbol=2, seed=19
+    )
+    assert [(item.first_period, item.last_period) for item in windows] == [
+        ("2020-01-01", "2020-01-03"),
+        ("2020-01-09", "2020-01-11"),
+    ]
+
+
+def test_calendar_window_planner_handles_unrepresentable_candidate_end():
+    from simple_ai_trading.model_experiment import _contiguous_windows
+
+    periods = ("9999-12-30", "9999-12-31")
+    assert _contiguous_windows(periods, 2) == [(date(9999, 12, 30), date.max)]
+    assert _contiguous_windows(periods, 10**20) == []
+    with pytest.raises(ValueError, match="too few contiguous periods"):
+        plan_calendar_windows(
+            {"BTCUSDT": periods}, window_days=3, windows_per_symbol=1, seed=1
+        )
+
+
+def test_calendar_window_planner_rejects_insufficient_nonoverlap():
+    periods = ("2020-01-01", "2020-01-02", "2020-01-03")
+    with pytest.raises(ValueError, match="cannot supply 2 non-overlapping windows"):
+        plan_calendar_windows(
+            {"BTCUSDT": periods}, window_days=2, windows_per_symbol=2, seed=1
+        )
+
+
+def test_experiment_evidence_uses_shared_exact_canonical_fingerprint():
+    from simple_ai_trading.json_contract import canonical_json_sha256
+    from simple_ai_trading.model_experiment import _canonical_sha256
+
+    assert _canonical_sha256 is canonical_json_sha256
