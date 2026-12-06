@@ -1202,3 +1202,13 @@ validation verifies retained arithmetic and aligned populations, not
 whether the underlying exchange records were independently reconstructed.
 
 [SciPy permutation test](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html)
+
+## Ordered native UTC-month row spans, reviewed 2026-12-06
+
+NumPy 2.2 documents binary search for insertion points in sorted arrays.
+After native source and contiguous eligible month admission, exact left
+and right calendar bounds identify the original chronological role
+rows without scanning the complete population for each fold. Preserve
+row order, empty-span behavior, model artifacts and report identities.
+
+[NumPy 2.2 searchsorted](https://numpy.org/doc/2.2/reference/generated/numpy.searchsorted.html)

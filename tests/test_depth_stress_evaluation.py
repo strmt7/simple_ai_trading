@@ -416,3 +416,25 @@ def test_depth_gate_requires_registered_report_population_and_symbol_order():
     ]
     with pytest.raises(ValueError, match="symbol report identity"):
         finalize_depth_stress_gate([reports[1], reports[0], reports[2]])
+
+
+def test_depth_month_row_index_uses_ordered_native_span_without_population_mask(
+    monkeypatch,
+):
+    from simple_ai_trading import depth_stress_evaluation as evaluation
+
+    values = np.repeat(np.arange(600, 620, dtype=np.int64), np.arange(20) + 1)
+    spans = [
+        np.arange(603, 610),
+        np.asarray([600]),
+        np.asarray([619]),
+        np.asarray([629]),
+    ]
+    expected = [np.flatnonzero(np.isin(values, span)) for span in spans]
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("ordered month span used a full-population mask")
+
+    monkeypatch.setattr(np, "isin", unexpected)
+    for span, rows in zip(spans, expected, strict=True):
+        np.testing.assert_array_equal(evaluation._month_rows(values, span), rows)

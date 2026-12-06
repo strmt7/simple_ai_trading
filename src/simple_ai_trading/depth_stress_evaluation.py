@@ -61,7 +61,18 @@ def _model_evidence(artifact: DepthStressModelArtifact) -> dict[str, object]:
 
 
 def _month_rows(values: np.ndarray, months: np.ndarray) -> np.ndarray:
-    return np.flatnonzero(np.isin(values, months, assume_unique=False))
+    """Locate exact chronological rows for one admitted contiguous month span.
+
+    Args:
+        values: Native ordered UTC month ordinals for the full source population.
+        months: Nonempty contiguous native month span.
+
+    Returns:
+        Ordered int64 row indexes whose month belongs to the span.
+    """
+    start = np.searchsorted(values, months[0], side="left")
+    end = np.searchsorted(values, months[-1], side="right")
+    return np.arange(start, end, dtype=np.int64)
 
 
 def _validate_inputs(
@@ -196,8 +207,12 @@ def evaluate_depth_stress_symbol(
             pre_states = panel_states[examples.pre_index]
             post_states = panel_states[examples.post_index]
             train_rows = _month_rows(examples.month_ordinal, training_months)
-            tuning_rows = np.flatnonzero(examples.month_ordinal == tuning_month)
-            test_rows = np.flatnonzero(examples.month_ordinal == test_month)
+            tuning_rows = _month_rows(
+                examples.month_ordinal, eligible_months[test_offset - 1 : test_offset]
+            )
+            test_rows = _month_rows(
+                examples.month_ordinal, eligible_months[test_offset : test_offset + 1]
+            )
             if len(train_rows) < 90 or len(tuning_rows) < 30 or len(test_rows) < 30:
                 raise ValueError(
                     f"{panel.symbol} {horizon}s {utc_month_label(test_month)} "
