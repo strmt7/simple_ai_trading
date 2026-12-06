@@ -666,3 +666,60 @@ def test_btc_history_native_listings_reject_nonrecord_duplicate_and_invalid_popu
     )
     assert selected["range"]["day_count"] == 1
     assert selected["days"][0]["archives"][0]["expected_bytes"] == spot.size_bytes
+
+
+@pytest.mark.parametrize(
+    "kind", ["same", "hardlink", "wal", "lock", "cache_child", "cache_file", "symlink"]
+)
+def test_history_paths_protect_source_database_companions_and_cache(tmp_path, kind):
+    import os
+
+    inventory = tmp_path / "inventory.json"
+    database = tmp_path / "warehouse.duckdb"
+    cache = tmp_path / "cache"
+    output = tmp_path / "status.json"
+    inventory.write_bytes(b"synthetic-source")
+    database.write_bytes(b"synthetic-database")
+    if kind == "same":
+        output = inventory
+    elif kind == "hardlink":
+        os.link(database, output)
+    elif kind == "wal":
+        output = database.with_name(database.name + ".wal")
+    elif kind == "lock":
+        output = database.with_name(database.name + ".writer.lock")
+    elif kind == "cache_child":
+        output = cache / "status.json"
+    elif kind == "symlink":
+        try:
+            output.symlink_to(inventory)
+        except OSError as exc:
+            pytest.skip(f"symlink creation unavailable: {exc}")
+    else:
+        cache.write_bytes(b"not-a-directory")
+    with pytest.raises(ValueError):
+        _validate_status_destination(
+            output=output, inventory=inventory, database=database, cache_root=cache
+        )
+    assert inventory.read_bytes() == b"synthetic-source"
+    assert database.read_bytes() == b"synthetic-database"
+
+
+def test_history_atomic_writer_reuses_synced_shared_bytes_and_retains_prior_on_failure(
+    tmp_path, monkeypatch
+):
+    from tools import ingest_polymarket_btc_history as runner
+
+    output = tmp_path / "status.json"
+    output.write_bytes(b"prior")
+    observed = []
+
+    def reject(path, payload):
+        observed.append((path, payload))
+        raise OSError("synthetic write failure")
+
+    monkeypatch.setattr(runner, "write_bytes_atomic", reject, raising=False)
+    with pytest.raises(OSError, match="synthetic write failure"):
+        runner._write_status_artifact(output, {"count": 1})
+    assert observed == [(output, b'{\n  "count": 1\n}\n')]
+    assert output.read_bytes() == b"prior"

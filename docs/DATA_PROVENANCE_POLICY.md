@@ -1208,6 +1208,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native provider listing metadata and select BTC history days in one traversal.** Reject nonnative provider records and bytes before inventory construction; normalize native metadata once and select chronological days with a single traversal and explicit duplicate detection. The generated BTC inventory and exact original static source metadata evidence retains exact identity 3ba7992a43a3d59d9ac7c65d6657f9cb3196754639c0b60c9bf8055952d3554a.
 
+**Protect BTC history source paths and publish synchronized status bytes atomically.** Protect inventory, database, cache, status destinations and warehouse WAL/writer lock identities including hardlinks and cache descendants. Bind the canonical original inventory identity and reuse shared synchronized atomic bytes while preserving ordinary status formatting. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

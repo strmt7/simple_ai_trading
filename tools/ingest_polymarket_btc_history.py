@@ -5,9 +5,8 @@ from __future__ import annotations
 
 import argparse
 from datetime import UTC, datetime
-import hashlib
+from itertools import combinations
 import json
-import os
 from pathlib import Path
 import sys
 import time
@@ -23,6 +22,11 @@ from simple_ai_trading.polymarket_btc_history import (  # noqa: E402
     POLYMARKET_BTC_HISTORY_SYMBOLS,
     load_polymarket_btc_history_contract,
 )
+from simple_ai_trading.json_contract import canonical_json_sha256 as _canonical_sha256  # noqa: E402
+from simple_ai_trading.storage import (  # noqa: E402
+    paths_refer_to_same_file,
+    write_bytes_atomic,
+)
 from simple_ai_trading.spot_perpetual_corpus import (  # noqa: E402
     FrozenFlowDay,
     SpotPerpetualCorpusStore,
@@ -35,6 +39,9 @@ DEFAULT_INVENTORY = (
     / "model-research"
     / "polymarket"
     / "round-015-btc-5m-full-history-inventory-v1.json"
+)
+DEFAULT_INVENTORY_SHA256 = (
+    "f68c0dc7709c98f342d04bacbd1b120c87ee07712ab0aeedbb3e1915cb8e77e2"
 )
 DEFAULT_DATABASE = ROOT / "data" / "polymarket-btc-flow-history-v1.duckdb"
 DEFAULT_CACHE = ROOT / "data" / "archive-cache-polymarket-btc"
@@ -216,17 +223,6 @@ def _latest_batch(
     )
 
 
-def _canonical_sha256(value: object) -> str:
-    canonical = json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    ).encode("ascii")
-    return hashlib.sha256(canonical).hexdigest()
-
-
 def _repository_path(path: Path, *, label: str) -> str:
     resolved = path.resolve()
     try:
@@ -316,7 +312,6 @@ def _status_artifact(
 def _write_status_artifact(path: Path, artifact: dict[str, object]) -> None:
     if path.is_symlink():
         raise ValueError("BTC history status output cannot be a symlink")
-    path.parent.mkdir(parents=True, exist_ok=True)
     payload = (
         json.dumps(
             artifact,
@@ -326,16 +321,45 @@ def _write_status_artifact(path: Path, artifact: dict[str, object]) -> None:
             allow_nan=False,
         )
         + "\n"
-    )
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.{time.time_ns()}.tmp")
-    try:
-        with temporary.open("x", encoding="utf-8", newline="\n") as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    ).encode("utf-8")
+    write_bytes_atomic(path, payload)
+
+
+def _validate_history_paths(
+    *,
+    inventory: Path,
+    database: Path,
+    cache_root: Path,
+    output: Path | None,
+) -> None:
+    """Protect input, output and owned warehouse companions before source access."""
+    if output is not None and output.is_symlink():
+        raise ValueError("BTC history status output cannot be a symlink")
+    paths = [inventory, database, cache_root]
+    if output is not None:
+        paths.append(output)
+    if any(
+        paths_refer_to_same_file(left, right) for left, right in combinations(paths, 2)
+    ):
+        raise ValueError("BTC history paths must be distinct")
+    companions = {
+        candidate.with_name(candidate.name + suffix)
+        for candidate in (database, database.resolve())
+        for suffix in (".wal", ".writer.lock")
+    }
+    if any(
+        paths_refer_to_same_file(path, companion)
+        for path in paths
+        for companion in companions
+    ):
+        raise ValueError("BTC history paths must not alias warehouse companions")
+    cache = cache_root.resolve()
+    if cache.exists() and not cache.is_dir():
+        raise ValueError("BTC history cache root must be a directory")
+    if any(cache in path.resolve().parents for path in paths if path != cache_root):
+        raise ValueError(
+            "BTC history input and output must remain outside the archive cache"
+        )
 
 
 def _validate_status_destination(
@@ -345,6 +369,9 @@ def _validate_status_destination(
     database: Path,
     cache_root: Path,
 ) -> None:
+    _validate_history_paths(
+        inventory=inventory, database=database, cache_root=cache_root, output=output
+    )
     if output.resolve() != DEFAULT_STATUS_OUTPUT.resolve():
         return
     actual = tuple(path.resolve() for path in (inventory, database, cache_root))
@@ -367,7 +394,21 @@ def main() -> int:
             database=args.database,
             cache_root=args.cache_root,
         )
+        _repository_path(args.inventory, label="inventory")
+        _repository_path(args.database, label="database")
+    else:
+        _validate_history_paths(
+            inventory=args.inventory,
+            database=args.database,
+            cache_root=args.cache_root,
+            output=None,
+        )
     contract = load_polymarket_btc_history_contract(args.inventory)
+    if (
+        args.inventory.resolve() == DEFAULT_INVENTORY.resolve()
+        and contract.inventory_sha256 != DEFAULT_INVENTORY_SHA256
+    ):
+        raise ValueError("BTC history canonical frozen inventory identity differs")
     if args.period:
         selected_days = tuple(
             day for day in contract.days if day.period == str(args.period)

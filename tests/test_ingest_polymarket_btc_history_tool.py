@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import sys
 
@@ -25,15 +24,9 @@ INVENTORY_PATH = (
 
 
 def _tool() -> object:
-    spec = importlib.util.spec_from_file_location(
-        "ingest_polymarket_btc_history_tool",
-        TOOL_PATH,
-    )
-    if spec is None or spec.loader is None:
-        raise AssertionError("BTC history tool spec is unavailable")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    from tools import ingest_polymarket_btc_history
+
+    return ingest_polymarket_btc_history
 
 
 def test_history_status_opens_existing_database_read_only(
@@ -76,3 +69,56 @@ def test_history_status_opens_existing_database_read_only(
 
     assert '"event":"history_status"' in capsys.readouterr().out
     assert database.stat().st_mtime_ns == modified_before
+
+
+def test_history_paths_reject_canonical_rehashed_inventory_before_database(monkeypatch):
+    from types import SimpleNamespace
+
+    runner = _tool()
+    args = SimpleNamespace(
+        phase="status",
+        inventory=runner.DEFAULT_INVENTORY,
+        database=runner.DEFAULT_DATABASE,
+        cache_root=runner.DEFAULT_CACHE,
+    )
+    monkeypatch.setattr(runner, "_arguments", lambda: args)
+    monkeypatch.setattr(
+        runner,
+        "load_polymarket_btc_history_contract",
+        lambda path: SimpleNamespace(inventory_sha256="a" * 64),
+    )
+    monkeypatch.setattr(
+        runner,
+        "SpotPerpetualCorpusStore",
+        lambda *args, **kwargs: pytest.fail("opened database"),
+    )
+    with pytest.raises(ValueError, match="canonical frozen inventory identity"):
+        runner.main()
+
+
+def test_history_paths_run_preflights_portable_roles_before_source(monkeypatch):
+    from types import SimpleNamespace
+
+    runner = _tool()
+    args = SimpleNamespace(
+        phase="run",
+        inventory=runner.ROOT / "data/generated-inventory.json",
+        database=runner.ROOT / "data/generated-history.duckdb",
+        cache_root=runner.ROOT / "data/generated-cache",
+        status_output=runner.ROOT / "data/generated-status.json",
+        maximum_days=0,
+        maximum_compressed_bytes=0,
+        period="",
+        timeout_seconds=10,
+        threads=1,
+        memory_limit="4GB",
+    )
+    monkeypatch.setattr(runner, "_arguments", lambda: args)
+
+    def reject(path):
+        assert path == args.inventory
+        raise RuntimeError("synthetic source admission")
+
+    monkeypatch.setattr(runner, "load_polymarket_btc_history_contract", reject)
+    with pytest.raises(RuntimeError, match="synthetic source admission"):
+        runner.main()
