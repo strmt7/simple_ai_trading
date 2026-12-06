@@ -237,6 +237,14 @@ def _read_synthetic_flow_corpus(columns):
         def fetchnumpy(self):
             return columns
 
+        def verify_loaded_day_fingerprints(
+            self, day, *, inventory_sha256, seconds_by_symbol, flow_by_stream
+        ):
+            assert day.period == PERIOD
+            assert inventory_sha256 == "a" * 64
+            assert set(seconds_by_symbol) == set(FLOW_SYMBOLS)
+            assert len(flow_by_stream) == 6
+
     return dataset._load_flow_day(Store(), Day(), inventory_sha256="a" * 64)
 
 

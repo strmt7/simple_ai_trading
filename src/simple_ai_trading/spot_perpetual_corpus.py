@@ -33,7 +33,6 @@ from .spot_perpetual_flow import (
     SECONDS_PER_DAY,
     FlowDay,
     FlowSourceAudit,
-    _flow_sha256,
     aggregate_trade_zip,
 )
 
@@ -879,6 +878,41 @@ _FLOW_FACT_FIELDS = (
 )
 
 
+def _verify_retained_flow(
+    day: FrozenFlowDay, row: tuple, arrays: Mapping[str, np.ndarray]
+) -> None:
+    """Verify one native stream against its complete retained source audit."""
+    audit = FlowSourceAudit(
+        source_rows=row[18],
+        aggregate_trade_count=row[19],
+        constituent_trade_count=row[20],
+        first_aggregate_trade_id=row[21],
+        last_aggregate_trade_id=row[22],
+        aggregate_trade_id_gaps=row[23],
+        constituent_trade_id_gaps=row[24],
+        first_trade_time_ms=row[25],
+        last_trade_time_ms=row[26],
+        best_match_false_count=row[27],
+        header_present=row[28],
+        member_name=row[29],
+        member_uncompressed_bytes=row[8],
+    )
+    flow = FlowDay(
+        symbol=row[3],
+        market_type=row[2],
+        period=day.period,
+        audit=audit,
+        flow_sha256=row[16],
+        **arrays,
+    )
+    try:
+        flow.validate()
+    except ValueError as exc:
+        raise ValueError(
+            f"{day.period} {row[2]}:{row[3]} retained fact fingerprint or population differs"
+        ) from exc
+
+
 def _verify_retained_flow_fingerprints(
     conn,
     day: FrozenFlowDay,
@@ -910,21 +944,6 @@ def _verify_retained_flow_fingerprints(
             )
         for market_type, prefix in (("spot", "spot"), ("futures", "perpetual")):
             row = by_key[market_type, symbol]
-            audit = FlowSourceAudit(
-                source_rows=row[18],
-                aggregate_trade_count=row[19],
-                constituent_trade_count=row[20],
-                first_aggregate_trade_id=row[21],
-                last_aggregate_trade_id=row[22],
-                aggregate_trade_id_gaps=row[23],
-                constituent_trade_id_gaps=row[24],
-                first_trade_time_ms=row[25],
-                last_trade_time_ms=row[26],
-                best_match_false_count=row[27],
-                header_present=row[28],
-                member_name=row[29],
-                member_uncompressed_bytes=row[8],
-            )
             arrays = {}
             for field in ("second_ms", *_FLOW_FACT_FIELDS):
                 value = result[field if field == "second_ms" else f"{prefix}_{field}"]
@@ -935,18 +954,8 @@ def _verify_retained_flow_fingerprints(
                         )
                     value = value.filled(np.nan)
                 arrays[field] = np.asarray(value)
-            flow = FlowDay(
-                symbol=symbol,
-                market_type=market_type,
-                period=day.period,
-                audit=audit,
-                flow_sha256=row[16],
-                **arrays,
-            )
-            if _flow_sha256(flow) != row[16]:
-                raise ValueError(
-                    f"{day.period} {market_type}:{symbol} retained fact fingerprint differs"
-                )
+            _verify_retained_flow(day, row, arrays)
+
 
 
 class SpotPerpetualCorpusStore:
@@ -1643,25 +1652,10 @@ class SpotPerpetualCorpusStore:
         except ValueError:
             return None
 
-    def certify_day(
-        self,
-        day: FrozenFlowDay,
-        *,
-        inventory_sha256: str,
-    ) -> dict[str, object]:
-        """Verify one retained day against native metadata and exact physical fingerprints.
-
-        Args:
-            day: Registered expected selected day and ordered archive contract.
-            inventory_sha256: Bound lowercase inventory identity.
-
-        Returns:
-            Retained source-bound day evidence and exact population counts.
-
-        Raises:
-            ValueError: Source identities, stored clocks, rows or metadata differ.
-        """
-
+    def _retained_day_metadata(
+        self, day: FrozenFlowDay, *, inventory_sha256: str
+    ) -> tuple[str, tuple, list[tuple], int]:
+        """Admit one complete day and source manifest before physical replay."""
         _validate_frozen_day(day, self.symbols)
         inventory_sha256 = _require_sha256(inventory_sha256, "inventory SHA-256")
         day_id = day.contract_sha256(inventory_sha256)
@@ -1716,6 +1710,69 @@ class SpotPerpetualCorpusStore:
             expected_combined_sha256=manifest[6],
             expected_totals=(manifest[13], manifest[18], manifest[19], manifest[20]),
         )
+        return day_id, manifest, source_rows, day_start_ms
+
+    def verify_loaded_day_fingerprints(
+        self,
+        day: FrozenFlowDay,
+        *,
+        inventory_sha256: str,
+        seconds_by_symbol: Mapping[str, np.ndarray],
+        flow_by_stream: Mapping[tuple[str, str], Mapping[str, np.ndarray]],
+    ) -> None:
+        """Verify already loaded physical arrays without another fact-table read.
+
+        Args:
+            day: Exact selected source-day archive contract.
+            inventory_sha256: Bound lowercase inventory identity.
+            seconds_by_symbol: Native full-day UTC second vector for each symbol.
+            flow_by_stream: Native flow fields for every registered stream.
+
+        Raises:
+            ValueError: Source evidence, native population, or physical fingerprint differs.
+        """
+        _, _, source_rows, _ = self._retained_day_metadata(
+            day, inventory_sha256=inventory_sha256
+        )
+        expected = {(row[2], row[3]) for row in source_rows}
+        if (
+            not isinstance(seconds_by_symbol, Mapping)
+            or set(seconds_by_symbol) != set(self.symbols)
+            or not isinstance(flow_by_stream, Mapping)
+            or set(flow_by_stream) != expected
+        ):
+            raise ValueError("loaded flow fingerprint stream population differs")
+        for row in source_rows:
+            fields = flow_by_stream[row[2], row[3]]
+            if not isinstance(fields, Mapping) or set(fields) != set(_FLOW_FACT_FIELDS):
+                raise ValueError("loaded flow fingerprint fields differ")
+            _verify_retained_flow(
+                day, row, {"second_ms": seconds_by_symbol[row[3]], **fields}
+            )
+
+    def certify_day(
+        self,
+        day: FrozenFlowDay,
+        *,
+        inventory_sha256: str,
+    ) -> dict[str, object]:
+        """Verify one retained day against native metadata and exact physical fingerprints.
+
+        Args:
+            day: Registered expected selected day and ordered archive contract.
+            inventory_sha256: Bound lowercase inventory identity.
+
+        Returns:
+            Retained source-bound day evidence and exact population counts.
+
+        Raises:
+            ValueError: Source identities, stored clocks, rows or metadata differ.
+        """
+
+        day_id, manifest, source_rows, day_start_ms = self._retained_day_metadata(
+            day, inventory_sha256=inventory_sha256
+        )
+        conn = self.connect()
         by_symbol = conn.execute(
             f"""
             SELECT symbol, {_PHYSICAL_SUMMARY_SQL}

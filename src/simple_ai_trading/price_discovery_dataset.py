@@ -832,6 +832,7 @@ def _load_flow_day(
         raise ValueError(f"{day.period} Round 72 corpus symbols are not native strings")
     start_ms, end_ms = _period_bounds_ms(day.period)
     output: dict[tuple[str, str], dict[str, np.ndarray]] = {}
+    seconds_by_symbol: dict[str, np.ndarray] = {}
     for index, symbol in enumerate(FLOW_SYMBOLS):
         selected = slice(index * SECONDS_PER_DAY, (index + 1) * SECONDS_PER_DAY)
         if not np.all(symbols[selected] == symbol):
@@ -847,6 +848,7 @@ def _load_flow_day(
             raise ValueError(
                 f"{day.period} {symbol} seconds are not the exact contiguous UTC day"
             )
+        seconds_by_symbol[symbol] = seconds
         for market_type, prefix in (("spot", "spot"), ("futures", "perpetual")):
             values: dict[str, np.ndarray] = {}
             for field in _FLOW_FIELDS:
@@ -856,6 +858,12 @@ def _load_flow_day(
                     allow_missing=field in _FLOAT_PRICE_FIELDS,
                 )
             output[(market_type, symbol)] = values
+    store.verify_loaded_day_fingerprints(
+        day,
+        inventory_sha256=inventory_sha256,
+        seconds_by_symbol=seconds_by_symbol,
+        flow_by_stream=output,
+    )
     return output
 
 

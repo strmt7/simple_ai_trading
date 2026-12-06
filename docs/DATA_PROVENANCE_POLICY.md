@@ -1198,6 +1198,8 @@ non-finite selected labels and empty eligible populations.
 
 **Compute each newly validated causal flow fingerprint once.** Separate the structural and causal population validation from independent digest replay. Newly aggregated data is admitted before calculating its fingerprint once, while externally supplied records retain exact independent replay. The complete generated 86,400-second flow fingerprint retains exact identity 5ab7f229300f387bdc019487e3c64a00605a556d87b3a88bc35fb835306f3fb8. Three software-only timing samples per implementation: median 26.752 to 14.812 ms; separate traced peak 12,985,211 to 12,984,679 bytes.
 
+**Replay exact source fingerprints from already loaded development model inputs.** Share complete retained day source metadata admission and source audit replay. The development reader verifies exactly the native slices it will use, without another fact-table read or a terminal holdout read. Generated local corruption checks verify fail-closed behavior. The generated retained development input arrays and corpus certificates evidence retains exact identity 15ef50477ad48d81f1d1fbd110f3c4e4375707ca01234bc38523e05f81c4c994.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

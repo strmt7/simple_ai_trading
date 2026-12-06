@@ -931,3 +931,43 @@ def test_exact_fact_hash_rejects_malformed_bounded_fetch():
     conn.result["second_ms"] = np.ma.masked_all(SECONDS_PER_DAY, dtype=np.int64)
     with pytest.raises(ValueError, match="missing values"):
         corpus._verify_retained_flow_fingerprints(conn, day, "a" * 64, [tuple(row)])
+
+
+def test_development_loaded_flow_binds_exact_native_inputs_without_fact_replay(
+    tmp_path,
+):
+    from simple_ai_trading import price_discovery_dataset as dataset
+
+    day, sources = _verified_day(tmp_path)
+    inventory = "a" * 64
+    with SpotPerpetualCorpusStore(
+        tmp_path / "generated.duckdb", memory_limit="512MB", threads=1
+    ) as store:
+        result = store.commit_verified_day(
+            day, inventory_sha256=inventory, sources=sources
+        )
+        flows = dataset._load_flow_day(store, day, inventory_sha256=inventory)
+        seconds = {symbol: sources[0].flow.second_ms for symbol in FLOW_SYMBOLS}
+        with pytest.raises(ValueError, match="stream population"):
+            store.verify_loaded_day_fingerprints(
+                day,
+                inventory_sha256=inventory,
+                seconds_by_symbol={},
+                flow_by_stream=flows,
+            )
+        invalid = dict(flows)
+        invalid[("spot", "BTCUSDT")] = {}
+        with pytest.raises(ValueError, match="fingerprint fields"):
+            store.verify_loaded_day_fingerprints(
+                day,
+                inventory_sha256=inventory,
+                seconds_by_symbol=seconds,
+                flow_by_stream=invalid,
+            )
+        conn = store.connect()
+        conn.execute(
+            "UPDATE spot_perpetual_flow_1s SET spot_open = 101, spot_high = 101, spot_low = 101, spot_close = 101 WHERE day_id = ? AND symbol = 'BTCUSDT'",
+            [result.day_id],
+        )
+        with pytest.raises(ValueError, match="retained fact fingerprint"):
+            dataset._load_flow_day(store, day, inventory_sha256=inventory)

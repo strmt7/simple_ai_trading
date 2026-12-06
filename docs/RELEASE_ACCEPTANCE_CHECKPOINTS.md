@@ -1214,3 +1214,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Document causal flow ingestion and retained public population interfaces.** Extend the maintained public interface check to all four flow entry points, with complete Args, Returns and Raises contracts. Runtime executable AST remains identical.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-causal-flow-ingestion-and-retained-public-population-interfaces)
+
+**Replay exact source fingerprints from already loaded development model inputs.** Share complete retained day source metadata admission and source audit replay. The development reader verifies exactly the native slices it will use, without another fact-table read or a terminal holdout read. Generated local corruption checks verify fail-closed behavior. The generated retained development input arrays and corpus certificates evidence retains exact identity 15ef50477ad48d81f1d1fbd110f3c4e4375707ca01234bc38523e05f81c4c994.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#replay-exact-source-fingerprints-from-already-loaded-development-model-inputs)
