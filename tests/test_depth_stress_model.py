@@ -539,6 +539,43 @@ def test_depth_transition_rejects_nonfinite_derived_totals():
         fit_depth_transition_probabilities([0], [0], alpha=1e308)
 
 
+@pytest.mark.parametrize("conditional", [False, True])
+@pytest.mark.parametrize("alpha", [1.0, 2.0, 0.1, 2**53])
+def test_depth_transition_native_counter_matches_exact_sequential_reference(
+    alpha, conditional
+):
+    rng = np.random.default_rng(73)
+    pre, post = rng.integers(0, 3, size=(2, 401), dtype=np.int8)
+    rows = np.arange(1, 400, 2)
+    expected = np.full((3, 3), float(alpha))
+    if conditional:
+        np.add.at(expected, (pre[rows], post[rows]), 1.0)
+    else:
+        marginal = np.full(3, float(alpha))
+        np.add.at(marginal, post[rows], 1.0)
+        expected[:] = marginal
+    expected /= expected.sum(axis=1, keepdims=True)
+    actual = fit_depth_transition_probabilities(
+        pre, post, rows=rows, alpha=alpha, condition_on_pre_state=conditional
+    )
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_depth_transition_default_uses_one_native_count_population(monkeypatch):
+    original = np.bincount
+    calls = []
+
+    def recording(values, **kwargs):
+        calls.append(len(values))
+        return original(values, **kwargs)
+
+    monkeypatch.setattr(np, "bincount", recording)
+    pre = np.arange(120, dtype=np.int8) % 3
+    for conditional in (False, True):
+        fit_depth_transition_probabilities(pre, pre, condition_on_pre_state=conditional)
+    assert calls == [120, 120]
+
+
 def test_depth_probability_rows_reject_mismatched_matrix_shape():
     with pytest.raises(ValueError, match="probabilities are invalid"):
         depth_stress_loss_rows([0, 1], np.asarray([[0.5, 0.25, 0.25]]))

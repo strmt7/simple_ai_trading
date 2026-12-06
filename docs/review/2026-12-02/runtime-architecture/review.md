@@ -12916,3 +12916,24 @@ All 11 changed executable application lines had coverage, and all
 | Source distribution | `a69274e5745adc8f86db9396233b3ed5a0c57e91d5138e2c0bf68a7113cf9464` |
 | Wheel built from source distribution | `ebf8286076f8ab3c2df76902a258ce585b8ecdc8bf914400325f853ceac4d113` |
 | Synthetic software-only parity receipt | `be940e75ab842d2be0b2e19090daa1f1a4ec568b38db6f3b0c0f927eb1d34f73` |
+
+## Count common depth stress transition populations with exact native histogram arithmetic
+
+Avoid complete row indexes when all states are selected. Count default integer-smoothed transitions in one native histogram when integer arithmetic is exact within float64, retaining ordered unit additions for fractional or very large smoothing. Preserve ordinary generated score and report identities. Generated generated native transition counts and CPU report evidence retains exact digest 6a29e1bc2a1af71702c253a5e5fd756ad73c914990af371b9c49fd98ed16556c. Three software-only samples per implementation on 1,000,000 generated rows: marginal median 4.903 to 2.599 ms, traced peak 9,071,272 to 8,000,560 bytes; conditional median 12.538 to 1.567 ms, traced peak 10,137,008 to 9,000,584 bytes.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 824 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 394 supported cases without failures, skips or errors.
+All 14 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `0b038799969c8377534057b4581543737694f08bea1cd2cbbac4c968c372f16b` |
+| Locked base JUnit | `50ae03ddf5fd1874e77c591c2f6c6c7562fc2cd9806b4f715c5fb6ef309a2334` |
+| Installed base wheel JUnit | `def326dfb5c9b98bb7eff1ebd91da8b22a3ed082fafe08d64528a1eb629e43d5` |
+| Prior-source regression JUnit | `65b6fac28ec695679daed491006facbc8bfa2e4bf06ba9a009cab541be765848` |
+| Source distribution | `b3bad2b0dd8b4145bed963c7ec2e8bbe28865d853942d04541a79ccedc7bda22` |
+| Wheel built from source distribution | `f1487f390dbcd749ad8aa4f7b812c2fed2d71063f455593651bb793c47c80a26` |
+| Synthetic software-only parity receipt | `b2e9fa0e3358cf973b060ace36256be5952aa86ebbeee59cf26e99a3c22fad86` |

@@ -472,17 +472,29 @@ def fit_depth_transition_probabilities(
         or type(condition_on_pre_state) is not bool
     ):
         raise ValueError("depth-stress transition inputs are invalid")
-    indexes = (
-        np.arange(len(pre), dtype=np.int64)
-        if rows is None
-        else _row_indexes(rows, rows=len(pre), label="transition-fit")
-    )
-    counts = np.full((_STATE_COUNT, _STATE_COUNT), float(alpha), dtype=np.float64)
+    if rows is not None:
+        indexes = _row_indexes(rows, rows=len(pre), label="transition-fit")
+        pre, post = pre[indexes], post[indexes]
+    smoothing = float(alpha)
+    counts = np.full((_STATE_COUNT, _STATE_COUNT), smoothing, dtype=np.float64)
+    # For exactly representable integer increments, one integer count
+    # gives the same float64 result as the prior ordered unit additions.
+    # Retain those unit additions for fractional or very large smoothing.
+    exact_counts = smoothing.is_integer() and int(smoothing) + len(post) <= 2**53
     if condition_on_pre_state:
-        np.add.at(counts, (pre[indexes], post[indexes]), 1.0)
+        if exact_counts:
+            cells = pre * _STATE_COUNT + post
+            counts += np.bincount(cells, minlength=_STATE_COUNT**2).reshape(
+                counts.shape
+            )
+        else:
+            np.add.at(counts, (pre, post), 1.0)
     else:
-        marginal = np.full(_STATE_COUNT, float(alpha), dtype=np.float64)
-        np.add.at(marginal, post[indexes], 1.0)
+        marginal = np.full(_STATE_COUNT, smoothing, dtype=np.float64)
+        if exact_counts:
+            marginal += np.bincount(post, minlength=_STATE_COUNT)
+        else:
+            np.add.at(marginal, post, 1.0)
         counts[:] = marginal
     with np.errstate(over="ignore", invalid="ignore"):
         totals = np.sum(counts, axis=1, keepdims=True)

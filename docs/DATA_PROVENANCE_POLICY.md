@@ -1112,6 +1112,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit exact native multiclass probabilities and finite transition totals.** Check matrix shape before exact float64 admission, reject lossy extended precision and nonfinite aggregate transition sums before normalization. Preserve original ordinary native probability and generated CPU report identities. The generated native probabilities and CPU report evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
 
+**Count common depth stress transition populations with exact native histogram arithmetic.** Avoid complete row indexes when all states are selected. Count default integer-smoothed transitions in one native histogram when integer arithmetic is exact within float64, retaining ordered unit additions for fractional or very large smoothing. Preserve ordinary generated score and report identities. Generated generated native transition counts and CPU report evidence retains exact digest 6a29e1bc2a1af71702c253a5e5fd756ad73c914990af371b9c49fd98ed16556c. Three software-only samples per implementation on 1,000,000 generated rows: marginal median 4.903 to 2.599 ms, traced peak 9,071,272 to 8,000,560 bytes; conditional median 12.538 to 1.567 ms, traced peak 10,137,008 to 9,000,584 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
