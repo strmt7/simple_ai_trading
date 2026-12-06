@@ -13,7 +13,11 @@ import lightgbm as lgb
 import numpy as np
 from scipy.optimize import minimize_scalar
 
-from .array_contract import _exact_float64_vector, _finite_native_float64_number
+from .array_contract import (
+    _exact_float64_vector,
+    _finite_native_float64_number,
+    _write_sized_little_endian_array,
+)
 from .json_contract import _is_native_sha256 as _is_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text as _canonical_json
@@ -51,12 +55,13 @@ _ProgressCallback = Callable[[str, Mapping[str, object]], None]
 
 
 def _array_digest(digest, value: np.ndarray) -> None:
-    array = np.asarray(value)
-    dtype = array.dtype.newbyteorder("<")
-    canonical = np.ascontiguousarray(array.astype(dtype, copy=False))
-    digest.update(dtype.str.encode("ascii"))
-    digest.update(int(canonical.size).to_bytes(8, "little", signed=False))
-    digest.update(memoryview(canonical).cast("B"))
+    """Write the retained raw prediction array identity in bounded chunks.
+
+    Args:
+        digest: Existing SHA-256 writer.
+        value: Numerical prediction array with its original storage bits.
+    """
+    _write_sized_little_endian_array(digest, value, normalize_nan=False)
 
 
 def _readonly(value: np.ndarray, dtype) -> np.ndarray:

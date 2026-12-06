@@ -13147,3 +13147,24 @@ All 17 changed executable source lines had coverage, and all
 | Source distribution | `d74f7fae7d3550606b3ce6f18502472fff649bd400142cdf744ba66e6d9cce14` |
 | Wheel built from source distribution | `bec812252602a9410174bd22a31ac7b3258329ca40dc3bafba31c402fabb2893` |
 | Synthetic software-only parity receipt | `399783aad676a598a5ed5bcb62bb3bbbbe2171584417f413219a0e65e2cb42dd` |
+
+## Share bounded raw price prediction array identities without changing stored bytes
+
+Reuse the registered little-endian dtype-and-size header and bounded payload writer for raw prediction identities. Keep canonical NaN normalization for its existing dataset and flow callers, while preserving raw prediction NaN bit patterns in the private stream. Verify exact generated CPU model, prediction and report identities. Generated prediction array stream and CPU artifacts evidence retains exact digest d0f5c7e3c32491371cd337f1f9d8048ca50a75732b918d482640a5b084de7834. Three software-only samples per implementation on 2,000,000 generated rows: prediction_stream median 12.411 to 10.789 ms, traced peak 16,000,848 to 2,098,464 bytes.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 876 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 394 supported cases without failures, skips or errors.
+All 4 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f0cbe366f4845e98d27d71b59088875b520b3b8f42e44681fdc40e07341e2a7c` |
+| Locked base JUnit | `f657870108d07285234a74f16464d7ea2aa40d98758652900e8196fc59fa7818` |
+| Installed base wheel JUnit | `1d4a2c7c26afdd3c0ae4572a3c3d35ef3da2d3f5dfcd99c46b5f6780618725c6` |
+| Prior-source regression JUnit | `2117492c68f9603a6246c269c008207c139126239566727d1d097e0d0adaf61f` |
+| Source distribution | `4f29ce2ca4bb687e0631df3ccd915eec4f2623e2e6f131aea27768b8c13d7b7c` |
+| Wheel built from source distribution | `7bc36699f05224bad6f6c7de552c4c29f6a372ea6677e2d61053386ebcbdafcf` |
+| Synthetic software-only parity receipt | `b33e30d4de79be37d85267d44c96eb4487fe7795e04beb1b6726d9835716b64b` |

@@ -1134,6 +1134,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share stable score groups across binary ROC and average precision.** Reuse a single stable ascending score order and tie groups for ROC and average precision. Preserve the original one-based rank calculation, original-row-order rank reduction, descending tied precision terms and sequential cumulative arithmetic. Retain separate undefined class populations. Generated shared ranked binary metrics and complete report evidence retains exact digest 972e20a322184aca817cdc47246a4be07285e2a2bb657502bcc72a4d355608f2. Three software-only samples per implementation on 200,000 generated rows: unique median 64.704 to 43.797 ms, traced peak 19,402,855 to 16,202,631 bytes; tied median 40.487 to 29.675 ms, traced peak 10,205,371 to 8,405,148 bytes.
 
+**Share bounded raw price prediction array identities without changing stored bytes.** Reuse the registered little-endian dtype-and-size header and bounded payload writer for raw prediction identities. Keep canonical NaN normalization for its existing dataset and flow callers, while preserving raw prediction NaN bit patterns in the private stream. Verify exact generated CPU model, prediction and report identities. Generated prediction array stream and CPU artifacts evidence retains exact digest d0f5c7e3c32491371cd337f1f9d8048ca50a75732b918d482640a5b084de7834. Three software-only samples per implementation on 2,000,000 generated rows: prediction_stream median 12.411 to 10.789 ms, traced peak 16,000,848 to 2,098,464 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

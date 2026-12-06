@@ -645,3 +645,50 @@ def test_price_discovery_run_requires_exact_bundle_and_implementation_identity(
     )
     with pytest.raises(ValueError, match="identities differ"):
         model.run_price_discovery_models(bundle, implementation_path=IMPLEMENTATION)
+
+
+def test_price_prediction_array_digest_reuses_exact_raw_sized_stream(monkeypatch):
+    import hashlib
+    from simple_ai_trading import price_discovery_model as model
+    from simple_ai_trading.array_contract import _write_sized_little_endian_array
+
+    bits = np.asarray(
+        [
+            0x7FF8000000000001,
+            0x8000000000000000,
+            0x3FF0000000000000,
+            0x7FF8000000000020,
+        ],
+        dtype=np.uint64,
+    )
+    native = bits.view(np.float64)
+    arrays = (
+        native,
+        native[::-2],
+        native.astype(">f8"),
+        np.asarray(-0.0),
+        np.asarray([], dtype=np.int64),
+    )
+    calls = []
+
+    def recording(digest, value, *, normalize_nan):
+        calls.append(normalize_nan)
+        return _write_sized_little_endian_array(
+            digest, value, normalize_nan=normalize_nan
+        )
+
+    monkeypatch.setattr(
+        model, "_write_sized_little_endian_array", recording, raising=False
+    )
+    for array in arrays:
+        target = array.dtype.newbyteorder("<")
+        canonical = np.ascontiguousarray(array.astype(target, copy=False))
+        expected = hashlib.sha256(
+            target.str.encode("ascii")
+            + int(canonical.size).to_bytes(8, "little")
+            + canonical.tobytes()
+        )
+        actual = hashlib.sha256()
+        model._array_digest(actual, array)
+        assert actual.hexdigest() == expected.hexdigest()
+    assert calls == [False] * len(arrays)

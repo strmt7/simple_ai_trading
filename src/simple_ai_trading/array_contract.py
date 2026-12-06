@@ -176,18 +176,21 @@ def _write_little_endian_values(
         digest.update(memoryview(canonical).cast("B"))
 
 
-def _write_sized_little_endian_array(digest: _DigestWriter, value: np.ndarray) -> None:
+def _write_sized_little_endian_array(
+    digest: _DigestWriter, value: np.ndarray, *, normalize_nan: bool = True
+) -> None:
     """Append the frozen dtype-and-size header and canonical numerical payload.
 
     Args:
         digest: Digest writer receiving the original little-endian stream.
         value: Actual numerical array in its original dtype and C-order layout.
+        normalize_nan: Normalize floating NaN bit patterns, as registered by the caller.
     """
     array = np.atleast_1d(np.asarray(value))
     target = array.dtype.newbyteorder("<")
     digest.update(target.str.encode("ascii"))
     digest.update(int(array.size).to_bytes(8, "little", signed=False))
-    _write_little_endian_values(digest, array, target, normalize_nan=True)
+    _write_little_endian_values(digest, array, target, normalize_nan=normalize_nan)
 
 
 def _array_collection_sha256(*arrays: np.ndarray, names: Sequence[str]) -> str:
