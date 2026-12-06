@@ -1258,3 +1258,8 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Keep exact BTC history certification observable with the shared bounded heartbeat.** Reuse the shared bounded synchronous progress heartbeat during potentially long exact source and fact certification without altering completed status evidence or ordinary fast-path events. Test only synthetic status and owned context stubs. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#keep-exact-btc-history-certification-observable-with-the-shared-bounded-heartbeat)
+
+The `c9fd4b54` exact selected CPU checkpoint completed 17,540 cases with
+17,452 passing, 80 skipped, eight original-input failures and zero
+errors. The unchanged failure identity matches the previous source scope.
+[Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-btc-history-inventory-and-certified-ingestion)

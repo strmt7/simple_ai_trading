@@ -1950,3 +1950,31 @@ economic qualification.
 | Exact source combined JUnit | `3f45f701ada5651f7e554a603731a177bd8b5ecc640f4ab4c6121174309d68e5` |
 | Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `61a0bb16b361d1666405326ba729c9d218e1e6f65d5364f12133c7df4c94239a` |
+
+## CPU verification after BTC history inventory and certified ingestion
+
+The exact source checkpoint `c9fd4b54134119c67aa0ebfd6b5ac6433c527566` completed 17,540
+cases over the same 1,034 paths and 11 verified groups:
+17,452 passed, 80 skipped, eight failed and zero errors. The remaining
+failure identities are exactly the same original historical-input
+cases. All group receipts were verified against the same source tree. This
+selection still excludes the seven designated
+hardware or specialist dependency paths.
+
+The exact hosted Linux job for `c9344c11` recorded 17,430 passed,
+99 skipped, exactly eight original-input failures and zero errors.
+All 12 changed executable lines had coverage. For `c9fd4b54`,
+Windows, locked wheel, Ruff, Vulture, Super Linter and CodeQL passed;
+hosted Linux was pending when observed. These are software-only
+receipts, not physical workstation or economic qualification.
+
+[Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47615118483/job/145973376340)
+· [Current Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47619086100/job/145985841019)
+· [Current wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47619086100/job/145985840691)
+· [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47619086100)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact source combined JUnit | `86390386b474fe2942a7730ce2f34f4be42371120a54e5fe84c0f32edff37b19` |
+| Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `eef4d115dbe1489fe4ab267c38c3cfdb84fdae4d9930276f049b11ce41034c7a` |
