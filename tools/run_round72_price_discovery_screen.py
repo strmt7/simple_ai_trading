@@ -11,7 +11,6 @@ from importlib import metadata
 from itertools import combinations
 from pathlib import Path
 import sys
-import threading
 import time
 from typing import Sequence
 
@@ -30,7 +29,10 @@ from simple_ai_trading.price_discovery_evaluation import (
     evaluate_price_discovery_primary,
 )
 from simple_ai_trading.price_discovery_model import run_price_discovery_models
-from simple_ai_trading.progress_heartbeat import progress_heartbeat
+from simple_ai_trading.progress_heartbeat import (
+    AtomicProgressWriter,
+    progress_heartbeat,
+)
 from simple_ai_trading.spot_perpetual_corpus import (
     SpotPerpetualCorpusStore,
     load_frozen_round72_contract,
@@ -58,7 +60,7 @@ METRICS_DEFAULT = Path("data/round72-price-discovery-metrics.csv")
 PROGRESS_DEFAULT = Path("data/round72-price-discovery.progress.json")
 
 
-class ProgressWriter:
+class ProgressWriter(AtomicProgressWriter):
     """Serialized local progress receipts for one owned screen invocation."""
 
     def __init__(self, path: Path) -> None:
@@ -67,41 +69,15 @@ class ProgressWriter:
         Args:
             path: Admitted distinct local progress document destination.
         """
-        self.path = path
-        self.started = time.monotonic()
-        self.sequence = 0
-        self._lock = threading.Lock()
-
-    def __call__(self, event: str, **details: object) -> None:
-        """Publish one ordered local progress event and matching stderr line.
-
-        Args:
-            event: Registered event or heartbeat phase name.
-            **details: JSON-compatible event diagnostics.
-
-        Raises:
-            OSError: Local receipt or stderr publication fails.
-            ValueError: Diagnostics are not finite canonical JSON.
-        """
-        if type(event) is not str or not event.strip():
-            raise ValueError("Round 72 progress event is invalid")
-        with self._lock:
-            sequence = self.sequence + 1
-            payload = {
-                "schema_version": "round-072-price-discovery-progress-v1",
-                "round": 72,
-                "sequence": sequence,
-                "event": event,
-                "updated_at_utc": datetime.now(UTC).isoformat(),
-                "total_elapsed_seconds": round(time.monotonic() - self.started, 3),
-                "details": details,
-            }
-            text = _canonical_json(payload)
-            write_json_atomic(
-                self.path, payload, indent=2, sort_keys=True, allow_nan=False
-            )
-            self.sequence = sequence
-            print(text, file=sys.stderr, flush=True)
+        super().__init__(
+            path,
+            schema_version="round-072-price-discovery-progress-v1",
+            research_round=72,
+            wall_clock=lambda: datetime.now(UTC).isoformat(),
+            monotonic=lambda: time.monotonic(),
+            emit=lambda text: print(text, file=sys.stderr, flush=True),
+            writer=lambda *args, **kwargs: write_json_atomic(*args, **kwargs),
+        )
 
 
 def _load_corpus_report(

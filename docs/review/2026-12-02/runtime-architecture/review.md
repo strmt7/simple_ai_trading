@@ -13504,3 +13504,24 @@ All 50 changed executable source lines had coverage, and all
 | Source distribution | `c8969fc50a2796c778cda3635af6e701b2d0be0933ec5748de9e9f65075852eb` |
 | Wheel built from source distribution | `6ff6989176958f16e872c4752671bddfe449d566d6e7a948b8772d25edd007c9` |
 | Synthetic software-only parity receipt | `db60da07e66b072035c39b40b25e91ca592b5d7c32b7ab6bacdf0b329e5b107f` |
+
+## Reuse shared atomic progress publication in the Round 72 screen runner
+
+Delegate the existing standalone screen progress class to the shared atomic writer, retaining its schema, constructor, clock and output hooks and exact ordinary progress bytes. The generated ordinary screen progress and report artifacts evidence retains exact identity 388b4e8d91b4e45c07dfce88f9720078738008f57a4e3744ad30beb7f4bee65c.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 1012 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 446 supported cases without failures, skips or errors.
+All 3 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `f64bcf56ff4253faadc17a95b1cf4163a5642e390b5afe4320407a64f8866cc0` |
+| Locked base JUnit | `13257fd4c8d0a3fd720420da5b322c4adc882b2ef4bd1aacf920af06f1adb01a` |
+| Installed base wheel JUnit | `5843323bdb0d84dd7644bf771c77d7f7e8cc518e536863faf34dc5a1753da7e3` |
+| Prior-source regression JUnit | `143bddb959970e76a763b5879a43a4a39f77c88eedff33eaeb312d22ca943493` |
+| Source distribution | `f34e6f4512587f4fbeb739935db40f2f746a22c1e89422cfdd255ab73ed02571` |
+| Wheel built from source distribution | `d1e7ea304fe62e547182d1d6e80e58f20c076cb95d699d34590e8f3ef10e6e2a` |
+| Synthetic software-only parity receipt | `1faca29fc8680745091fabf3e725889639cd0341e2bfe23d68ffe21fed242f2e` |

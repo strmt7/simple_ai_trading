@@ -546,3 +546,10 @@ def test_round72_runner_executes_only_admitted_controls_in_stubbed_local_flow(
         == "round72_screen_completed"
     )
     assert not paths["warehouse"].exists()
+
+
+def test_round72_screen_progress_uses_shared_atomic_writer():
+    from simple_ai_trading.progress_heartbeat import AtomicProgressWriter
+    from tools.run_round72_price_discovery_screen import ProgressWriter
+
+    assert issubclass(ProgressWriter, AtomicProgressWriter)

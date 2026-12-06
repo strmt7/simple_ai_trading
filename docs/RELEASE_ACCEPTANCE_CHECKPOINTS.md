@@ -1152,3 +1152,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Provide one strict atomic local progress writer with ordered sequence admission.** Add a shared stdlib-only serialized progress writer with native schema, round, clock and event contracts. Validate UTC and monotonic elapsed fields and canonical JSON before publication; advance the sequence only after the write and preserve published evidence even if the line sink later fails. The generated fully stubbed ingestion and static contract evidence retains exact identity c21ef001ef026b3edbcdf38c339403e0062c7033a821e27268c36046c96f6852.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#provide-one-strict-atomic-local-progress-writer-with-ordered-sequence-admission)
+
+**Reuse shared atomic progress publication in the Round 72 screen runner.** Delegate the existing standalone screen progress class to the shared atomic writer, retaining its schema, constructor, clock and output hooks and exact ordinary progress bytes. The generated ordinary screen progress and report artifacts evidence retains exact identity 388b4e8d91b4e45c07dfce88f9720078738008f57a4e3744ad30beb7f4bee65c.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#reuse-shared-atomic-progress-publication-in-the-round-72-screen-runner)
