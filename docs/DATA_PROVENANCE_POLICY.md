@@ -1226,6 +1226,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native bounded archive transfer and preserve unowned cache evidence.** Validate native timeout, size, hash and callback controls before filesystem or source work. Reject invalid retained archive sizes or checksums without moving or deleting prior evidence, and do not claim cleanup ownership before successful verification. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 929c043d999b6218fb47dd5ccd237177d99e1ebb1c114d863b5db041a7c72dc7.
 
+**Bind archive response declared lengths to exact streamed source populations.** Validate native HTTP Content-Length, observed body sizes and exact expected inventory bounds; reject invalid native chunks and reconcile every declared length before publication. All HTTP responses are generated local stubs. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 30a6eb3d495c4e0acc6d605003945179957c7d42da59ccb4b53557c0f2a00446.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

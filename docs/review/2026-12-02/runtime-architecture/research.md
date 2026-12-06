@@ -1254,3 +1254,12 @@ and configuration. Treat admission as one connection lifecycle; release
 a failed setup and never reuse a partially configured connection.
 
 [DuckDB 2.0 Python DB-API](https://duckdb.org/docs/2.0/clients/python/dbapi.html)
+
+## HTTP declared representation length, reviewed 2026-12-06
+
+RFC 9110 section 8.6 defines Content-Length as a nonnegative decimal
+octet count, with grammar 1*DIGIT. The archive contract also requires
+a nonempty bounded representation, exact frozen length when registered
+and agreement with the observed streamed bytes before publication.
+
+[RFC 9110 section 8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)

@@ -320,6 +320,24 @@ def _validate_archive_transfer_controls(
         raise ValueError("archive progress callback must be callable")
 
 
+def _response_content_length(
+    response: requests.Response, *, maximum: int
+) -> int | None:
+    """Admit a bounded native declared HTTP body length when provided."""
+    raw = response.headers.get("Content-Length")
+    if raw is None:
+        return None
+    if type(raw) is not str:
+        raise ValueError("archive response Content-Length is not native text")
+    text = raw.strip()
+    if not text or len(text) > 19 or not text.isascii() or not text.isdecimal():
+        raise ValueError("archive response Content-Length is invalid")
+    length = int(text)
+    if not 0 < length <= maximum:
+        raise ValueError("archive response Content-Length exceeds admitted bounds")
+    return length
+
+
 def _download_verified_archive(
     session: requests.Session,
     url: str,
@@ -369,13 +387,19 @@ def _download_verified_archive(
     try:
         with session.get(url, stream=True, timeout=max(1.0, timeout_seconds)) as response:
             response.raise_for_status()
-            response_length = int(response.headers.get("Content-Length", "0") or 0)
-            if response_length > byte_limit:
+            response_length = _response_content_length(response, maximum=byte_limit)
+            if (
+                expected_bytes
+                and response_length is not None
+                and response_length != expected_bytes
+            ):
                 raise ValueError(
-                    f"archive exceeds bounded download size: {response_length}>{byte_limit}"
+                    "archive response Content-Length differs from frozen inventory"
                 )
             with temporary.open("xb") as handle:
                 for chunk in response.iter_content(chunk_size=8 * 1024 * 1024):
+                    if type(chunk) is not bytes:
+                        raise ValueError("archive response chunk must be native bytes")
                     if not chunk:
                         continue
                     downloaded += len(chunk)
@@ -389,7 +413,11 @@ def _download_verified_archive(
                         progress("archive-download", downloaded, response_length or expected_bytes or None)
                 handle.flush()
                 os.fsync(handle.fileno())
-        if downloaded <= 0 or (expected_bytes and downloaded != expected_bytes):
+        if (
+            downloaded <= 0
+            or (expected_bytes and downloaded != expected_bytes)
+            or (response_length is not None and downloaded != response_length)
+        ):
             raise ValueError("archive downloaded size differs from frozen inventory")
         actual_sha256 = digest.hexdigest()
         if actual_sha256 != expected_sha256:

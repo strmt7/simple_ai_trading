@@ -1651,3 +1651,68 @@ def test_archive_native_download_accepts_exact_generated_bytes_and_rejects_short
             **(options | {"expected_bytes": len(payload) + 1}),
         )
     assert not target.exists() and response.closed
+
+
+@pytest.mark.parametrize(
+    "declared", [1, "", "-1", "0", "1.0", "1,1", "１２", "9" * 20, "101"]
+)
+def test_archive_response_identity_rejects_invalid_declared_length(tmp_path, declared):
+    payload = b"generated"
+    target = tmp_path / "archive.zip"
+    response = _ArchiveResponse([payload], {"Content-Length": declared})
+    with pytest.raises(ValueError, match="Content-Length"):
+        warehouse_module._download_verified_archive(
+            _ArchiveSession(response),
+            "https://example.invalid/archive.zip",
+            target,
+            expected_sha256=hashlib.sha256(payload).hexdigest(),
+            timeout_seconds=10,
+            max_download_bytes=100,
+        )
+    assert response.closed and not target.exists()
+
+
+def test_archive_response_identity_reconciles_exact_declared_and_streamed_population(
+    tmp_path,
+):
+    payload = b"generated"
+    digest = hashlib.sha256(payload).hexdigest()
+    target = tmp_path / "archive.zip"
+    parts = (
+        (
+            _ArchiveResponse([payload], {"Content-Length": "8"}),
+            {"expected_bytes": len(payload)},
+            "Content-Length differs",
+        ),
+        (_ArchiveResponse([payload], {"Content-Length": "10"}), {}, "downloaded size"),
+        (_ArchiveResponse(["generated"]), {}, "native bytes"),
+        (_ArchiveResponse([b""]), {}, "downloaded size"),
+        (
+            _ArchiveResponse([payload, b"extra"]),
+            {"max_download_bytes": len(payload)},
+            "bounded download size",
+        ),
+        (
+            _ArchiveResponse([payload]),
+            {"expected_sha256": "a" * 64},
+            "checksum mismatch",
+        ),
+    )
+    options = dict(expected_sha256=digest, timeout_seconds=10, max_download_bytes=100)
+    for response, changes, message in parts:
+        with pytest.raises(ValueError, match=message):
+            warehouse_module._download_verified_archive(
+                _ArchiveSession(response),
+                "https://example.invalid/archive.zip",
+                target,
+                **(options | changes),
+            )
+        assert response.closed and not target.exists()
+    response = _ArchiveResponse([b"", payload])
+    assert warehouse_module._download_verified_archive(
+        _ArchiveSession(response),
+        "https://example.invalid/archive.zip",
+        target,
+        **options,
+    ) == (len(payload), digest)
+    assert target.read_bytes() == payload

@@ -14234,3 +14234,24 @@ All 34 changed executable source lines had coverage, and all
 | Source distribution | `a9af4924541efd88c93156b2d1f12becf7823a495c8e87f8b37e14645cc27b5e` |
 | Wheel built from source distribution | `581d7a5a0a4ffd8fa1a0179181fa7ffb61a77080363857610e63fb618476a27b` |
 | Synthetic software-only parity receipt | `187ed9976919d2b7646c70056d2f256d97904185f49e5c1cca0969bad1d9a6d7` |
+
+## Bind archive response declared lengths to exact streamed source populations
+
+Validate native HTTP Content-Length, observed body sizes and exact expected inventory bounds; reject invalid native chunks and reconcile every declared length before publication. All HTTP responses are generated local stubs. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 30a6eb3d495c4e0acc6d605003945179957c7d42da59ccb4b53557c0f2a00446.
+
+The prior source failed 10 of 10 selected regressions. Source passed
+all 1309 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 699 supported cases without failures, skips or errors.
+All 18 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `136ad07a67ed6ecd7267c1a67557f9941d075decd9c2281819112b5dea9dcbf0` |
+| Locked base JUnit | `b7f27b0b1e2d806f26c71d3bb2e309e84ab13fa5de6da4c396f9a3be92512cec` |
+| Installed base wheel JUnit | `c6924748740d1b95f9d15f1105abf6a7413f73dc59af0b5763acb9282665c9b4` |
+| Prior-source regression JUnit | `11bd09081793dde635381fc93732a18a363c90111bfc2feeb3672db3132291aa` |
+| Source distribution | `3064eba7a49b85f3d8d50439a699486ecf6ee8e7cc0c6d2bcd9760da61045d6d` |
+| Wheel built from source distribution | `31ca15bf0910c578fed8944f9a4d731750158d2712315f3c6ee7fdcb93e94450` |
+| Synthetic software-only parity receipt | `f522a32bab2a7767b9766aa53a05f35639c4a8442afee887d5e4c4c78b36a45b` |
