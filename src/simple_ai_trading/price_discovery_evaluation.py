@@ -1210,6 +1210,46 @@ def _validate_continuous_layer_metrics(
         raise ValueError(label) from exc
 
 
+def _validate_layer_bootstrap(
+    layer: Mapping[str, object], seeds: Mapping[str, int], utc_days: int
+) -> None:
+    """Check exact registered day bootstrap controls and undefined populations.
+
+    Args:
+        layer: Ordered layer report containing per-metric bootstrap evidence.
+        seeds: Exact registered metric names and deterministic seeds.
+        utc_days: Number of distinct retained source UTC days.
+
+    Raises:
+        ValueError: Metric bounds, day counts, seeds or draw identities differ.
+    """
+    label = "Round 72 evaluation day bootstrap evidence differs"
+    evidence = layer.get("day_bootstrap")
+    if not isinstance(evidence, dict) or set(evidence) != set(seeds):
+        raise ValueError(label)
+    for metric, seed in seeds.items():
+        values = evidence[metric]
+        if not isinstance(values, dict):
+            raise ValueError(label)
+        days = _report_count(values.get("finite_days"), minimum=0, maximum=utc_days)
+        lower_bound = 0.0 if metric == "balanced_accuracy" else -1.0
+        mean = _bounded_report_metric(
+            values.get("day_mean"), lower_bound, 1.0, undefined=True
+        )
+        lower = _bounded_report_metric(
+            values.get("lower_95"), lower_bound, 1.0, undefined=True
+        )
+        if (
+            _report_count(values.get("draws")) != 10_000
+            or _report_count(values.get("seed")) != seed
+            or (mean is None) != (days == 0)
+            or (lower is None) != (days < 10)
+            or "day_mean" not in values
+            or "lower_95" not in values
+        ):
+            raise ValueError(label)
+
+
 def _component_reasons(
     binary: Mapping[str, object], continuous: Mapping[str, object]
 ) -> list[str]:
@@ -1657,6 +1697,7 @@ def validate_price_discovery_evaluation(report: dict[str, object]) -> None:
     ):
         raise ValueError("Round 72 evaluation report scope or authority differs")
     family = _family_keys()
+    family_index = {key: index for index, key in enumerate(family)}
     component_keys = tuple(
         (symbol, horizon) for symbol in FLOW_SYMBOLS for horizon in HORIZONS_SECONDS
     )
@@ -1691,7 +1732,7 @@ def validate_price_discovery_evaluation(report: dict[str, object]) -> None:
     by_layer = dict(zip(layer_keys, layers, strict=True))
     for index, (key, layer) in enumerate(zip(layer_keys, layers, strict=True)):
         rows = _report_count(layer.get("rows"))
-        _report_count(layer.get("utc_days"), maximum=rows)
+        utc_days = _report_count(layer.get("utc_days"), maximum=rows)
         metrics = layer.get("metrics")
         folds = _ordered_report_rows(
             layer.get("folds"), ("fold",), tuple((fold,) for fold in range(1, 7))
@@ -1737,10 +1778,22 @@ def validate_price_discovery_evaluation(report: dict[str, object]) -> None:
             )
         ):
             raise ValueError("Round 72 evaluation layer population differs")
-        if key[-1] == "binary_direction":
+        symbol, horizon, _, head = key
+        if head == "binary_direction":
             _validate_binary_layer_metrics(layer, folds, rows)
+            seeds = {
+                "balanced_accuracy": ROUND72_SEED
+                + family_index[(symbol, horizon, head, "log_loss")],
+                "MCC": ROUND72_SEED
+                + family_index[(symbol, horizon, head, "brier_score")],
+            }
         else:
             _validate_continuous_layer_metrics(layer, folds, rows)
+            seeds = {
+                "Spearman": ROUND72_SEED
+                + family_index[(symbol, horizon, head, "mean_squared_error")]
+            }
+        _validate_layer_bootstrap(layer, seeds, utc_days)
     expected_run = _run_fingerprint(
         schema_version=PRICE_DISCOVERY_MODEL_RUN_SCHEMA,
         implementation_sha256=report["implementation_sha256"],
@@ -1786,6 +1839,7 @@ def validate_price_discovery_evaluation(report: dict[str, object]) -> None:
             or relative != expected_relative
             or comparison.get("degenerate_baseline") is not (baseline_mean == 0.0)
             or not 0.0 < p_value <= 1.0
+            or p_value != round(p_value * 10_001) / 10_001
             or not 0.0 <= q_value <= 1.0
             or (baseline_mean == 0.0 and p_value != 1.0)
             or _report_count(comparison.get("rows")) != baseline["rows"]

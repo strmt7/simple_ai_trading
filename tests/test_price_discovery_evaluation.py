@@ -1117,3 +1117,74 @@ def test_price_continuous_report_allows_undefined_skill_for_zero_baseline():
     evaluation._validate_continuous_layer_metrics(
         {"metrics": metrics, "controls": controls}, folds, 60
     )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "missing_metric",
+        "non_mapping",
+        "draws",
+        "seed",
+        "days",
+        "mean",
+        "lower",
+        "zero_days",
+        "missing_mean",
+    ],
+)
+def test_price_report_rejects_inconsistent_day_bootstrap_evidence(
+    change, _synthetic_evaluation_report
+):
+    from copy import deepcopy
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    report = deepcopy(_synthetic_evaluation_report)
+    layer = report["layer_reports"][0]
+    bootstrap = layer["day_bootstrap"]
+    evidence = bootstrap["MCC"]
+    if change == "missing_metric":
+        bootstrap.pop("MCC")
+    elif change == "non_mapping":
+        bootstrap["MCC"] = None
+    elif change == "draws":
+        evidence["draws"] = 10000.0
+    elif change == "seed":
+        evidence["seed"] += 1
+    elif change == "days":
+        evidence["finite_days"] = layer["utc_days"] + 1
+    elif change == "mean":
+        evidence["day_mean"] = None
+    elif change == "lower":
+        evidence["lower_95"] = None
+    elif change == "zero_days":
+        evidence["finite_days"] = 0
+    else:
+        evidence.pop("day_mean")
+    report.pop("report_sha256")
+    report["report_sha256"] = canonical_json_sha256(report)
+    with pytest.raises(ValueError):
+        evaluation.validate_price_discovery_evaluation(report)
+
+
+def test_price_report_checks_discrete_permutation_draw_grid(
+    _synthetic_evaluation_report,
+):
+    from copy import deepcopy
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    report = deepcopy(_synthetic_evaluation_report)
+    comparisons = report["feature_comparisons"]
+    comparisons[0]["one_sided_p_value"] = 0.00010001
+    q_values = evaluation.benjamini_hochberg_q_values(
+        [value["one_sided_p_value"] for value in comparisons]
+    )
+    for value, q in zip(comparisons, q_values, strict=True):
+        value["q_value"] = float(q)
+        value["passed"] = bool(value["relative_improvement"] >= 0.001 and q <= 0.05)
+    report.pop("report_sha256")
+    report["report_sha256"] = canonical_json_sha256(report)
+    with pytest.raises(ValueError, match="comparison evidence"):
+        evaluation.validate_price_discovery_evaluation(report)

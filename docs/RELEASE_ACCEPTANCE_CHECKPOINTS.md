@@ -1084,3 +1084,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Validate continuous price discovery control and fold metric summaries.** Require finite native continuous error, rank and mean diagnostics, exact zero-return and training-mean control skill, explicit undefined values for zero baselines and weighted fold loss consistency. Preserve ordinary generated report and gate identities. The generated continuous layer report and paired gate evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#validate-continuous-price-discovery-control-and-fold-metric-summaries)
+
+**Bind price discovery day bootstrap and permutation evidence to registered controls.** Verify exact native day counts, metric ranges, defined/undefined bootstrap populations, original seed and draw identities and the discrete conservative paired permutation p-value grid. Preserve ordinary full generated report identities. The generated resampling report and paired gate evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-price-discovery-day-bootstrap-and-permutation-evidence-to-registered-controls)

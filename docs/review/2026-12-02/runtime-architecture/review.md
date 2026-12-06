@@ -13063,3 +13063,24 @@ All 28 changed executable source lines had coverage, and all
 | Source distribution | `39207e9af375d051f4b77584eeff7a354ea83fc659e26428ef47f566aa181448` |
 | Wheel built from source distribution | `016010c84e4b138a034f98b68c736147c5e3b80b162da419c450e495f5d58099` |
 | Synthetic software-only parity receipt | `8df700cf41a5fa538b4bc9cca720ca056326943fe1195a78fff701c0c7c66f35` |
+
+## Bind price discovery day bootstrap and permutation evidence to registered controls
+
+Verify exact native day counts, metric ranges, defined/undefined bootstrap populations, original seed and draw identities and the discrete conservative paired permutation p-value grid. Preserve ordinary full generated report identities. The generated resampling report and paired gate evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+
+The prior source failed 10 of 10 selected regressions. Source passed
+all 870 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 394 supported cases without failures, skips or errors.
+All 22 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `3c90de1c86d10c4b602779f410c7bb747700436f93f89a273099d0e41a2341b3` |
+| Locked base JUnit | `6019349e8235689321f261b954065af082ccce368b8ccb22889090f3de4ab5c5` |
+| Installed base wheel JUnit | `5ae072b4254b8476171fdc0bc811074e14b0f8d3d198af96b4d080192af6b6fd` |
+| Prior-source regression JUnit | `dc0677b52889a6b08a433f6c6551e0a1844515d2e7a666154872f8752f34b135` |
+| Source distribution | `26a7d6baf96d44f2bdac852723dbe7255e226d91c549b56d091a93d524a0d197` |
+| Wheel built from source distribution | `cf5d746302059163e2c8371aaf48cad6bf7a5fd22cdfb4890e3ca26e703cf823` |
+| Synthetic software-only parity receipt | `8df700cf41a5fa538b4bc9cca720ca056326943fe1195a78fff701c0c7c66f35` |
