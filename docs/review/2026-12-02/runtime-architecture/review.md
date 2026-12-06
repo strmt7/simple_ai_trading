@@ -14089,3 +14089,23 @@ All 52 changed executable source lines had coverage, and all
 | Source distribution | `2bef6c983096b153c1463ab56f5b51e849316616b5cf623d979e9771ce208e52` |
 | Wheel built from source distribution | `92834ecbfe8cfd72e207f2e4b2ff3a8db79aa6cfc2b91f83ec908643e47b36ba` |
 | Synthetic software-only parity receipt | `55168fd625b15409bfa46d09e90cfd3f9049a3e11cf03a6540222526c86c4ae7` |
+
+## Document BTC history inventory public input and output contracts
+
+Extend the maintained public interface inventory to both BTC history inventory functions. The runtime executable AST is unchanged.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 1184 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 579 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. Changed model modules were checked by exact installed bytes and location in the base wheel; the source AST comparison verifies this documentation-only change.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `e2797df51dc77ddf8190cbc2d11511a5bd043c0d16456f2c71c9a8244dacfeca` |
+| Locked base JUnit | `84d790d58eb5189d1444c19acd83349775ac07a16d0ecd7717acff4c54246682` |
+| Installed base wheel JUnit | `651d90ab921c741235f6cc0482370c9c756aaadb976026d299ff81ee27d41c21` |
+| Prior-source regression JUnit | `8165aef337b13767a9ab91dcbc87d51e94fc6d73ac1d318d41740b1c5ea895a5` |
+| Source distribution | `b2e350d3b706fcedc0edeb661c7679bab71ee9336854914a4e9ff8ebd3361fbe` |
+| Wheel built from source distribution | `0736762bab9cf027f2319c8be907392a11529ffb16f63af060c7b25cf9ca99ce` |

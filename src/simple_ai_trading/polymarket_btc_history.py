@@ -167,7 +167,21 @@ def build_polymarket_btc_history_inventory(
     last_day: str,
     observed_at_utc: str,
 ) -> dict[str, object]:
-    """Freeze every complete official BTC spot/perpetual day in one interval."""
+    """Freeze every complete official BTC spot/perpetual day in one interval.
+
+    Args:
+        listings: Registered spot and futures native listing records.
+        first_day: Inclusive canonical UTC range start.
+        last_day: Inclusive canonical UTC range end.
+        observed_at_utc: Native timezone-bearing listing observation timestamp.
+
+    Returns:
+        Complete target-blind inventory with ordered source contracts,
+        exact counts and lowercase canonical artifact SHA-256.
+
+    Raises:
+        ValueError: Range, provider metadata, source coverage or population differs.
+    """
 
     if not isinstance(listings, Mapping) or set(listings) != set(
         POLYMARKET_BTC_HISTORY_MARKET_TYPES
@@ -248,6 +262,18 @@ def build_polymarket_btc_history_inventory(
 def load_polymarket_btc_history_contract(
     path: str | Path,
 ) -> FrozenFlowContract:
+    """Admit one exact bounded local BTC-only history inventory.
+
+    Args:
+        path: Retained native inventory JSON path, not a symlink.
+
+    Returns:
+        Frozen BTC-only corpus contract bound to both canonical payload and
+        the exact decoded source file bytes.
+
+    Raises:
+        ValueError: File, strict JSON, schema, source identities or counts differ.
+    """
     inventory_path = Path(path)
     if inventory_path.is_symlink():
         raise ValueError("BTC history inventory cannot be a symlink")

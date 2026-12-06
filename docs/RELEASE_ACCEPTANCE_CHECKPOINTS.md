@@ -1246,3 +1246,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Admit BTC history runtime and day receipts with native bounded source progress.** Admit native batch and runtime controls before source work, retain first and completed progress events and retry behavior, verify the completed day result and reuse indexed chronology instead of repeated linear scans. Source operations are fully stubbed. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-btc-history-runtime-and-day-receipts-with-native-bounded-source-progress)
+
+**Document BTC history inventory public input and output contracts.** Extend the maintained public interface inventory to both BTC history inventory functions. The runtime executable AST is unchanged.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-btc-history-inventory-public-input-and-output-contracts)
