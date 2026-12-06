@@ -514,6 +514,59 @@ def _dataset_range_source_evidence(
     )
 
 
+def _admit_tape_fold_plan(
+    plan: TapeDepthFoldPlan, *, decision_cadence_seconds: int, maximum_rows: int
+) -> None:
+    """Validate a fold's native chronology and complete planned populations.
+
+    Args:
+        plan: Requested immutable fold with UTC boundary times.
+        decision_cadence_seconds: Admitted decision spacing in seconds.
+        maximum_rows: Maximum allowed dataset rows.
+
+    Raises:
+        ValueError: Fold identity, clocks, row counts or budget are inconsistent.
+    """
+    if not isinstance(plan, TapeDepthFoldPlan):
+        raise ValueError("tape/depth fold requires a TapeDepthFoldPlan")
+    if (
+        _admit_tape_symbols((plan.symbol,)) != (plan.symbol,)
+        or type(plan.fold_index) is not int
+        or plan.fold_index < 0
+    ):
+        raise ValueError("tape/depth fold identity is invalid")
+    names = (
+        "dataset_start_ms",
+        "tuning_start_ms",
+        "calibration_start_ms",
+        "evaluation_start_ms",
+        "evaluation_end_ms",
+    )
+    clocks = tuple(
+        _native_utc_milliseconds(getattr(plan, name), name) for name in names
+    )
+    cadence_ms = decision_cadence_seconds * 1_000
+    first, tuning, calibration, evaluation, last = clocks
+    if (
+        not first < tuning < calibration < evaluation <= last
+        or first % 1_000
+        or any((clock - first) % cadence_ms for clock in clocks[1:])
+    ):
+        raise ValueError(
+            "tape/depth fold clocks are not strictly chronological and aligned"
+        )
+    estimated_rows = (last - first) // cadence_ms + 1
+    estimated_evaluation_rows = (last - evaluation) // cadence_ms + 1
+    if (
+        type(plan.estimated_dataset_rows) is not int
+        or type(plan.estimated_evaluation_rows) is not int
+        or plan.estimated_dataset_rows != estimated_rows
+        or plan.estimated_evaluation_rows != estimated_evaluation_rows
+        or estimated_rows > maximum_rows
+    ):
+        raise ValueError("tape/depth fold row counts or budget differ from its clocks")
+
+
 def evaluate_tape_depth_fold(
     warehouse: MicrostructureWarehouse,
     *,
@@ -556,6 +609,30 @@ def evaluate_tape_depth_fold(
         ValueError: Source, dataset, model or reproduced fold population differs.
     """
 
+    _admit_tape_depth_controls(
+        horizon_seconds,
+        total_latency_ms,
+        decision_cadence_seconds,
+        maximum_depth_age_ms,
+    )
+    if (
+        type(maximum_rows) is not int
+        or maximum_rows < 1
+        or type(minimum_segment_rows) is not int
+        or minimum_segment_rows < 128
+    ):
+        raise ValueError("tape/depth fold row controls must be bounded native integers")
+    if progress is not None and not callable(progress):
+        raise ValueError("tape/depth fold progress must be callable")
+    risk_level, model_profile, feature_set = _admit_tape_model_profiles(
+        risk_level, model_profile, feature_set
+    )
+    compute_backend = _admit_tape_compute_backend(compute_backend)
+    _admit_tape_fold_plan(
+        plan,
+        decision_cadence_seconds=decision_cadence_seconds,
+        maximum_rows=maximum_rows,
+    )
     if prefetched_dataset is None:
         dataset = build_tape_depth_forecast_dataset(
             warehouse,
@@ -569,13 +646,21 @@ def evaluate_tape_depth_fold(
             maximum_rows=maximum_rows,
         )
     else:
+        if not isinstance(prefetched_dataset, TapeDepthForecastDataset):
+            raise ValueError("prefetched tape/depth dataset must be a forecast dataset")
+        _admit_tape_depth_controls(
+            prefetched_dataset.horizon_seconds,
+            prefetched_dataset.total_latency_ms,
+            prefetched_dataset.decision_cadence_seconds,
+            prefetched_dataset.maximum_depth_age_ms,
+        )
         if (
-            prefetched_dataset.symbol != plan.symbol
-            or prefetched_dataset.horizon_seconds != int(horizon_seconds)
-            or prefetched_dataset.total_latency_ms != int(total_latency_ms)
-            or prefetched_dataset.decision_cadence_seconds
-            != int(decision_cadence_seconds)
-            or prefetched_dataset.maximum_depth_age_ms != int(maximum_depth_age_ms)
+            type(prefetched_dataset.symbol) is not str
+            or prefetched_dataset.symbol != plan.symbol
+            or prefetched_dataset.horizon_seconds != horizon_seconds
+            or prefetched_dataset.total_latency_ms != total_latency_ms
+            or prefetched_dataset.decision_cadence_seconds != decision_cadence_seconds
+            or prefetched_dataset.maximum_depth_age_ms != maximum_depth_age_ms
         ):
             raise ValueError("prefetched tape/depth dataset contract differs from fold")
         source_evidence = _dataset_range_source_evidence(

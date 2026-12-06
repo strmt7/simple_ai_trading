@@ -12079,3 +12079,24 @@ All 65 changed executable application lines had coverage, and all
 | Source distribution | `a19f346395164a0f94c9976749990114d64136285a51c83239da80f63fcce7bd` |
 | Wheel built from source distribution | `206aa0a99c8c40be208439dff1edb32516ab3550fa9eef1894b9a1172a4cfe7a` |
 | Synthetic software-only parity receipt | `ed06acd4accf47396797ff0ec331acf06681ed2ed1f0c2111deedd8e35ded7ec` |
+
+## Validate exact tape depth fold populations before data or model access
+
+Admit direct fold clock, profile, backend and bounded native row controls before build or prefetched-source access. Verify the complete native fold plan chronology, relative cadence, exact estimated dataset/evaluation counts and per-fold row budget. Validate the prefetched dataset's native control metadata before source verification. Preserve ordinary generated CPU fold artifacts and held-forward predictions with the training timestamp fixed in the synthetic parity harness. The ordinary generated CPU fold artifacts and predictions evidence retains exact identity 1053906e03c791105f7af6ffabe554e89dfc5c1240c7bade7b9420759db68cc5.
+
+The prior source failed 29 of 32 selected regressions. Source passed
+all 502 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 285 supported cases without failures, skips or errors.
+All 26 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `cad4c764886a95069a1c11c9f1c929d9fb4d5425056c9c7c13879fcf37fc86ca` |
+| Locked base JUnit | `1a010f6d7107c6b7808d454a4c1748f55e0e0a3af0c48116e13414c4e905ca87` |
+| Installed base wheel JUnit | `18dea844ec2a8b66a16d00887fe36186f0c3975d5d57d44a4599a35b2fae07b2` |
+| Prior-source regression JUnit | `ded07d5a8891e19d6b80a182d9ce476f0df9a3e300641837065feeb90d5671de` |
+| Source distribution | `a39990bb8e7ea7d35fe8044532f9a140bd69a6ea5e1d59a249322105be605615` |
+| Wheel built from source distribution | `310d448814489d22956a7233d228bb7f63c88397ec31304bb1417cc95dd15e92` |
+| Synthetic software-only parity receipt | `c8978a0b492f1660b4c669132abc76ec5e92ea4dee86c4a1b466bfbfb19ed0a1` |

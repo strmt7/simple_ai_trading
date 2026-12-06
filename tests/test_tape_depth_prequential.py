@@ -1283,3 +1283,122 @@ def test_tape_depth_prediction_write_retains_original_on_publication_failure(
         )
     assert destination.read_bytes() == b"retained evidence"
     assert list(tmp_path.iterdir()) == [destination]
+
+
+def _fold_admission_options():
+    first = 1_700_000_000_000
+    plan = TapeDepthFoldPlan(
+        symbol="BTCUSDT",
+        fold_index=0,
+        dataset_start_ms=first,
+        tuning_start_ms=first + 20000 * 500,
+        calibration_start_ms=first + 20000 * 1000,
+        evaluation_start_ms=first + 20000 * 1500,
+        evaluation_end_ms=first + 20000 * 1999,
+        estimated_dataset_rows=2000,
+        estimated_evaluation_rows=500,
+    )
+    return {
+        "plan": plan,
+        "horizon_seconds": 60,
+        "total_latency_ms": 750,
+        "decision_cadence_seconds": 20,
+        "maximum_depth_age_ms": 60_000,
+        "maximum_rows": 2000,
+        "risk_level": "conservative",
+        "model_profile": "regularized",
+        "feature_set": "full",
+        "compute_backend": "cpu",
+        "minimum_segment_rows": 128,
+    }
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"horizon_seconds": 60.0},
+        {"total_latency_ms": True},
+        {"decision_cadence_seconds": "20"},
+        {"maximum_depth_age_ms": 999},
+        {"maximum_rows": 1999},
+        {"maximum_rows": True},
+        {"minimum_segment_rows": 127},
+        {"minimum_segment_rows": "128"},
+        {"risk_level": []},
+        {"model_profile": "unknown"},
+        {"feature_set": "unknown"},
+        {"compute_backend": "invalid"},
+        {"progress": 1},
+        {"plan": {}},
+    ],
+)
+def test_tape_depth_fold_admits_controls_before_build(monkeypatch, change):
+    monkeypatch.setattr(
+        prequential,
+        "build_tape_depth_forecast_dataset",
+        lambda *a, **k: pytest.fail("invalid fold reached source build"),
+    )
+    with pytest.raises(ValueError):
+        prequential.evaluate_tape_depth_fold(
+            None, **(_fold_admission_options() | change)
+        )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"symbol": "btcusdt"},
+        {"fold_index": False},
+        {"fold_index": -1},
+        {"tuning_start_ms": 1_700_000_000_000},
+        {"calibration_start_ms": 1_700_020_000_001},
+        {"evaluation_start_ms": "1700030000000"},
+        {"evaluation_end_ms": 1_700_039_980_000.0},
+        {"estimated_dataset_rows": "2000"},
+        {"estimated_dataset_rows": 2001},
+        {"estimated_evaluation_rows": 500.0},
+        {"estimated_evaluation_rows": 499},
+    ],
+)
+def test_tape_depth_fold_admits_native_plan_before_build(monkeypatch, change):
+    monkeypatch.setattr(
+        prequential,
+        "build_tape_depth_forecast_dataset",
+        lambda *a, **k: pytest.fail("invalid plan reached source build"),
+    )
+    options = _fold_admission_options()
+    options["plan"] = replace(options["plan"], **change)
+    with pytest.raises(ValueError):
+        prequential.evaluate_tape_depth_fold(None, **options)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"horizon_seconds": 60.0},
+        {"total_latency_ms": True},
+        {"decision_cadence_seconds": 20.0},
+        {"maximum_depth_age_ms": 60_000.0},
+        {"symbol": "ETHUSDT"},
+        {"horizon_seconds": 61},
+    ],
+)
+def test_tape_depth_fold_admits_prefetched_contract_before_source(monkeypatch, change):
+    monkeypatch.setattr(
+        prequential,
+        "_dataset_range_source_evidence",
+        lambda *a, **k: pytest.fail("invalid prefetched dataset reached source query"),
+    )
+    with pytest.raises(ValueError):
+        prequential.evaluate_tape_depth_fold(
+            None,
+            prefetched_dataset=replace(_resume_dataset(2000), **change),
+            **_fold_admission_options(),
+        )
+
+
+def test_tape_depth_fold_rejects_non_dataset_prefetch():
+    with pytest.raises(ValueError, match="forecast dataset"):
+        prequential.evaluate_tape_depth_fold(
+            None, prefetched_dataset={}, **_fold_admission_options()
+        )
