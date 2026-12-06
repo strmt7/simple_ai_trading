@@ -65,13 +65,32 @@ class FlowDay:
 
     @property
     def rows(self) -> int:
+        """Count the retained UTC second grid.
+
+        Returns:
+            Number of native observation rows, including untraded seconds.
+        """
         return int(self.second_ms.size)
 
     @property
     def observed_trade_seconds(self) -> int:
+        """Count seconds containing at least one observed aggregate trade.
+
+        Returns:
+            Number of nonzero aggregate-count positions.
+        """
         return int(np.count_nonzero(self.aggregate_count))
 
     def validate(self, *, require_full_day: bool = True) -> None:
+        """Verify exact native flow, causal carry, audit and retained digest.
+
+        Args:
+            require_full_day: Require the complete 86,400-second UTC grid.
+                False admits a generated contiguous prefix for local tests.
+
+        Raises:
+            ValueError: Native array, stream, clock, population, audit, or digest differs.
+        """
         self._validate_population(require_full_day=require_full_day)
         expected_hash = _flow_sha256(self)
         if self.flow_sha256 != expected_hash:
@@ -423,7 +442,24 @@ def aggregate_trade_zip(
     maximum_uncompressed_bytes: int,
     expected_seconds: int = SECONDS_PER_DAY,
 ) -> FlowDay:
-    """Strictly aggregate one official daily archive without extracting it."""
+    """Strictly aggregate one registered daily archive without extracting it.
+
+    Args:
+        path: Local archive file, expected to contain one exact CSV member.
+        symbol: Registered major symbol, normalized from native text.
+        market_type: Registered spot or futures stream identifier.
+        period: Canonical UTC date in YYYY-MM-DD form.
+        maximum_uncompressed_bytes: Native positive bound for the one CSV member.
+        expected_seconds: Native UTC day prefix length; defaults to the full day.
+
+    Returns:
+        Native flow record with contiguous clock, causal prices, exact
+        observed trade counts, source audit and canonical stream SHA-256.
+
+    Raises:
+        ValueError: Source identity, resource bounds, archive, row, or flow differs.
+        OSError: Local archive cannot be read.
+    """
 
     normalized_symbol, normalized_market = _normalize_market(symbol, market_type)
     day_start_ms, day_end_ms = _period_bounds_ms(period)

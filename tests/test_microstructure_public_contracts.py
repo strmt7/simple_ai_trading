@@ -87,6 +87,7 @@ _PUBLIC_MODULES = (
     "depth_stress_screen",
     "depth_stress_evaluation",
     "spot_perpetual_corpus",
+    "spot_perpetual_flow",
     "progress_heartbeat",
 )
 _FUNCTION_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)

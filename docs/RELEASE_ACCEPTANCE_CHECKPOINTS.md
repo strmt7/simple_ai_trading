@@ -1211,3 +1211,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Compute each newly validated causal flow fingerprint once.** Separate the structural and causal population validation from independent digest replay. Newly aggregated data is admitted before calculating its fingerprint once, while externally supplied records retain exact independent replay. The complete generated 86,400-second flow fingerprint retains exact identity 5ab7f229300f387bdc019487e3c64a00605a556d87b3a88bc35fb835306f3fb8. Three software-only timing samples per implementation: median 26.752 to 14.812 ms; separate traced peak 12,985,211 to 12,984,679 bytes.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#compute-each-newly-validated-causal-flow-fingerprint-once)
+
+**Document causal flow ingestion and retained public population interfaces.** Extend the maintained public interface check to all four flow entry points, with complete Args, Returns and Raises contracts. Runtime executable AST remains identical.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-causal-flow-ingestion-and-retained-public-population-interfaces)
