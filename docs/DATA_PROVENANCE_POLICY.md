@@ -1068,6 +1068,8 @@ non-finite selected labels and empty eligible populations.
 
 **Require native price discovery prediction metadata and exact calibration evidence.** Admit exact native count, metric, backend, digest and authority fields before prediction fingerprints. Verify immutable native vectors, UTC alignment, prevalence consistency and the retained calibration improvement or genuine identity calibration. Admit complete ordered prediction-run populations with unique registered layers before block traversal. Preserve ordinary generated prediction identities. The ordinary generated prediction runs and blocks evidence retains exact identity b6f25782117415d1b46104eef43d65f688e7c9166802e1cb86688f891dff8226.
 
+**Share frozen price discovery model parameters and admit fit controls before backend work.** Use one registered native parameter identity and seed across implementation generation and CPU/accelerator fitting. Admit exact feature layers, heads, backend evidence and model parameters before role hashing or native model work; preflight full run controls before bundle validation or backend resolution. Reuse the admitted training target and positive mask rather than gathering the same population twice. Preserve ordinary generated CPU model and prediction identities. The ordinary generated CPU model and prediction blocks evidence retains exact identity 9dd0bc20324bfcc9fe314e0dd81f527e0ed6dc772bc359fc889d554d68b42f12.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

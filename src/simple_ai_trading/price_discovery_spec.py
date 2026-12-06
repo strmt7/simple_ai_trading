@@ -28,6 +28,7 @@ ANCHOR_SECOND_OFFSET = 29
 MAXIMUM_FEATURE_WINDOW_SECONDS = 900
 FEATURE_BURN_IN_SECONDS = 1_800
 FEATURE_LAYERS = ("perpetual_only", "spot_perpetual", "cross_asset")
+_ROUND72_SEED = 20260722
 PRIMARY_LOSS_METRICS = {
     "binary_direction": ("log_loss", "brier_score"),
     "continuous_return_bps": ("mean_squared_error", "mean_absolute_error"),
@@ -275,6 +276,32 @@ def _rolling_folds() -> list[dict[str, object]]:
     return folds
 
 
+def _registered_model_parameters() -> dict[str, object]:
+    """Return a fresh exact copy of the frozen native training parameters.
+
+    Returns:
+        Registered LightGBM model parameters and seed, without device selection.
+    """
+    return {
+        "boosting": "gbdt",
+        "learning_rate": 0.03,
+        "num_leaves": 15,
+        "max_depth": 4,
+        "min_data_in_leaf": 500,
+        "feature_fraction": 0.8,
+        "bagging_fraction": 0.8,
+        "bagging_freq": 1,
+        "lambda_l1": 1.0,
+        "lambda_l2": 1.0,
+        "max_bin": 63,
+        "maximum_boosting_iterations": 256,
+        "early_stopping_rounds": 30,
+        "huber_alpha": 0.9,
+        "seed": _ROUND72_SEED,
+        "class_weight": None,
+    }
+
+
 def build_round72_implementation_spec(
     *,
     design_sha256: str,
@@ -409,24 +436,7 @@ def build_round72_implementation_spec(
             "feature_layers": list(FEATURE_LAYERS),
             "optional_cross_asset_layer_runs_only_after_primary_spot_perpetual_gate_passes": True,
             "heads": ["binary_direction", "continuous_return_bps"],
-            "parameters": {
-                "boosting": "gbdt",
-                "learning_rate": 0.03,
-                "num_leaves": 15,
-                "max_depth": 4,
-                "min_data_in_leaf": 500,
-                "feature_fraction": 0.8,
-                "bagging_fraction": 0.8,
-                "bagging_freq": 1,
-                "lambda_l1": 1.0,
-                "lambda_l2": 1.0,
-                "max_bin": 63,
-                "maximum_boosting_iterations": 256,
-                "early_stopping_rounds": 30,
-                "huber_alpha": 0.9,
-                "seed": 20260722,
-                "class_weight": None,
-            },
+            "parameters": _registered_model_parameters(),
             "binary_objective": "binary",
             "binary_early_stopping_metric": "binary_logloss",
             "continuous_objective": "huber",

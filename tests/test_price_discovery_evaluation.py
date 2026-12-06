@@ -407,3 +407,48 @@ def test_price_discovery_run_requires_native_ordered_metadata(change):
     invalid = replace(invalid, run_sha256=_run_sha256(invalid))
     with pytest.raises(ValueError, match="native metadata"):
         invalid.validate()
+
+
+def test_price_discovery_model_run_builds_all_registered_blocks_with_fake_backend(
+    monkeypatch,
+):
+    from simple_ai_trading import price_discovery_model as model
+    from simple_ai_trading.price_discovery_dataset import _bundle_sha256
+    from test_price_discovery_model import _synthetic_price_discovery_bundle
+
+    bundle = _synthetic_price_discovery_bundle()
+    implementation, _ = model.load_price_discovery_folds(IMPLEMENTATION)
+    bundle = replace(
+        bundle, implementation_sha256=implementation["implementation_sha256"]
+    )
+    bundle = replace(bundle, bundle_sha256=_bundle_sha256(bundle))
+    calls = []
+
+    def fit(dataset, fold, **options):
+        calls.append((dataset.symbol, fold.fold))
+        block = _block(
+            symbol=dataset.symbol,
+            horizon=options["horizon_seconds"],
+            layer=options["feature_layer"],
+            head=options["head"],
+            fold=fold.fold,
+            paired_improves=True,
+        )
+        block = replace(block, lightgbm_version=str(model.lgb.__version__))
+        return replace(block, prediction_sha256=_prediction_sha256(block))
+
+    monkeypatch.setattr(
+        model,
+        "lightgbm_backend_parameters",
+        lambda *a, **k: ({"device_type": "cpu"}, "cpu", "cpu"),
+    )
+    monkeypatch.setattr(model, "_fit_fold_prediction", fit)
+    result = model.run_price_discovery_models(
+        bundle,
+        implementation_path=IMPLEMENTATION,
+        compute_backend=" CPU ",
+        feature_layers=("perpetual_only",),
+    )
+    assert len(result.blocks) == len(calls) == 108
+    assert result.backend_requested == "cpu"
+    assert result.trading_authority is False

@@ -17,6 +17,7 @@ from .array_contract import _exact_float64_vector, _finite_native_float64_number
 from .json_contract import _is_native_sha256 as _is_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text as _canonical_json
+from .compute import SUPPORTED_COMPUTE_BACKENDS
 from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
     lightgbm_backend_parameters,
@@ -34,6 +35,8 @@ from .price_discovery_spec import (
     PRIMARY_ENTRY_DELAY_SECONDS,
     PRIMARY_LOSS_METRICS,
     ROUND72_IMPLEMENTATION_SCHEMA,
+    _registered_model_parameters,
+    _ROUND72_SEED as ROUND72_SEED,
     layer_feature_names,
     load_round72_implementation,
 )
@@ -43,7 +46,6 @@ from .spot_perpetual_flow import FLOW_SYMBOLS
 PRICE_DISCOVERY_MODEL_RUN_SCHEMA = "round-072-price-discovery-model-run-v1"
 PRICE_DISCOVERY_HEADS = tuple(PRIMARY_LOSS_METRICS)
 PRIMARY_FEATURE_LAYERS = ("perpetual_only", "spot_perpetual")
-ROUND72_SEED = 20260722
 _PROBABILITY_EPSILON = 1e-6
 _ProgressCallback = Callable[[str, Mapping[str, object]], None]
 
@@ -815,6 +817,50 @@ def _target_values(
     return values
 
 
+def _admit_frozen_model_parameters(value: Mapping[str, object]) -> dict[str, object]:
+    """Admit the exact native model parameter identity before backend use.
+
+    Args:
+        value: Frozen implementation parameter mapping.
+
+    Returns:
+        Independent native mapping identical to the registered parameters.
+
+    Raises:
+        ValueError: The value differs from the immutable model parameter freeze.
+    """
+    expected = _registered_model_parameters()
+    if not isinstance(value, Mapping):
+        raise ValueError("Round 72 model parameters are missing")
+    try:
+        matches = _canonical_json(dict(value)) == _canonical_json(expected)
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise ValueError("Round 72 model parameters are invalid") from exc
+    if not matches:
+        raise ValueError("Round 72 model parameters differ from the freeze")
+    return expected
+
+
+def _admit_price_model_backend(value: str) -> str:
+    """Admit and normalize a registered compute request without probing it.
+
+    Args:
+        value: Requested LightGBM compute backend.
+
+    Returns:
+        Registered normalized backend identifier.
+
+    Raises:
+        ValueError: The requested backend is not a supported native string.
+    """
+    if (
+        type(value) is not str
+        or value.strip().lower() not in SUPPORTED_COMPUTE_BACKENDS
+    ):
+        raise ValueError("Round 72 compute backend is unsupported")
+    return value.strip().lower()
+
+
 def _fit_fold_prediction(
     dataset: PriceDiscoverySymbolDataset,
     fold: PriceDiscoveryFold,
@@ -828,6 +874,26 @@ def _fit_fold_prediction(
     backend_device: str,
     model_parameters: Mapping[str, object],
 ) -> PriceDiscoveryFoldPrediction:
+    if type(feature_layer) is not str or feature_layer not in FEATURE_LAYERS:
+        raise ValueError("Round 72 feature layer is not registered")
+    if type(head) is not str or head not in PRICE_DISCOVERY_HEADS:
+        raise ValueError("Round 72 model head is not registered")
+    backend_requested = _admit_price_model_backend(backend_requested)
+    if (
+        type(backend_kind) is not str
+        or backend_kind not in SUPPORTED_LIGHTGBM_BACKEND_KINDS
+        or type(backend_device) is not str
+        or not backend_device.strip()
+        or not isinstance(backend_parameters, Mapping)
+        or backend_parameters.get("device_type")
+        != ("gpu" if backend_kind == "opencl" else backend_kind)
+        or (
+            backend_kind == "opencl"
+            and backend_parameters.get("gpu_use_dp") is not True
+        )
+    ):
+        raise ValueError("Round 72 model backend evidence differs")
+    model_parameters = _admit_frozen_model_parameters(model_parameters)
     roles = build_price_discovery_roles(dataset, fold, horizon_seconds=horizon_seconds)
     horizon_index = HORIZONS_SECONDS.index(horizon_seconds)
     feature_names = layer_feature_names(feature_layer)
@@ -839,10 +905,14 @@ def _fit_fold_prediction(
         stress=False,
         head="continuous_return_bps",
     )
-    training_prevalence = float(np.mean(train_target_bps > 0.0))
+    positive_mask = train_target_bps > 0.0
+    positive_rows = int(np.count_nonzero(positive_mask))
+    training_prevalence = positive_rows / len(train_target_bps)
     training_mean = float(np.mean(train_target_bps))
-    train_target = _target_values(
-        dataset, roles.training, horizon_index, stress=False, head=head
+    train_target = (
+        positive_mask.astype(np.float64)
+        if head == "binary_direction"
+        else train_target_bps
     )
     tune_target = _target_values(
         dataset, roles.tuning, horizon_index, stress=False, head=head
@@ -853,7 +923,6 @@ def _fit_fold_prediction(
     stress_target = _target_values(
         dataset, roles.stress_test, horizon_index, stress=True, head=head
     )
-    positive_rows = int(np.count_nonzero(train_target_bps > 0.0))
     negative_rows = len(train_target_bps) - positive_rows
     if (
         min(positive_rows, negative_rows) <= 0
@@ -865,23 +934,23 @@ def _fit_fold_prediction(
 
     parameters: dict[str, object] = {
         **backend_parameters,
-        "boosting_type": str(model_parameters["boosting"]),
-        "learning_rate": float(model_parameters["learning_rate"]),
-        "num_leaves": int(model_parameters["num_leaves"]),
-        "max_depth": int(model_parameters["max_depth"]),
-        "min_data_in_leaf": int(model_parameters["min_data_in_leaf"]),
-        "feature_fraction": float(model_parameters["feature_fraction"]),
-        "bagging_fraction": float(model_parameters["bagging_fraction"]),
-        "bagging_freq": int(model_parameters["bagging_freq"]),
+        "boosting_type": model_parameters["boosting"],
+        "learning_rate": model_parameters["learning_rate"],
+        "num_leaves": model_parameters["num_leaves"],
+        "max_depth": model_parameters["max_depth"],
+        "min_data_in_leaf": model_parameters["min_data_in_leaf"],
+        "feature_fraction": model_parameters["feature_fraction"],
+        "bagging_fraction": model_parameters["bagging_fraction"],
+        "bagging_freq": model_parameters["bagging_freq"],
         "lambda_l1": float(model_parameters["lambda_l1"]),
         "lambda_l2": float(model_parameters["lambda_l2"]),
-        "max_bin": int(model_parameters["max_bin"]),
+        "max_bin": model_parameters["max_bin"],
         "histogram_pool_size": 512,
         "objective": "binary" if head == "binary_direction" else "huber",
         "metric": "binary_logloss" if head == "binary_direction" else "l2",
     }
     if head == "continuous_return_bps":
-        parameters["alpha"] = float(model_parameters["huber_alpha"])
+        parameters["alpha"] = model_parameters["huber_alpha"]
     train_features = np.asarray(
         dataset.features[roles.training, :width], dtype=np.float32
     )
@@ -902,18 +971,18 @@ def _fit_fold_prediction(
     booster = lgb.train(
         parameters,
         train_set,
-        num_boost_round=int(model_parameters["maximum_boosting_iterations"]),
+        num_boost_round=model_parameters["maximum_boosting_iterations"],
         valid_sets=[tune_set],
         valid_names=["tuning"],
         callbacks=[
             lgb.early_stopping(
-                int(model_parameters["early_stopping_rounds"]), verbose=False
+                model_parameters["early_stopping_rounds"], verbose=False
             ),
             lgb.log_evaluation(0),
         ],
     )
     best_iteration = int(booster.best_iteration or booster.current_iteration())
-    if not 1 <= best_iteration <= int(model_parameters["maximum_boosting_iterations"]):
+    if not 1 <= best_iteration <= model_parameters["maximum_boosting_iterations"]:
         raise RuntimeError("Round 72 LightGBM best iteration is invalid")
     tune_raw = np.asarray(
         booster.predict(tune_features, num_iteration=best_iteration), dtype=np.float64
@@ -1035,11 +1104,15 @@ def run_price_discovery_models(
         RuntimeError: The selected OpenCL backend lacks required FP64 accumulation.
     """
 
-    bundle.validate()
-    implementation, folds = load_price_discovery_folds(implementation_path)
-    if implementation["implementation_sha256"] != bundle.implementation_sha256:
-        raise ValueError("Round 72 dataset and implementation identities differ")
-    layers = tuple(str(layer) for layer in feature_layers)
+    if not isinstance(bundle, PriceDiscoveryDatasetBundle):
+        raise ValueError("Round 72 requires a registered dataset bundle")
+    if (
+        not isinstance(feature_layers, Sequence)
+        or isinstance(feature_layers, (str, bytes))
+        or any(type(layer) is not str for layer in feature_layers)
+    ):
+        raise ValueError("Round 72 requested feature-layer sequence is invalid")
+    layers = tuple(feature_layers)
     if (
         not layers
         or len(layers) != len(set(layers))
@@ -1048,15 +1121,19 @@ def run_price_discovery_models(
         or ("cross_asset" in layers and layers != ("cross_asset",))
     ):
         raise ValueError("Round 72 requested feature-layer run is invalid")
+    requested_backend = _admit_price_model_backend(compute_backend)
+    if progress is not None and not callable(progress):
+        raise ValueError("Round 72 progress must be callable")
+    implementation, folds = load_price_discovery_folds(implementation_path)
+    if implementation["implementation_sha256"] != bundle.implementation_sha256:
+        raise ValueError("Round 72 dataset and implementation identities differ")
     model_contract = implementation.get("model_contract")
     if not isinstance(model_contract, dict) or not isinstance(
         model_contract.get("parameters"), dict
     ):
         raise ValueError("Round 72 model contract is missing")
-    parameters = model_contract["parameters"]
-    if parameters.get("seed") != ROUND72_SEED:
-        raise ValueError("Round 72 model seed differs")
-    requested_backend = str(compute_backend or "auto").strip().lower()
+    parameters = _admit_frozen_model_parameters(model_contract["parameters"])
+    bundle.validate()
     backend, backend_kind, backend_device = lightgbm_backend_parameters(
         requested_backend,
         ROUND72_SEED,

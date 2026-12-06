@@ -540,3 +540,108 @@ def test_price_discovery_fold_loader_rejects_coercive_implementation_fields(
     monkeypatch.setattr(model, "load_round72_implementation", lambda *a: implementation)
     with pytest.raises(ValueError):
         load_price_discovery_folds(IMPLEMENTATION)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"feature_layers": "perpetual_only"},
+        {"feature_layers": [True]},
+        {"feature_layers": ("cross_asset", "spot_perpetual")},
+        {"feature_layers": ("spot_perpetual", "perpetual_only")},
+        {"compute_backend": True},
+        {"compute_backend": "unregistered"},
+        {"progress": True},
+    ],
+)
+def test_price_discovery_run_admits_controls_before_dataset_hash_or_file(
+    change, monkeypatch
+):
+    from simple_ai_trading import price_discovery_model as model
+    from simple_ai_trading.price_discovery_dataset import PriceDiscoveryDatasetBundle
+
+    bundle = _synthetic_price_discovery_bundle()
+    monkeypatch.setattr(
+        PriceDiscoveryDatasetBundle,
+        "validate",
+        lambda *a: pytest.fail("invalid request reached bundle hash"),
+    )
+    monkeypatch.setattr(
+        model,
+        "load_price_discovery_folds",
+        lambda *a: pytest.fail("invalid request reached implementation read"),
+    )
+    with pytest.raises(ValueError):
+        model.run_price_discovery_models(bundle, implementation_path="unused", **change)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"feature_layer": True},
+        {"feature_layer": "unknown"},
+        {"head": "unknown"},
+        {"backend_requested": False},
+        {"backend_kind": "unknown"},
+        {"backend_device": ""},
+        {"backend_parameters": {"device_type": "cuda"}},
+        {
+            "backend_kind": "opencl",
+            "backend_parameters": {"device_type": "gpu", "gpu_use_dp": False},
+        },
+        {"model_parameters": None},
+        {"model_parameters": {"learning_rate": object()}},
+    ],
+)
+def test_price_discovery_fit_admits_frozen_parameters_before_role_work(
+    change, monkeypatch
+):
+    from simple_ai_trading import price_discovery_model as model
+
+    implementation, folds = load_price_discovery_folds(IMPLEMENTATION)
+    options = {
+        "horizon_seconds": 30,
+        "feature_layer": "perpetual_only",
+        "head": "binary_direction",
+        "backend_requested": "cpu",
+        "backend_parameters": {"device_type": "cpu"},
+        "backend_kind": "cpu",
+        "backend_device": "cpu",
+        "model_parameters": implementation["model_contract"]["parameters"],
+    }
+    monkeypatch.setattr(
+        model,
+        "build_price_discovery_roles",
+        lambda *a, **k: pytest.fail("invalid model reached role work"),
+    )
+    with pytest.raises(ValueError):
+        _fit_fold_prediction(None, folds[0], **(options | change))
+
+
+def test_price_discovery_fit_rejects_retyped_or_modified_frozen_parameter():
+    from simple_ai_trading import price_discovery_model as model
+
+    implementation, _ = load_price_discovery_folds(IMPLEMENTATION)
+    parameters = implementation["model_contract"]["parameters"]
+    assert model._admit_frozen_model_parameters(parameters) == parameters
+    for change in ({"num_leaves": 15.0}, {"learning_rate": "0.03"}, {"seed": 1}):
+        with pytest.raises(ValueError, match="differ from the freeze"):
+            model._admit_frozen_model_parameters(parameters | change)
+
+
+def test_price_discovery_run_requires_exact_bundle_and_implementation_identity(
+    monkeypatch,
+):
+    from simple_ai_trading import price_discovery_model as model
+    from simple_ai_trading.price_discovery_dataset import PriceDiscoveryDatasetBundle
+
+    with pytest.raises(ValueError, match="registered dataset bundle"):
+        model.run_price_discovery_models(None, implementation_path=IMPLEMENTATION)
+    bundle = _synthetic_price_discovery_bundle()
+    monkeypatch.setattr(
+        PriceDiscoveryDatasetBundle,
+        "validate",
+        lambda *a: pytest.fail("mismatched implementation reached bundle hash"),
+    )
+    with pytest.raises(ValueError, match="identities differ"):
+        model.run_price_discovery_models(bundle, implementation_path=IMPLEMENTATION)
