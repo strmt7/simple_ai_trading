@@ -19,12 +19,17 @@ from simple_ai_trading.microstructure_warehouse import (
     _MEMORY_LIMIT_PATTERN,
     create_archive_http_session,
 )
+from simple_ai_trading.json_contract import _is_native_sha256
 from simple_ai_trading.progress_heartbeat import progress_heartbeat
 from simple_ai_trading.spot_perpetual_corpus import (
+    FlowDayIngestResult,
+    FrozenFlowContract,
+    FrozenFlowDay,
     SpotPerpetualCorpusStore,
     load_frozen_round72_contract,
     validate_frozen_round72_certificate,
 )
+from simple_ai_trading.spot_perpetual_flow import SECONDS_PER_DAY
 from simple_ai_trading.storage import paths_refer_to_same_file, write_json_atomic
 
 
@@ -214,6 +219,47 @@ def _admit_ingestion_controls(
     )
 
 
+def _admit_day_result(
+    result: FlowDayIngestResult, day: FrozenFlowDay, contract: FrozenFlowContract
+) -> None:
+    """Verify native completed/reused source-day evidence before aggregating it.
+
+    Args:
+        result: Retained day ingestion or exact reuse result.
+        day: Registered selected source day.
+        contract: Frozen source inventory and stream contract.
+
+    Raises:
+        ValueError: Result identity, native population or completion status differs.
+    """
+    label = "Round 72 ingestion day result differs"
+    if not isinstance(result, FlowDayIngestResult):
+        raise ValueError(label)
+    if (
+        not _is_native_sha256(result.day_id)
+        or result.day_id != day.contract_sha256(contract.inventory_sha256)
+        or type(result.period) is not str
+        or result.period != day.period
+        or type(result.status) is not str
+        or result.status not in ("complete", "skipped")
+        or any(
+            type(value) is not int or not 0 < value < 2**63
+            for value in (
+                result.source_count,
+                result.flow_rows,
+                result.compressed_bytes,
+                result.uncompressed_bytes,
+            )
+        )
+        or result.source_count != len(day.archives)
+        or result.flow_rows != len(contract.symbols) * SECONDS_PER_DAY
+        or result.compressed_bytes != day.compressed_bytes
+        or result.uncompressed_bytes <= result.compressed_bytes
+        or not _is_native_sha256(result.combined_flow_sha256)
+    ):
+        raise ValueError(label)
+
+
 def run(arguments: argparse.Namespace) -> dict[str, object]:
     started_at_utc = datetime.now(UTC).isoformat()
     paths = _ingestion_paths(arguments)
@@ -314,6 +360,7 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
                     time.sleep(delay)
             if result is None:
                 raise RuntimeError("Round 72 day ingestion ended without a result")
+            _admit_day_result(result, day, contract)
             completed_days += 1
             completed_files += result.source_count
             completed_bytes += result.compressed_bytes

@@ -220,14 +220,30 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
     periods = [
         (date(2020, 10, 19) + timedelta(days=i)).isoformat() for i in range(68)
     ] + ["2026-06-22"]
+    symbols = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
+    archives = tuple(
+        SimpleNamespace(
+            market_type=market,
+            symbol=symbol,
+            url="https://example.invalid/synthetic.zip",
+        )
+        for market in ("spot", "usdm")
+        for symbol in symbols
+    )
     days = tuple(
         SimpleNamespace(
-            period=period, archives=(), compressed_bytes=base + int(i < remainder)
+            period=period,
+            archives=archives,
+            compressed_bytes=base + int(i < remainder),
+            contract_sha256=lambda inventory, period=period: hashlib.sha256(
+                period.encode()
+            ).hexdigest(),
         )
         for i, period in enumerate(periods)
     )
     contract = SimpleNamespace(
         days=days,
+        symbols=symbols,
         design_sha256="a" * 64,
         inventory_sha256="b" * 64,
         inventory_file_sha256="c" * 64,
@@ -333,7 +349,7 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
     ]
     args = runner.build_parser().parse_args(cli)
     if scenario not in ("complete", "retry"):
-        with pytest.raises(ValueError, match="corpus certificate"):
+        with pytest.raises(ValueError, match="corpus certificate|day result"):
             runner.run(args)
         assert "CHECKPOINT" not in observed
         assert not paths["output"].exists()
@@ -375,6 +391,44 @@ def test_round72_ingestion_requires_native_runtime_controls_before_any_source(
     )
     with pytest.raises(ValueError, match="runtime limits"):
         runner.run(args)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"status": "unknown"},
+        {"period": "2020-10-20"},
+        {"day_id": "b" * 64},
+        {"source_count": 6.0},
+        {"flow_rows": 259201},
+        {"compressed_bytes": 11},
+        {"uncompressed_bytes": 10},
+        {"combined_flow_sha256": "A" * 64},
+    ],
+)
+def test_round72_ingestion_admits_exact_day_result_before_aggregation(change):
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from simple_ai_trading.spot_perpetual_corpus import FlowDayIngestResult
+    from tools import ingest_round72_spot_perpetual_corpus as runner
+
+    day = SimpleNamespace(
+        period="2020-10-19",
+        archives=tuple(range(6)),
+        compressed_bytes=10,
+        contract_sha256=lambda *args: "a" * 64,
+    )
+    contract = SimpleNamespace(
+        inventory_sha256="c" * 64, symbols=("BTCUSDT", "ETHUSDT", "SOLUSDT")
+    )
+    result = FlowDayIngestResult(
+        "a" * 64, day.period, "complete", 6, 259200, 10, 20, "d" * 64
+    )
+    runner._admit_day_result(result, day, contract)
+    with pytest.raises(ValueError, match="day result"):
+        runner._admit_day_result(replace(result, **change), day, contract)
+    with pytest.raises(ValueError, match="day result"):
+        runner._admit_day_result(None, day, contract)
 
 
 def test_round72_ingestion_distinct_paths_reach_source_admission(tmp_path, monkeypatch):
