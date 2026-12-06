@@ -1158,6 +1158,8 @@ non-finite selected labels and empty eligible populations.
 
 **Centralize frozen Round 72 certificate admission and correct the actual selected endpoint.** Move the shared source certificate validator to the corpus contract and retain the evaluation compatibility alias. Correct the final selected day from June 1 to June 22 using the original static inventory; update synthetic fixtures and compare unchanged numerical report populations separately from the intentional certificate metadata correction. Corrected the selected ending day from 2026-06-01 to 2026-06-22 against the static original inventory. The complete generated report excluding only the intentionally corrected certificate and its two enclosing fingerprints retains exact identity 8b7b3615b9664780c0fa6f02e40a1ca43052a063e0d52912d508ed55aad24ec5. No original economic population was read.
 
+**Bind Round 72 ingestion certification to exact native source and aggregate totals.** Use the shared complete frozen certificate validator before checkpoint or final publication. Cross-bind native certified days, sources, bytes and rows to the selected contract and accumulated ingestion counts. Exercise generated full-count stubs only, without opening a corpus or contacting a venue. The generated fully stubbed ingestion and static contract evidence retains exact identity b5b97cdc77e9ff1f3c50ec83038d8fba0191be50bcf5177ed501bac90f34a5ce.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -188,14 +188,20 @@ def test_round72_ingestion_preserves_primary_failure_and_interrupt_exit_when_rec
     assert runner.main() == 130
 
 
-@pytest.mark.parametrize("retry", [False, True])
+@pytest.mark.parametrize(
+    "scenario",
+    ["complete", "retry", "coercive_count", "source_digest", "aggregate_drift"],
+)
 def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_output(
-    tmp_path, monkeypatch, retry
+    tmp_path, monkeypatch, scenario
 ):
+    import hashlib
     import json
     from contextlib import nullcontext
+    from datetime import date, timedelta
     from types import SimpleNamespace
     from tools import ingest_round72_spot_perpetual_corpus as runner
+    from simple_ai_trading.spot_perpetual_corpus import FlowDayIngestResult
 
     paths = {
         name: tmp_path / name
@@ -209,32 +215,46 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
         )
     }
     paths["warehouse"].write_bytes(b"synthetic warehouse")
-    day = SimpleNamespace(period="2020-10-19", archives=())
+    total = 5_964_131_852
+    base, remainder = divmod(total, 69)
+    periods = [
+        (date(2020, 10, 19) + timedelta(days=i)).isoformat() for i in range(68)
+    ] + ["2026-06-22"]
+    days = tuple(
+        SimpleNamespace(
+            period=period, archives=(), compressed_bytes=base + int(i < remainder)
+        )
+        for i, period in enumerate(periods)
+    )
     contract = SimpleNamespace(
-        days=(day,),
+        days=days,
         design_sha256="a" * 64,
         inventory_sha256="b" * 64,
         inventory_file_sha256="c" * 64,
-        expected_files=6,
-        selected_compressed_bytes=10,
-        expected_rows=30,
-    )
-    result = SimpleNamespace(
-        day_id="synthetic",
-        period=day.period,
-        status="ingested",
-        source_count=6,
-        flow_rows=30,
-        compressed_bytes=10,
-        uncompressed_bytes=20,
-        combined_flow_sha256="d" * 64,
+        expected_files=414,
+        selected_compressed_bytes=total,
+        expected_rows=17_884_800,
     )
     certificate = {
-        "day_count": 1,
-        "source_count": 6,
-        "flow_rows": 30,
-        "compressed_bytes": 10,
+        "schema_version": "spot-perpetual-corpus-certificate-v1",
+        "research_round": 72,
+        "inventory_sha256": contract.inventory_sha256,
+        "status": "complete",
+        "day_count": 69,
+        "source_count": 414,
+        "symbol_count": 3,
+        "flow_rows": 17_884_800,
+        "compressed_bytes": total,
+        "uncompressed_bytes": total * 2,
+        "first_period": periods[0],
+        "last_period": periods[-1],
+        "manifest_fingerprint": "d" * 64,
+        "source_fingerprint": "e" * 64,
     }
+    if scenario == "coercive_count":
+        certificate["day_count"] = 69.0
+    elif scenario == "source_digest":
+        certificate["source_fingerprint"] = "E" * 64
     observed = []
 
     class Store:
@@ -249,13 +269,24 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
             progress,
             **kwargs,
         ):
-            assert value is day
+            assert value in days
             assert timeout_seconds == 2.5 and maximum_uncompressed_bytes == 2 * 1024**3
             self.attempts += 1
-            if retry and self.attempts == 1:
+            if scenario == "retry" and self.attempts == 1:
                 raise runner.requests.RequestException("synthetic retry")
             progress("synthetic", 1, 1)
-            return result
+            return FlowDayIngestResult(
+                day_id=hashlib.sha256(value.period.encode()).hexdigest(),
+                period=value.period,
+                status="complete",
+                source_count=5
+                if scenario == "aggregate_drift" and value is days[0]
+                else 6,
+                flow_rows=259200,
+                compressed_bytes=value.compressed_bytes,
+                uncompressed_bytes=value.compressed_bytes * 2,
+                combined_flow_sha256="f" * 64,
+            )
 
         def certify_corpus(self, value):
             assert value is contract
@@ -298,15 +329,21 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
         "--maximum-uncompressed-gb",
         "2",
         "--network-retries",
-        "2" if retry else "1",
+        "2" if scenario == "retry" else "1",
     ]
     args = runner.build_parser().parse_args(cli)
-    report = runner.run(args)
-    assert report["completed_days"] == 1 and report["status"] == "complete"
-    assert report == json.loads(paths["output"].read_text(encoding="utf-8"))
-    assert observed == (
-        [2.5, 2.0, 2.5, 2.5, "CHECKPOINT"] if retry else [2.5, 2.5, "CHECKPOINT"]
-    )
+    if scenario not in ("complete", "retry"):
+        with pytest.raises(ValueError, match="corpus certificate"):
+            runner.run(args)
+        assert "CHECKPOINT" not in observed
+        assert not paths["output"].exists()
+    else:
+        report = runner.run(args)
+        assert report["completed_days"] == 69 and report["status"] == "complete"
+        assert report == json.loads(paths["output"].read_text(encoding="utf-8"))
+        assert observed[-1] == "CHECKPOINT"
+        assert observed.count(2.5) == (71 if scenario == "retry" else 70)
+        assert observed.count(2.0) == int(scenario == "retry")
     assert paths["warehouse"].read_bytes() == b"synthetic warehouse"
 
 

@@ -23,6 +23,7 @@ from simple_ai_trading.progress_heartbeat import progress_heartbeat
 from simple_ai_trading.spot_perpetual_corpus import (
     SpotPerpetualCorpusStore,
     load_frozen_round72_contract,
+    validate_frozen_round72_certificate,
 )
 from simple_ai_trading.storage import paths_refer_to_same_file, write_json_atomic
 
@@ -356,12 +357,17 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
             },
         ):
             certificate = store.certify_corpus(contract)
+        certificate, _ = validate_frozen_round72_certificate(
+            certificate, inventory_sha256=contract.inventory_sha256
+        )
         if (
-            int(certificate["day_count"]) != len(contract.days)
-            or int(certificate["source_count"]) != contract.expected_files
-            or int(certificate["flow_rows"]) != contract.expected_rows
-            or int(certificate["compressed_bytes"])
-            != contract.selected_compressed_bytes
+            certificate["day_count"] != len(contract.days)
+            or certificate["source_count"] != contract.expected_files
+            or certificate["flow_rows"] != contract.expected_rows
+            or certificate["compressed_bytes"] != contract.selected_compressed_bytes
+            or completed_days != certificate["day_count"]
+            or completed_files != certificate["source_count"]
+            or completed_bytes != certificate["compressed_bytes"]
         ):
             raise ValueError("Round 72 corpus certificate totals differ")
         store.connect().execute("CHECKPOINT")
