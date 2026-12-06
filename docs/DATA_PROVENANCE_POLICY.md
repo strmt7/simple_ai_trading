@@ -1246,6 +1246,8 @@ non-finite selected labels and empty eligible populations.
 
 **Protect all Round 72 ingestion warehouse companions and cache descendants.** Use the shared warehouse path boundary; disallow overlapping archive cache descendants and preserve safe independent terminal destinations. Source operations and protected file evidence are fully generated. The generated fully stubbed Round 72 ingestion and static contract evidence retains exact identity 61a8a2d05a7e227d93ef5580b92b9bfc67133b3e444ea39b0a66921b22862414.
 
+**Reuse the common owned warehouse storage boundary for BTC ingestion status.** Replace duplicated companion path construction with the shared requested and resolved WAL, lock, recovery and temporary directory boundary. Generated terminal status evidence remains exact. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

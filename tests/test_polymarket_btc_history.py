@@ -1008,3 +1008,23 @@ def test_btc_inventory_builder_generated_listing_publication_cannot_clobber(
         assert runner.main() == 0
         assert load_polymarket_btc_history_contract(output).expected_files == 4
     assert [value["market_type"] for value in observed] == ["spot", "futures"]
+
+
+@pytest.mark.parametrize("suffix", [".writer.lock.recovery", ".tmp"])
+def test_history_companion_roles_use_shared_owned_storage_boundary(tmp_path, suffix):
+    warehouse = tmp_path / "warehouse.duckdb"
+    warehouse.write_bytes(b"generated warehouse")
+    output = warehouse.with_name(warehouse.name + suffix)
+    if suffix == ".tmp":
+        output.mkdir()
+        output = output / "spill.json"
+    output.write_bytes(b"retained companion")
+    with pytest.raises(ValueError, match="warehouse companions"):
+        _validate_status_destination(
+            output=output,
+            inventory=tmp_path / "inventory.json",
+            database=warehouse,
+            cache_root=tmp_path / "cache",
+        )
+    assert output.read_bytes() == b"retained companion"
+    assert warehouse.read_bytes() == b"generated warehouse"

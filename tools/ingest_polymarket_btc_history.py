@@ -30,6 +30,7 @@ from simple_ai_trading.json_contract import (  # noqa: E402
 )
 from simple_ai_trading.progress_heartbeat import progress_heartbeat  # noqa: E402
 from simple_ai_trading.storage import (  # noqa: E402
+    path_overlaps_duckdb_storage,
     paths_refer_to_same_file,
     write_bytes_atomic,
 )
@@ -740,15 +741,10 @@ def _validate_history_paths(
         paths_refer_to_same_file(left, right) for left, right in combinations(paths, 2)
     ):
         raise ValueError("BTC history paths must be distinct")
-    companions = {
-        candidate.with_name(candidate.name + suffix)
-        for candidate in (database, database.resolve())
-        for suffix in (".wal", ".writer.lock")
-    }
     if any(
-        paths_refer_to_same_file(path, companion)
+        path_overlaps_duckdb_storage(path, database)
         for path in paths
-        for companion in companions
+        if path != database
     ):
         raise ValueError("BTC history paths must not alias warehouse companions")
     cache = cache_root.resolve()

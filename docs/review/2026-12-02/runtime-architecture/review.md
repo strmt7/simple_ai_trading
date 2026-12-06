@@ -14444,3 +14444,24 @@ All 7 changed executable source lines had coverage, and all
 | Source distribution | `4513ab9cfd1acc0b476e47921421a7eeae7f4e6c8d9411191d2ff6de560e5049` |
 | Wheel built from source distribution | `febea1923931f215dc609157955be5f9dca9ff0a728e32555b1389ffc3c5ef99` |
 | Synthetic software-only parity receipt | `788557078bdc7650133d0f5569db18327c0db218efa8b72ebf212b005e326470` |
+
+## Reuse the common owned warehouse storage boundary for BTC ingestion status
+
+Replace duplicated companion path construction with the shared requested and resolved WAL, lock, recovery and temporary directory boundary. Generated terminal status evidence remains exact. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 1353 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 722 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `a657b51ff441c1c6eb05ffd218610da12479d8d967a950667ed90a51fc769401` |
+| Locked base JUnit | `0785b1211e644776cbc5ab59461c657ca08cccb4bcac2ebf5ab10a3212a856cd` |
+| Installed base wheel JUnit | `e55e0f0ad3c52923563e14b160e8ebb84d2c0410e0e65ad41d88a30708c1f8dc` |
+| Prior-source regression JUnit | `67adf63552a3d3c5718accca8801b96721612e78dc9516b261b5d391e2134dd3` |
+| Source distribution | `78c37a0ee45e92fb37560090010ac48e57b63046a31663184aa55a2b05c07d94` |
+| Wheel built from source distribution | `3932dc99a5c0426a85a138a614963314ecf3183924c819053494e6b980b80cb5` |
+| Synthetic software-only parity receipt | `55168fd625b15409bfa46d09e90cfd3f9049a3e11cf03a6540222526c86c4ae7` |
