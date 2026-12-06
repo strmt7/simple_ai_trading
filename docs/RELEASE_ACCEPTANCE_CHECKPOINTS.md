@@ -935,3 +935,6 @@ ninth failure from the previous checkpoint is resolved.
 
 **Document deterministic experiment design and stage interfaces.** Document 19 distinct public experimental domain, candidate, calendar-window, historical metric, stage-decision and design verification interfaces with specific arguments, units, results and applicable errors. Preserve all executable ASTs. The maintained public contract inventory covers 639 distinct interfaces across 73 modules.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-deterministic-experiment-design-and-stage-interfaces)
+
+**Require native experiment design fields and domain identity.** Validate native domain names, scales, bounds and scalar choices before sampling. Keep categorical native types distinct rather than relying on Python cross-type numeric equality. Require exact native sampling controls, calendar counts, serialized candidate indexes, domain shapes, trial counts and verified fingerprint fields before accepting experiment evidence. Preserve exact ordinary generated and serialized designs. The ordinary generated native experiment design evidence retains exact identity 9d9772cc3203764cbd051effa49aef1d15fcd272ec322f1f89a94d64e9f08390.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-native-experiment-design-fields-and-domain-identity)

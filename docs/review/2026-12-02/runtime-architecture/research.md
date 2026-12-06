@@ -1137,3 +1137,15 @@ parity and software-only timing comparisons.
 
 [Python 3.14 date arithmetic](https://docs.python.org/3.14/library/datetime.html#date-objects) ·
 [Python 3.14 min](https://docs.python.org/3.14/library/functions.html#min)
+
+## Scalar identity in deterministic design evidence, reviewed 2026-12-06
+
+Python's native numeric equality permits distinct numeric types to
+compare equal, and the mapping documentation explicitly notes that
+equal numeric keys can address the same entry. The experiment digest,
+however, identifies the canonical serialized scalar type and value.
+Admit registered native choice types, bounds, source indices and counts
+without applying string or integer coercions to persisted identity.
+
+[Python 3.14 numeric and mapping types](https://docs.python.org/3.14/library/stdtypes.html#mapping-types-dict) ·
+[Python 3.14 typing](https://docs.python.org/3.14/library/typing.html)

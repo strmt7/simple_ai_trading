@@ -1044,6 +1044,8 @@ non-finite selected labels and empty eligible populations.
 
 **Select exact experiment calendar windows with linear candidate indexing.** Use the endpoint difference of a sorted unique date sequence to identify complete contiguous windows without repeated date-range scans. Select each non-overlapping candidate by its original space-filling key and deterministic hash tie-break using one minimum traversal, eliminating repeated linear index searches and full sorting. Handle calendar-end bounds without constructing an out-of-range date and reuse canonical JSON fingerprints. Preserve exact ordinary generated design and window identities. Generated deterministic experiment calendar window evidence retains exact digest 805253c470be232856d1412ad88d947c8f3d4e879c59c23ecb9a55133d475c01. Three software-only samples per implementation on 3,500 generated rows: calendar median 1417.903 to 500.444 ms, traced peak 1,431,099 to 822,192 bytes.
 
+**Require native experiment design fields and domain identity.** Validate native domain names, scales, bounds and scalar choices before sampling. Keep categorical native types distinct rather than relying on Python cross-type numeric equality. Require exact native sampling controls, calendar counts, serialized candidate indexes, domain shapes, trial counts and verified fingerprint fields before accepting experiment evidence. Preserve exact ordinary generated and serialized designs. The ordinary generated native experiment design evidence retains exact identity 9d9772cc3203764cbd051effa49aef1d15fcd272ec322f1f89a94d64e9f08390.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

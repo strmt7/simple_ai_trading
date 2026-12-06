@@ -311,3 +311,173 @@ def test_experiment_evidence_uses_shared_exact_canonical_fingerprint():
     from simple_ai_trading.model_experiment import _canonical_sha256
 
     assert _canonical_sha256 is canonical_json_sha256
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [
+        lambda: FloatDomain(True, 0.0, 1.0),
+        lambda: FloatDomain("x", False, 1.0),
+        lambda: FloatDomain("x", 0, 10**400),
+        lambda: FloatDomain("x", 0.0, 1.0, scale=[]),
+        lambda: IntegerDomain(1, 0, 3),
+        lambda: IntegerDomain("x", False, 3),
+        lambda: IntegerDomain("x", 0.0, 3),
+        lambda: IntegerDomain("x", 0, 3, scale=[]),
+        lambda: ChoiceDomain(False, ("x",)),
+        lambda: ChoiceDomain("x", ["x"]),
+        lambda: ChoiceDomain("x", (float("nan"),)),
+        lambda: ChoiceDomain("x", ([],)),
+        lambda: ChoiceDomain("x", (1, True)),
+    ],
+)
+def test_experiment_native_domains_reject_coercive_registration(factory):
+    with pytest.raises(ValueError):
+        factory()
+
+
+def test_experiment_native_domain_membership_preserves_choice_type():
+    assert ChoiceDomain("choice", (1,)).accepts(1)
+    assert not ChoiceDomain("choice", (1,)).accepts(True)
+    assert not ChoiceDomain("choice", (1,)).accepts(1.0)
+    assert ChoiceDomain("choice", (True,)).accepts(True)
+    assert not ChoiceDomain("choice", (True,)).accepts(1)
+    assert not ChoiceDomain("choice", ("1",)).accepts(1)
+    assert not FloatDomain("x", 0, 1).accepts(True)
+    assert not FloatDomain("x", 0, 1).accepts(10**400)
+    assert not IntegerDomain("x", 0, 10).accepts(1.0)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"sampled_count": True},
+        {"sampled_count": 1.0},
+        {"sampled_count": "1"},
+        {"seed": 1.0},
+        {"seed": False},
+    ],
+)
+def test_experiment_design_requires_native_generation_controls(options):
+    with pytest.raises(ValueError, match="native integers"):
+        generate_latin_hypercube_design(
+            (FloatDomain("x", 0.0, 1.0),), **({"sampled_count": 1, "seed": 1} | options)
+        )
+
+
+def test_experiment_design_requires_registered_domains():
+    with pytest.raises(ValueError, match="registered parameter domains"):
+        generate_latin_hypercube_design((object(),), sampled_count=1, seed=1)
+
+
+@pytest.mark.parametrize("risk", [True, 1, None])
+def test_experiment_risk_profile_requires_native_string(risk):
+    with pytest.raises(ValueError, match="native string"):
+        tape_depth_candidate_design(risk)
+    with pytest.raises(ValueError, match="native string"):
+        default_fidelity_stages(risk)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"window_days": 2.0}, {"windows_per_symbol": True}, {"seed": "1"}],
+)
+def test_experiment_calendar_requires_native_controls(change):
+    with pytest.raises(ValueError, match="native integer"):
+        plan_calendar_windows(
+            {"BTCUSDT": ["2020-01-01", "2020-01-02"]},
+            **({"window_days": 2, "windows_per_symbol": 1, "seed": 1} | change),
+        )
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [
+        ("seed", "7"),
+        ("anchor_count", 3.0),
+        ("sampled_count", "6"),
+        ("trial_burden", 9.0),
+    ],
+)
+def test_serialized_experiment_requires_exact_native_counts(name, value):
+    payload = tape_depth_candidate_design(
+        "conservative", sampled_count=6, seed=7
+    ).asdict()
+    payload[name] = value
+    with pytest.raises(ValueError, match="native integers"):
+        validate_experiment_design_payload(payload)
+
+
+def test_serialized_experiment_requires_native_candidate_index():
+    payload = tape_depth_candidate_design(
+        "conservative", sampled_count=6, seed=7
+    ).asdict()
+    payload["candidates"][0]["design_index"] = False
+    with pytest.raises(ValueError, match="candidate structure"):
+        validate_experiment_design_payload(payload)
+
+
+def _rehash_design(payload):
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    payload["design_sha256"] = canonical_json_sha256(
+        {
+            name: payload[name]
+            for name in ("contract", "seed", "sampling_method", "domains", "candidates")
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "domain",
+    [
+        {"name": 1, "choices": [1]},
+        {"name": "x", "choices": [1, True]},
+        {"name": "x", "choices": [{"not": "scalar"}]},
+        {"name": "x", "choices": [1], "extra": 1},
+        {"name": "x", "lower": False, "upper": 1, "scale": "linear"},
+        {"name": "x", "lower": "0", "upper": 1, "scale": "linear"},
+        {"name": "x", "lower": 0, "upper": 10**400, "scale": "linear"},
+        {"name": "x", "lower": 0, "upper": 1, "scale": "log"},
+    ],
+)
+def test_serialized_experiment_rejects_invalid_native_domain(domain):
+    payload = generate_latin_hypercube_design(
+        (ChoiceDomain("x", (1,)),), sampled_count=1, seed=1
+    ).asdict()
+    payload["domains"] = [domain]
+    _rehash_design(payload)
+    with pytest.raises(ValueError, match="domain"):
+        validate_experiment_design_payload(payload)
+
+
+def test_serialized_experiment_rejects_rehashed_cross_type_choice():
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    payload = generate_latin_hypercube_design(
+        (ChoiceDomain("x", (1,)),), sampled_count=1, seed=1
+    ).asdict()
+    candidate = payload["candidates"][0]
+    candidate["parameters"]["x"] = True
+    candidate["candidate_id"] = canonical_json_sha256(
+        {"contract": payload["contract"], "parameters": candidate["parameters"]}
+    )
+    _rehash_design(payload)
+    with pytest.raises(ValueError, match="outside a choice domain"):
+        validate_experiment_design_payload(payload)
+
+
+def test_serialized_experiment_rejects_numeric_candidate_outside_native_range():
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    payload = generate_latin_hypercube_design(
+        (FloatDomain("x", 0.0, 1.0),), sampled_count=1, seed=1
+    ).asdict()
+    candidate = payload["candidates"][0]
+    candidate["parameters"]["x"] = 10**400
+    candidate["candidate_id"] = canonical_json_sha256(
+        {"contract": payload["contract"], "parameters": candidate["parameters"]}
+    )
+    _rehash_design(payload)
+    with pytest.raises(ValueError, match="outside a numeric domain"):
+        validate_experiment_design_payload(payload)

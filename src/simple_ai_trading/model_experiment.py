@@ -8,6 +8,8 @@ import hashlib
 import math
 from typing import Mapping, Sequence
 
+from .array_contract import _finite_native_float64_number
+from .json_contract import _is_native_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 
 
@@ -21,6 +23,35 @@ def _uniform(seed: int, *parts: object) -> float:
     return (integer + 0.5) / float(1 << 64)
 
 
+def _is_native_choice(value: object) -> bool:
+    """Admit an exact serialized scalar choice, without numeric coercion.
+
+    Args:
+        value: Supplied categorical parameter.
+
+    Returns:
+        Whether the value is a native boolean, integer, string or finite float.
+    """
+    return type(value) in (bool, int, str) or (
+        type(value) is float and math.isfinite(value)
+    )
+
+
+def _choice_contains(choices: Sequence[Scalar], value: object) -> bool:
+    """Check native categorical membership without cross-type equality.
+
+    Args:
+        choices: Admitted registered scalar choices.
+        value: Candidate scalar choice.
+
+    Returns:
+        Whether a registered choice has the same native type and value.
+    """
+    return _is_native_choice(value) and any(
+        type(choice) is type(value) and choice == value for choice in choices
+    )
+
+
 @dataclass(frozen=True)
 class FloatDomain:
     name: str
@@ -29,13 +60,15 @@ class FloatDomain:
     scale: str = "linear"
 
     def __post_init__(self) -> None:
-        if not self.name.strip():
-            raise ValueError("float-domain name cannot be empty")
-        if not all(math.isfinite(value) for value in (self.lower, self.upper)):
+        if type(self.name) is not str or not self.name.strip():
+            raise ValueError("float-domain name must be a nonempty native string")
+        if not all(
+            _finite_native_float64_number(value) for value in (self.lower, self.upper)
+        ):
             raise ValueError(f"{self.name} bounds must be finite")
         if self.lower >= self.upper:
             raise ValueError(f"{self.name} lower bound must be below its upper bound")
-        if self.scale not in {"linear", "log"}:
+        if type(self.scale) is not str or self.scale not in {"linear", "log"}:
             raise ValueError(f"{self.name} scale must be linear or log")
         if self.scale == "log" and self.lower <= 0.0:
             raise ValueError(f"{self.name} log-scale bounds must be positive")
@@ -64,10 +97,7 @@ class FloatDomain:
             True if a non-boolean numeric value lies within the inclusive bounds.
         """
         return (
-            isinstance(value, (int, float))
-            and not isinstance(value, bool)
-            and math.isfinite(float(value))
-            and self.lower <= float(value) <= self.upper
+            _finite_native_float64_number(value) and self.lower <= value <= self.upper
         )
 
 
@@ -79,11 +109,13 @@ class IntegerDomain:
     scale: str = "linear"
 
     def __post_init__(self) -> None:
-        if not self.name.strip():
-            raise ValueError("integer-domain name cannot be empty")
+        if type(self.name) is not str or not self.name.strip():
+            raise ValueError("integer-domain name must be a nonempty native string")
+        if type(self.lower) is not int or type(self.upper) is not int:
+            raise ValueError(f"{self.name} bounds must be native integers")
         if self.lower >= self.upper:
             raise ValueError(f"{self.name} lower bound must be below its upper bound")
-        if self.scale not in {"linear", "log"}:
+        if type(self.scale) is not str or self.scale not in {"linear", "log"}:
             raise ValueError(f"{self.name} scale must be linear or log")
         if self.scale == "log" and self.lower <= 0:
             raise ValueError(f"{self.name} log-scale bounds must be positive")
@@ -116,11 +148,7 @@ class IntegerDomain:
         Returns:
             Whether the value is a non-boolean integer within the bounds.
         """
-        return (
-            isinstance(value, int)
-            and not isinstance(value, bool)
-            and self.lower <= value <= self.upper
-        )
+        return type(value) is int and self.lower <= value <= self.upper
 
 
 @dataclass(frozen=True)
@@ -129,9 +157,14 @@ class ChoiceDomain:
     choices: tuple[Scalar, ...]
 
     def __post_init__(self) -> None:
-        if not self.name.strip():
-            raise ValueError("choice-domain name cannot be empty")
-        if not self.choices or len(set(self.choices)) != len(self.choices):
+        if type(self.name) is not str or not self.name.strip():
+            raise ValueError("choice-domain name must be a nonempty native string")
+        if (
+            type(self.choices) is not tuple
+            or not self.choices
+            or not all(_is_native_choice(value) for value in self.choices)
+            or len(set(self.choices)) != len(self.choices)
+        ):
             raise ValueError(f"{self.name} choices must be non-empty and unique")
 
     def decode(self, unit: float) -> Scalar:
@@ -153,9 +186,9 @@ class ChoiceDomain:
             value: Candidate scalar parameter.
 
         Returns:
-            Whether the parameter compares equal to a registered choice.
+            Whether the parameter has the same native type and value as a registered choice.
         """
-        return value in self.choices
+        return _choice_contains(self.choices, value)
 
 
 ParameterDomain = FloatDomain | IntegerDomain | ChoiceDomain
@@ -282,15 +315,20 @@ def generate_latin_hypercube_design(
     """
 
     normalized_domains = tuple(domains)
-    if not normalized_domains:
-        raise ValueError("experiment design requires at least one parameter domain")
+    if not normalized_domains or any(
+        not isinstance(domain, (FloatDomain, IntegerDomain, ChoiceDomain))
+        for domain in normalized_domains
+    ):
+        raise ValueError("experiment design requires registered parameter domains")
     names = [domain.name for domain in normalized_domains]
     if len(names) != len(set(names)):
         raise ValueError("experiment parameter-domain names must be unique")
-    samples = int(sampled_count)
-    if samples <= 0:
-        raise ValueError("sampled_count must be positive")
-    normalized_seed = int(seed)
+    if type(sampled_count) is not int or sampled_count <= 0 or type(seed) is not int:
+        raise ValueError(
+            "sampled_count and seed must be native integers; sampled_count must be positive"
+        )
+    samples = sampled_count
+    normalized_seed = seed
     candidates: list[ExperimentCandidate] = []
     seen_parameters: set[tuple[tuple[str, Scalar], ...]] = set()
     for index, values in enumerate(anchors):
@@ -371,7 +409,9 @@ def tape_depth_candidate_design(
         ValueError: Risk profile or candidate sampling population is invalid.
     """
 
-    risk = str(risk_level).strip().lower()
+    if type(risk_level) is not str:
+        raise ValueError("risk_level must be a native string")
+    risk = risk_level.strip().lower()
     if risk not in {"conservative", "regular", "aggressive"}:
         raise ValueError("risk_level must be conservative, regular, or aggressive")
     domains: tuple[ParameterDomain, ...] = (
@@ -460,10 +500,17 @@ def plan_calendar_windows(
             required non-overlapping windows.
     """
 
-    days = int(window_days)
-    count = int(windows_per_symbol)
-    if days <= 0 or count <= 0:
-        raise ValueError("window_days and windows_per_symbol must be positive")
+    if (
+        type(window_days) is not int
+        or window_days <= 0
+        or type(windows_per_symbol) is not int
+        or windows_per_symbol <= 0
+        or type(seed) is not int
+    ):
+        raise ValueError(
+            "calendar window counts must be positive native integers and seed a native integer"
+        )
+    days, count = window_days, windows_per_symbol
     output: list[ExperimentWindow] = []
     for symbol in sorted(periods_by_symbol):
         possibilities = _contiguous_windows(periods_by_symbol[symbol], days)
@@ -496,7 +543,7 @@ def plan_calendar_windows(
                 "contract": EXPERIMENT_DESIGN_CONTRACT,
                 "first_period": first.isoformat(),
                 "last_period": last.isoformat(),
-                "seed": int(seed),
+                "seed": seed,
                 "symbol": symbol,
             }
             output.append(
@@ -888,7 +935,9 @@ def default_fidelity_stages(risk_level: str) -> tuple[FidelityStage, ...]:
         ValueError: Risk profile is unsupported.
     """
 
-    risk = str(risk_level).strip().lower()
+    if type(risk_level) is not str:
+        raise ValueError("risk_level must be a native string")
+    risk = risk_level.strip().lower()
     drawdowns = {
         "conservative": (150.0, 250.0, 400.0, 600.0),
         "regular": (250.0, 400.0, 650.0, 900.0),
@@ -990,24 +1039,31 @@ def validate_experiment_design_payload(
     for raw_domain in domains:
         if not isinstance(raw_domain, Mapping):
             raise ValueError("experiment design domain is invalid")
-        name = str(raw_domain.get("name") or "")
-        if not name or name in domain_by_name:
+        name = raw_domain.get("name")
+        if type(name) is not str or not name.strip() or name in domain_by_name:
             raise ValueError("experiment design domain names are empty or duplicated")
         if "choices" in raw_domain:
             choices = raw_domain.get("choices")
-            if not isinstance(choices, (list, tuple)) or not choices:
+            if (
+                set(raw_domain) != {"name", "choices"}
+                or not isinstance(choices, (list, tuple))
+                or not choices
+                or not all(_is_native_choice(value) for value in choices)
+                or len(set(choices)) != len(choices)
+            ):
                 raise ValueError("experiment design choice domain is invalid")
         else:
-            try:
-                lower = float(raw_domain.get("lower"))
-                upper = float(raw_domain.get("upper"))
-            except (TypeError, ValueError) as exc:
-                raise ValueError("experiment design numeric domain is invalid") from exc
+            lower = raw_domain.get("lower")
+            upper = raw_domain.get("upper")
+            scale = raw_domain.get("scale")
             if (
-                not math.isfinite(lower)
-                or not math.isfinite(upper)
+                set(raw_domain) != {"name", "lower", "upper", "scale"}
+                or not _finite_native_float64_number(lower)
+                or not _finite_native_float64_number(upper)
                 or lower >= upper
-                or raw_domain.get("scale") not in {"linear", "log"}
+                or type(scale) is not str
+                or scale not in {"linear", "log"}
+                or (scale == "log" and lower <= 0)
             ):
                 raise ValueError("experiment design numeric domain is invalid")
         domain_by_name[name] = raw_domain
@@ -1020,15 +1076,15 @@ def validate_experiment_design_payload(
     for raw_candidate in candidates:
         if not isinstance(raw_candidate, Mapping):
             raise ValueError("experiment design candidate is invalid")
-        candidate_id = str(raw_candidate.get("candidate_id") or "")
-        source = str(raw_candidate.get("source") or "")
+        candidate_id = raw_candidate.get("candidate_id")
+        source = raw_candidate.get("source")
         parameters = raw_candidate.get("parameters")
-        try:
-            design_index = int(raw_candidate.get("design_index", -1))
-        except (TypeError, ValueError) as exc:
-            raise ValueError("experiment design candidate index is invalid") from exc
+        design_index = raw_candidate.get("design_index")
         if (
-            source not in source_counts
+            not _is_native_sha256(candidate_id)
+            or type(source) is not str
+            or source not in source_counts
+            or type(design_index) is not int
             or design_index < 0
             or design_index in source_indices[source]
             or not isinstance(parameters, Mapping)
@@ -1039,18 +1095,15 @@ def validate_experiment_design_payload(
         for name, value in normalized_parameters.items():
             domain = domain_by_name[name]
             if "choices" in domain:
-                if value not in domain["choices"]:  # type: ignore[operator]
+                if not _choice_contains(domain["choices"], value):  # type: ignore[arg-type]
                     raise ValueError("experiment design candidate is outside a choice domain")
                 continue
-            lower = float(domain["lower"])
-            upper = float(domain["upper"])
-            if (
-                not isinstance(value, (int, float))
-                or isinstance(value, bool)
-                or not math.isfinite(float(value))
-                or not lower <= float(value) <= upper
-            ):
-                raise ValueError("experiment design candidate is outside a numeric domain")
+            lower = domain["lower"]
+            upper = domain["upper"]
+            if not _finite_native_float64_number(value) or not lower <= value <= upper:
+                raise ValueError(
+                    "experiment design candidate is outside a numeric domain"
+                )
         expected_id = _canonical_sha256(
             {
                 "contract": EXPERIMENT_DESIGN_CONTRACT,
@@ -1076,13 +1129,15 @@ def validate_experiment_design_payload(
                 "parameters": normalized_parameters,
             }
         )
-    try:
-        seed = int(payload.get("seed"))
-        anchor_count = int(payload.get("anchor_count"))
-        sampled_count = int(payload.get("sampled_count"))
-        trial_burden = int(payload.get("trial_burden"))
-    except (TypeError, ValueError) as exc:
-        raise ValueError("experiment design counts are invalid") from exc
+    seed = payload.get("seed")
+    anchor_count = payload.get("anchor_count")
+    sampled_count = payload.get("sampled_count")
+    trial_burden = payload.get("trial_burden")
+    if any(
+        type(value) is not int
+        for value in (seed, anchor_count, sampled_count, trial_burden)
+    ):
+        raise ValueError("experiment design counts and seed must be native integers")
     if (
         payload.get("sampling_method") != "deterministic_randomized_latin_hypercube"
         or anchor_count != source_counts["anchor"]
@@ -1100,7 +1155,9 @@ def validate_experiment_design_payload(
         "domains": domains,
         "candidates": normalized_candidates,
     }
-    if payload.get("design_sha256") != _canonical_sha256(design_payload):
+    if not _is_native_sha256(payload.get("design_sha256")) or payload.get(
+        "design_sha256"
+    ) != _canonical_sha256(design_payload):
         raise ValueError("experiment design fingerprint is invalid")
     return {
         **dict(payload),
