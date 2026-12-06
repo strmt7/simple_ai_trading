@@ -1202,6 +1202,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reuse exact admitted per-second flow count and notional scalars.** Hoist the fixed uint32 bound and reuse each per-row integer count and squared notional rather than repeated scalar extraction or dtype lookup. Keep sequential arithmetic and complete generated flow identity. The complete generated 86,400-second flow fingerprint retains exact identity 27e8c470d8a51e238ca742c2a6421ca7d068282e57d839eea530c78e3f0a4b7e. Three software-only timing samples per implementation: median 532.743 to 444.822 ms; separate traced peak 11,979,812 to 11,979,812 bytes.
 
+**Read and bind one bounded strict BTC history inventory snapshot.** Use shared strict finite JSON and canonical hashing with exact native lowercase inventory identity; bind the parsed payload and file fingerprint to the same bounded read. Compare generated inventory and original static metadata only. The generated BTC inventory and exact original static source metadata evidence retains exact identity 3ba7992a43a3d59d9ac7c65d6657f9cb3196754639c0b60c9bf8055952d3554a.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

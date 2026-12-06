@@ -13942,3 +13942,24 @@ All 12 changed executable source lines had coverage, and all
 | Source distribution | `a80c9f028421e243e41900a6aeab075fcf1c6f7b3a634593773f454c5222c92c` |
 | Wheel built from source distribution | `9bf09ca169534731b3f2ef60f7ec73a93c89f66032249d24d576d9cea9c73ab7` |
 | Synthetic software-only parity receipt | `b18dcdcddc012658276661b15515fafe055c571951f2ea6875ec20d677c54204` |
+
+## Read and bind one bounded strict BTC history inventory snapshot
+
+Use shared strict finite JSON and canonical hashing with exact native lowercase inventory identity; bind the parsed payload and file fingerprint to the same bounded read. Compare generated inventory and original static metadata only. The generated BTC inventory and exact original static source metadata evidence retains exact identity 3ba7992a43a3d59d9ac7c65d6657f9cb3196754639c0b60c9bf8055952d3554a.
+
+The prior source failed 2 of 7 selected regressions. Source passed
+all 1143 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 557 supported cases without failures, skips or errors.
+All 10 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `3884604a589ef43dfb74f7c47c25979ad93fdc084ef2a1c060c9b6f91852fea6` |
+| Locked base JUnit | `19c10d70c52658e67096b7d791e0fe228b146a186e9725c941758f8c27035794` |
+| Installed base wheel JUnit | `be32fb14ed2cd371a75017e90d94d206803c33fbad254765d77d0ff2fbc00f7d` |
+| Prior-source regression JUnit | `dd05d93cbb9c24e5dad98402ce67ef748ecd1ab005107a77257ff9898823c9c5` |
+| Source distribution | `20f0129b4a6861e0fe331fb35645fcc790b2936ac44658d1f4cc0bd33cc28617` |
+| Wheel built from source distribution | `90f1cf4a97298931764e3ce104249d9100c107158f79e252f84f9770a53c5e9b` |
+| Synthetic software-only parity receipt | `681d7d7385a6f700b37f43b0176169344c4f2673b65a59e18c4d62d5f33bb3f1` |

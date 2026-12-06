@@ -465,3 +465,66 @@ def test_canonical_status_rejects_custom_data_paths(
         database=tmp_path / "custom.duckdb",
         cache_root=tmp_path / "custom-cache",
     )
+
+
+def _generated_history_inventory():
+    periods = ("2026-02-12", "2026-02-13")
+    listings = {
+        market: tuple(
+            _item(market, period, i + offset * 10) for i, period in enumerate(periods)
+        )
+        for offset, market in enumerate(("spot", "futures"))
+    }
+    return build_polymarket_btc_history_inventory(
+        listings,
+        first_day=periods[0],
+        last_day=periods[-1],
+        observed_at_utc="2026-02-14T00:00:00Z",
+    )
+
+
+def test_btc_history_single_read_binds_exact_decoded_bytes(tmp_path, monkeypatch):
+    path = tmp_path / "inventory.json"
+    raw = (json.dumps(_generated_history_inventory(), indent=2) + "\n").encode("utf-8")
+    path.write_bytes(raw)
+    original = Path.open
+    reads = []
+
+    def observed(file, *args, **kwargs):
+        if file == path:
+            reads.append(args)
+        return original(file, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", observed)
+    contract = load_polymarket_btc_history_contract(path)
+    assert contract.inventory_file_sha256 == hashlib.sha256(raw).hexdigest()
+    assert len(reads) == 1
+
+
+@pytest.mark.parametrize(
+    "raw", [b'{"a":1,"a":2}', b'{"a":NaN}', b'{"a":1e999}', b"[]", b"\xff"]
+)
+def test_btc_history_strict_read_rejects_ambiguous_or_nonfinite_json(tmp_path, raw):
+    path = tmp_path / "inventory.json"
+    path.write_bytes(raw)
+    with pytest.raises(ValueError):
+        load_polymarket_btc_history_contract(path)
+
+
+def test_btc_history_strict_read_is_bounded_and_noncoercive(tmp_path, monkeypatch):
+    from simple_ai_trading import polymarket_btc_history as history
+
+    path = tmp_path / "inventory.json"
+    with pytest.raises(ValueError, match="not readable"):
+        load_polymarket_btc_history_contract(path)
+    path.write_bytes(b"")
+    with pytest.raises(ValueError, match="size"):
+        load_polymarket_btc_history_contract(path)
+    artifact = _generated_history_inventory()
+    artifact["artifact_sha256"] = artifact["artifact_sha256"].upper()
+    path.write_text(json.dumps(artifact))
+    with pytest.raises(ValueError, match="integrity"):
+        load_polymarket_btc_history_contract(path)
+    monkeypatch.setattr(history, "_MAX_INVENTORY_BYTES", 10)
+    with pytest.raises(ValueError, match="size"):
+        load_polymarket_btc_history_contract(path)

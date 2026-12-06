@@ -5,11 +5,15 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 import hashlib
-import json
 from pathlib import Path
 import re
 
 from .binance_archive import ArchiveListingItem, archive_file_url
+from .json_contract import (
+    _is_native_sha256,
+    canonical_json_sha256 as _canonical_sha256,
+    decode_strict_json,
+)
 from .spot_perpetual_corpus import (
     FrozenFlowArchive,
     FrozenFlowContract,
@@ -25,41 +29,6 @@ POLYMARKET_BTC_HISTORY_SYMBOLS = ("BTCUSDT",)
 POLYMARKET_BTC_HISTORY_MARKET_TYPES = ("spot", "futures")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_INVENTORY_BYTES = 16 * 1024 * 1024
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
-
-
-def _file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while block := handle.read(1024 * 1024):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def _strict_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    output: dict[str, object] = {}
-    for key, value in pairs:
-        if key in output:
-            raise ValueError("BTC history inventory contains duplicate JSON keys")
-        output[key] = value
-    return output
-
-
-def _reject_nonfinite(value: str) -> object:
-    raise ValueError(f"BTC history inventory contains {value}")
 
 
 def _parse_day(value: object, *, name: str) -> date:
@@ -258,22 +227,22 @@ def load_polymarket_btc_history_contract(
     inventory_path = Path(path)
     if inventory_path.is_symlink():
         raise ValueError("BTC history inventory cannot be a symlink")
-    raw = inventory_path.read_bytes()
+    try:
+        with inventory_path.open("rb") as handle:
+            raw = handle.read(_MAX_INVENTORY_BYTES + 1)
+    except OSError as exc:
+        raise ValueError("BTC history inventory is not readable") from exc
     if not raw or len(raw) > _MAX_INVENTORY_BYTES:
         raise ValueError("BTC history inventory size is invalid")
     try:
-        value = json.loads(
-            raw.decode("utf-8", errors="strict"),
-            object_pairs_hook=_strict_object,
-            parse_constant=_reject_nonfinite,
-        )
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        value = decode_strict_json(raw.decode("utf-8", errors="strict"))
+    except (UnicodeError, ValueError, RecursionError) as exc:
         raise ValueError("BTC history inventory is not strict JSON") from exc
     if not isinstance(value, Mapping):
         raise ValueError("BTC history inventory is not an object")
     payload = dict(value)
-    claimed = str(payload.pop("artifact_sha256", "")).strip().lower()
-    if _SHA256.fullmatch(claimed) is None or _canonical_sha256(payload) != claimed:
+    claimed = payload.pop("artifact_sha256", None)
+    if not _is_native_sha256(claimed) or _canonical_sha256(payload) != claimed:
         raise ValueError("BTC history inventory integrity failed")
     storage = payload.get("storage_policy")
     interval = payload.get("range")
@@ -351,7 +320,7 @@ def load_polymarket_btc_history_contract(
     return FrozenFlowContract(
         design_sha256=claimed,
         inventory_sha256=claimed,
-        inventory_file_sha256=_file_sha256(inventory_path),
+        inventory_file_sha256=hashlib.sha256(raw).hexdigest(),
         selected_compressed_bytes=selected_bytes,
         days=tuple(days),
         symbols=POLYMARKET_BTC_HISTORY_SYMBOLS,

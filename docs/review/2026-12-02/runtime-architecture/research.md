@@ -1237,3 +1237,12 @@ DuckDB 2.0 documents isfinite(x) as true only for finite floating-point values. 
 NumPy 2.2 ufunc.accumulate implements a prefix accumulation. A maximum over observed trade positions selects only the most recent prior or same-second observation, never a future position. Preserve missing leading values and the registered age sentinel and reproduce the complete original flow fingerprint.
 
 [NumPy 2.2 ufunc.accumulate](https://numpy.org/doc/2.2/reference/generated/numpy.ufunc.accumulate.html)
+
+## Bounded source inventory reads, reviewed 2026-12-06
+
+Python 3.14 documents that buffered read(size) returns at most the
+requested number of bytes. Admit the registered maximum plus one byte
+before strict JSON decoding. Hash the retained decoded source bytes
+rather than reopening a mutable path for an independent digest.
+
+[Python 3.14 buffered I/O](https://docs.python.org/3.14/library/io.html#io.BufferedIOBase.read)

@@ -1225,3 +1225,6 @@ The `c9344c11` exact selected CPU checkpoint completed 17,487 cases with
 17,399 passing, 80 skipped, eight original-input failures and zero
 errors. The unchanged failure identity matches the previous source scope.
 [Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-retained-flow-integrity-and-causal-aggregation)
+
+**Read and bind one bounded strict BTC history inventory snapshot.** Use shared strict finite JSON and canonical hashing with exact native lowercase inventory identity; bind the parsed payload and file fingerprint to the same bounded read. Compare generated inventory and original static metadata only. The generated BTC inventory and exact original static source metadata evidence retains exact identity 3ba7992a43a3d59d9ac7c65d6657f9cb3196754639c0b60c9bf8055952d3554a.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#read-and-bind-one-bounded-strict-btc-history-inventory-snapshot)
