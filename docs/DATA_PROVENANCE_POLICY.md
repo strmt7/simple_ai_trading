@@ -1174,6 +1174,8 @@ non-finite selected labels and empty eligible populations.
 
 **Decode each frozen Round 72 contract once with bounded strict canonical JSON.** Read each static design or inventory into one bounded byte snapshot, reject duplicate or nonfinite JSON, and bind inventory file identity to those exact parsed bytes. Reuse canonical SHA-256 serialization and preserve the original static contract identity. The generated fully stubbed ingestion and static contract evidence retains exact identity a170977c798f3de420ee98c5f5a11c0e903e58ea52f921bfdcd79b012309d25f.
 
+**Admit native frozen archive metadata sizes and lowercase source digests.** Require exact native text fields and positive integer archive/checksum object sizes before constructing official archive contracts. Reject coercive or oversized sidecars and noncanonical digests while retaining native provider ETag and UTC normalization behavior. The generated fully stubbed ingestion and static contract evidence retains exact identity e00aa40ab7b236521940381b49ccd2f0e4996b0d93ed3f65e8e1a117b9c5e57e.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

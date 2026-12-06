@@ -355,3 +355,63 @@ def test_frozen_round72_contract_rejects_noncanonical_or_oversized_json(
     path.write_bytes(document)
     with pytest.raises(ValueError, match="canonical JSON|JSON object"):
         corpus._read_object(path, "synthetic")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"expected_bytes": 10.0},
+        {"expected_bytes": True},
+        {"expected_bytes": "10"},
+        {"checksum_expected_bytes": 4097},
+        {"checksum_expected_bytes": 99.0},
+        {"etag": 123},
+        {"last_modified": True},
+        {"symbol": 1},
+    ],
+)
+def test_frozen_round72_archive_admits_native_text_and_sizes(change):
+    mapping = {
+        "market_type": "spot",
+        "symbol": "BTCUSDT",
+        "period": PERIOD,
+        "url": archive_file_url(
+            symbol="BTCUSDT",
+            interval="1s",
+            period=PERIOD,
+            market_type="spot",
+            cadence="daily",
+            data_type="aggTrades",
+        ),
+        "expected_bytes": 10,
+        "last_modified": "2024-01-03T00:00:00+00:00",
+        "etag": "a" * 32,
+        "checksum_expected_bytes": 99,
+        "checksum_last_modified": "2024-01-03T00:00:01+00:00",
+        "checksum_etag": "b" * 32,
+    }
+    assert FrozenFlowArchive.from_mapping(mapping).expected_bytes == 10
+    with pytest.raises(ValueError, match="native"):
+        FrozenFlowArchive.from_mapping(mapping | change)
+
+
+@pytest.mark.parametrize("value", ["A" * 64, " " + "a" * 64, True, 0])
+def test_round72_corpus_digest_admission_rejects_noncanonical_native_hash(value):
+    from simple_ai_trading import spot_perpetual_corpus as corpus
+
+    with pytest.raises(ValueError, match="lowercase SHA-256"):
+        corpus._require_sha256(value, "synthetic")
+
+
+def test_round72_corpus_provider_etag_and_utc_normalization_remain_native():
+    from simple_ai_trading import spot_perpetual_corpus as corpus
+
+    assert corpus._normalize_etag('"ABCD"', "synthetic") == "abcd"
+    assert (
+        corpus._canonical_utc("2024-01-03T01:00:00+01:00", "synthetic")
+        == "2024-01-03T00:00:00+00:00"
+    )
+    with pytest.raises(ValueError):
+        corpus._normalize_etag(1, "synthetic")
+    with pytest.raises(ValueError):
+        corpus._canonical_utc(False, "synthetic")

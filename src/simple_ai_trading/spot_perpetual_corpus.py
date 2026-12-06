@@ -142,8 +142,10 @@ def _read_object(path: Path, label: str) -> dict[str, object]:
 
 
 def _canonical_utc(value: object, label: str) -> str:
+    if type(value) is not str or not value.strip():
+        raise ValueError(f"{label} is not an ISO-8601 timestamp")
     try:
-        parsed = datetime.fromisoformat(str(value or "").strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
     except ValueError as exc:
         raise ValueError(f"{label} is not an ISO-8601 timestamp") from exc
     if parsed.tzinfo is None:
@@ -152,17 +154,18 @@ def _canonical_utc(value: object, label: str) -> str:
 
 
 def _normalize_etag(value: object, label: str) -> str:
-    text = str(value or "").strip().strip('"').lower()
+    if type(value) is not str:
+        raise ValueError(f"{label} is invalid")
+    text = value.strip().strip('"').lower()
     if not text or len(text) > 256 or any(ord(character) < 0x20 for character in text):
         raise ValueError(f"{label} is invalid")
     return text
 
 
 def _require_sha256(value: object, label: str) -> str:
-    text = str(value or "").strip().lower()
-    if not _SHA256_RE.fullmatch(text):
+    if not _is_native_sha256(value):
         raise ValueError(f"{label} is not a lowercase SHA-256 digest")
-    return text
+    return value
 
 
 def _month_sequence(first: str, last: str) -> tuple[str, ...]:
@@ -211,11 +214,25 @@ class FrozenFlowArchive:
             "checksum_last_modified",
             "checksum_etag",
         }
-        if set(value) != expected_fields:
+        if not isinstance(value, Mapping) or set(value) != expected_fields:
             raise ValueError("Round 72 archive item fields differ from schema v1")
-        market_type = str(value["market_type"])
-        symbol = str(value["symbol"])
-        period = str(value["period"])
+        if any(
+            type(value[name]) is not str
+            for name in (
+                "market_type",
+                "symbol",
+                "period",
+                "url",
+                "last_modified",
+                "etag",
+                "checksum_last_modified",
+                "checksum_etag",
+            )
+        ):
+            raise ValueError("Round 72 archive native text fields are invalid")
+        market_type = value["market_type"]
+        symbol = value["symbol"]
+        period = value["period"]
         if market_type not in FLOW_MARKET_TYPES or symbol not in FLOW_SYMBOLS:
             raise ValueError("Round 72 archive has an unsupported stream")
         try:
@@ -232,12 +249,17 @@ class FrozenFlowArchive:
             cadence="daily",
             data_type="aggTrades",
         )
-        if str(value["url"]) != expected_url:
+        if value["url"] != expected_url:
             raise ValueError("Round 72 archive URL is not the exact official object")
-        expected_bytes = int(value["expected_bytes"])
-        checksum_expected_bytes = int(value["checksum_expected_bytes"])
-        if expected_bytes <= 0 or checksum_expected_bytes <= 0:
-            raise ValueError("Round 72 archive object size is not positive")
+        expected_bytes = value["expected_bytes"]
+        checksum_expected_bytes = value["checksum_expected_bytes"]
+        if (
+            type(expected_bytes) is not int
+            or not 0 < expected_bytes < 2**63
+            or type(checksum_expected_bytes) is not int
+            or not 0 < checksum_expected_bytes <= 4_096
+        ):
+            raise ValueError("Round 72 archive native object sizes are invalid")
         return cls(
             market_type=market_type,
             symbol=symbol,
