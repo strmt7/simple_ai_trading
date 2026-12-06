@@ -445,6 +445,97 @@ def test_round72_ingestion_progress_uses_shared_strict_atomic_writer(tmp_path):
     assert writer.sequence == 1 and path.read_bytes() == before
 
 
+def test_round72_ingestion_throttle_emits_first_and_completed_events_even_at_clock_origin(
+    monkeypatch,
+):
+    from tools import ingest_round72_spot_perpetual_corpus as runner
+
+    events = []
+    times = iter([0.0, 0.1, 0.2, 1.3])
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(runner, "time", SimpleNamespace(monotonic=lambda: next(times)))
+    throttle = runner.ProgressThrottle(
+        lambda event, **details: events.append((event, details)),
+        period="2020-10-19",
+        day_index=1,
+        total_days=69,
+        interval_seconds=1.0,
+    )
+    throttle("source", 0, 10)
+    throttle("source", 2, 10)
+    throttle("source", 10, 10)
+    throttle("next", 1, None)
+    assert [details["current"] for _, details in events] == [0, 10, 1]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"period": "20201019"},
+        {"period": "invalid"},
+        {"day_index": True},
+        {"total_days": 0},
+        {"interval_seconds": "1"},
+        {"interval_seconds": float("nan")},
+    ],
+)
+def test_round72_ingestion_throttle_rejects_native_control_drift(change):
+    from tools import ingest_round72_spot_perpetual_corpus as runner
+
+    options = {
+        "period": "2020-10-19",
+        "day_index": 1,
+        "total_days": 69,
+        "interval_seconds": 1.0,
+    }
+    with pytest.raises(ValueError):
+        runner.ProgressThrottle(lambda *args, **kwargs: None, **(options | change))
+
+
+@pytest.mark.parametrize(
+    "phase,current,total",
+    [(True, 0, 1), ("x", 1.0, 2), ("x", True, 2), ("x", -1, None), ("x", 1, "2")],
+)
+def test_round72_ingestion_throttle_rejects_coercive_progress_population(
+    phase, current, total
+):
+    from tools import ingest_round72_spot_perpetual_corpus as runner
+
+    throttle = runner.ProgressThrottle(
+        lambda *args, **kwargs: pytest.fail("invalid event reached writer"),
+        period="2020-10-19",
+        day_index=1,
+        total_days=69,
+        interval_seconds=1.0,
+    )
+    with pytest.raises(ValueError, match="population"):
+        throttle(phase, current, total)
+
+
+def test_round72_ingestion_throttle_retains_retry_after_failed_publication(monkeypatch):
+    from tools import ingest_round72_spot_perpetual_corpus as runner
+
+    calls = []
+    times = iter([0.0, 0.1])
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(runner, "time", SimpleNamespace(monotonic=lambda: next(times)))
+
+    def writer(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("synthetic write failure")
+
+    throttle = runner.ProgressThrottle(
+        writer, period="2020-10-19", day_index=1, total_days=69, interval_seconds=10.0
+    )
+    with pytest.raises(OSError):
+        throttle("source", 0, 10)
+    throttle("source", 1, 10)
+    assert calls == [1, 1]
+
+
 def test_round72_ingestion_distinct_paths_reach_source_admission(tmp_path, monkeypatch):
     from tools import ingest_round72_spot_perpetual_corpus as runner
 

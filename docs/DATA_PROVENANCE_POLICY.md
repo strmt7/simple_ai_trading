@@ -1170,6 +1170,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reuse shared strict atomic progress and canonical hashes in Round 72 ingestion.** Delegate ingestion progress publication to the common native strict writer and use canonical source JSON hashing. Retain existing schema, local clock and sink hooks; reject malformed diagnostics before replacing the preceding valid progress receipt. The generated fully stubbed ingestion and static contract evidence retains exact identity fa916b367e78baa20bcc3635478753425c56bb115ffe6ea1a964c52578149340.
 
+**Admit native source progress populations and preserve first and completed events.** Validate source-day and phase identities, native bounded counts and throttle interval. Always emit the first and completed events, skip intermediate events only within the admitted interval and advance throttle state only after successful publication. The generated fully stubbed ingestion and static contract evidence retains exact identity d897fc7982d631245a7d3dc97f7246e5bf590aac1ec4f0ed0a66c9254014ad99.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

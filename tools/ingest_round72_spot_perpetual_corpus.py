@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from itertools import combinations
 from pathlib import Path
 import sys
@@ -78,28 +78,80 @@ class ProgressThrottle:
         total_days: int,
         interval_seconds: float,
     ) -> None:
+        """Initialize bounded native source-day progress throttling.
+
+        Args:
+            writer: Callable strict local progress sink.
+            period: Canonical selected UTC source date.
+            day_index: Native one-based source-day position.
+            total_days: Native complete source-day count.
+            interval_seconds: Finite positive native emit interval in seconds.
+
+        Raises:
+            ValueError: Source-day identity, counts or progress controls differ.
+        """
+        if (
+            not callable(writer)
+            or type(period) is not str
+            or type(day_index) is not int
+            or type(total_days) is not int
+            or not 1 <= day_index <= total_days <= 1_000_000
+            or not _finite_native_float64_number(interval_seconds)
+            or not 0.0 < interval_seconds <= 300.0
+        ):
+            raise ValueError("Round 72 source progress controls are invalid")
+        try:
+            if date.fromisoformat(period).isoformat() != period:
+                raise ValueError("noncanonical source date")
+        except ValueError as exc:
+            raise ValueError("Round 72 source progress period is invalid") from exc
         self.writer = writer
         self.period = period
         self.day_index = day_index
         self.total_days = total_days
         self.interval_seconds = interval_seconds
-        self.last_emit = 0.0
+        self.last_emit: float | None = None
 
     def __call__(self, phase: str, current: int, total: int | None) -> None:
+        """Emit the first, completed or interval-admitted source progress event.
+
+        Args:
+            phase: Nonempty native source operation name.
+            current: Native nonnegative completed unit count.
+            total: Optional native nonnegative expected unit count.
+
+        Raises:
+            ValueError: Operation identity or native counts are invalid.
+            OSError: Progress publication fails.
+        """
+        if (
+            type(phase) is not str
+            or not phase.strip()
+            or type(current) is not int
+            or not 0 <= current < 2**63
+            or (
+                total is not None and (type(total) is not int or not 0 <= total < 2**63)
+            )
+        ):
+            raise ValueError("Round 72 source progress population is invalid")
         now = time.monotonic()
-        finished = total is not None and int(current) >= int(total)
-        if not finished and now - self.last_emit < self.interval_seconds:
+        finished = total is not None and current >= total
+        if (
+            not finished
+            and self.last_emit is not None
+            and now - self.last_emit < self.interval_seconds
+        ):
             return
-        self.last_emit = now
         self.writer(
             "source_progress",
             period=self.period,
             day_index=self.day_index,
             total_days=self.total_days,
             phase=phase,
-            current=int(current),
-            total=None if total is None else int(total),
+            current=current,
+            total=total,
         )
+        self.last_emit = now
 
 
 def _terminal_report(
