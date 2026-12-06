@@ -16,6 +16,9 @@ import threading
 import time
 from typing import Sequence
 
+from simple_ai_trading.array_contract import _finite_native_float64_number
+from simple_ai_trading.compute import SUPPORTED_COMPUTE_BACKENDS
+from simple_ai_trading.microstructure_warehouse import _MEMORY_LIMIT_PATTERN
 from simple_ai_trading.price_discovery_dataset import build_price_discovery_datasets
 from simple_ai_trading.json_contract import (
     _is_native_sha256,
@@ -275,6 +278,59 @@ def _screen_paths(arguments: argparse.Namespace) -> dict[str, Path]:
     return paths
 
 
+def _require_unused_destinations(
+    arguments: argparse.Namespace, paths: dict[str, Path]
+) -> None:
+    """Reject occupied final report destinations without modifying prior evidence.
+
+    Args:
+        arguments: Original parsed destination names.
+        paths: Resolved distinct role paths.
+
+    Raises:
+        ValueError: A final report or metrics destination is already occupied.
+    """
+    if any(
+        paths[name].exists() or Path(getattr(arguments, name)).is_symlink()
+        for name in ("output", "metrics")
+    ):
+        raise ValueError("Round 72 screen final output destinations are occupied")
+
+
+def _admit_runtime_controls(
+    arguments: argparse.Namespace,
+) -> tuple[str, str, int, float]:
+    """Validate native screen controls before any source access.
+
+    Args:
+        arguments: Parsed backend, warehouse memory, thread and heartbeat controls.
+
+    Returns:
+        Registered normalized backend and memory limit, native thread count
+        and finite heartbeat interval in seconds.
+
+    Raises:
+        ValueError: A control is coercive, unsupported or outside its bound.
+    """
+    if (
+        type(arguments.compute_backend) is not str
+        or arguments.compute_backend.strip().lower() not in SUPPORTED_COMPUTE_BACKENDS
+        or type(arguments.memory_limit) is not str
+        or not _MEMORY_LIMIT_PATTERN.fullmatch(arguments.memory_limit.strip())
+        or type(arguments.threads) is not int
+        or not 1 <= arguments.threads <= 32
+        or not _finite_native_float64_number(arguments.heartbeat_seconds)
+        or not 1.0 <= arguments.heartbeat_seconds <= 300.0
+    ):
+        raise ValueError("Round 72 screen runtime limits are invalid")
+    return (
+        arguments.compute_backend.strip().lower(),
+        arguments.memory_limit.strip().upper(),
+        arguments.threads,
+        float(arguments.heartbeat_seconds),
+    )
+
+
 def run(arguments: argparse.Namespace) -> dict[str, object]:
     paths = _screen_paths(arguments)
     (
@@ -287,11 +343,10 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
         metrics_path,
         progress_path,
     ) = (paths[name] for name in _SCREEN_PATH_FIELDS)
-    if (
-        not 1 <= int(arguments.threads) <= 32
-        or not 1.0 <= float(arguments.heartbeat_seconds) <= 300.0
-    ):
-        raise ValueError("Round 72 screen runtime limits are invalid")
+    _require_unused_destinations(arguments, paths)
+    backend, memory_limit, threads, heartbeat_seconds = _admit_runtime_controls(
+        arguments
+    )
     contract = load_frozen_round72_contract(design_path, inventory_path)
     corpus_report, certificate = _load_corpus_report(
         corpus_report_path,
@@ -304,9 +359,9 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
         warehouse=str(warehouse_path),
         corpus_report_sha256=corpus_report["report_sha256"],
         inventory_sha256=contract.inventory_sha256,
-        compute_backend=str(arguments.compute_backend),
-        memory_limit=str(arguments.memory_limit),
-        threads=int(arguments.threads),
+        compute_backend=backend,
+        memory_limit=memory_limit,
+        threads=threads,
         package_versions=_package_versions(),
     )
 
@@ -315,14 +370,14 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
 
     with SpotPerpetualCorpusStore(
         warehouse_path,
-        memory_limit=str(arguments.memory_limit),
-        threads=int(arguments.threads),
+        memory_limit=memory_limit,
+        threads=threads,
         read_only=True,
     ) as store:
         with progress_heartbeat(
             progress,
             phase="round72_build_development_features",
-            interval_seconds=float(arguments.heartbeat_seconds),
+            interval_seconds=heartbeat_seconds,
             details={
                 "development_last_month": "2026-03",
                 "terminal_months_excluded": ["2026-04", "2026-05", "2026-06"],
@@ -344,13 +399,13 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
     with progress_heartbeat(
         progress,
         phase="round72_fit_primary_models",
-        interval_seconds=float(arguments.heartbeat_seconds),
+        interval_seconds=heartbeat_seconds,
         details={"expected_models": 216},
     ):
         predictions = run_price_discovery_models(
             bundle,
             implementation_path=implementation_path,
-            compute_backend=str(arguments.compute_backend),
+            compute_backend=backend,
             progress=forward,
         )
     progress(
@@ -363,7 +418,7 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
     with progress_heartbeat(
         progress,
         phase="round72_statistical_gate",
-        interval_seconds=float(arguments.heartbeat_seconds),
+        interval_seconds=heartbeat_seconds,
         details={"permutation_draws": 10_000, "bootstrap_draws": 10_000},
     ):
         report = evaluate_price_discovery_primary(
@@ -432,6 +487,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Failed input admission must never turn a progress destination
         # alias into an overwrite of the original research evidence.
         paths = _screen_paths(arguments)
+        _require_unused_destinations(arguments, paths)
         write_json_atomic(paths["progress"], payload, indent=2, sort_keys=True)
     except Exception:
         pass

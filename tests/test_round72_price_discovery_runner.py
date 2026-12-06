@@ -259,3 +259,170 @@ def test_round72_runner_rejects_malformed_or_oversized_corpus_report(
         _load_corpus_report(
             path, inventory_sha256=INVENTORY_SHA256, warehouse_path=warehouse
         )
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("threads", "8"),
+        ("threads", True),
+        ("threads", 0),
+        ("heartbeat_seconds", "30"),
+        ("heartbeat_seconds", float("nan")),
+        ("compute_backend", True),
+        ("compute_backend", "unknown"),
+        ("memory_limit", True),
+        ("memory_limit", "0GB"),
+    ],
+)
+def test_round72_runner_admits_native_runtime_limits_before_reading_sources(
+    tmp_path, monkeypatch, name, value
+):
+    from tools import run_round72_price_discovery_screen as runner
+
+    args = runner.build_parser().parse_args(
+        [
+            "--output",
+            str(tmp_path / "result.json"),
+            "--metrics",
+            str(tmp_path / "metrics.csv"),
+        ]
+    )
+    setattr(args, name, value)
+    monkeypatch.setattr(
+        runner,
+        "load_frozen_round72_contract",
+        lambda *args: pytest.fail("invalid control reached source loading"),
+    )
+    with pytest.raises(ValueError, match="runtime limits"):
+        runner.run(args)
+
+
+@pytest.mark.parametrize("destination", ["output", "metrics"])
+def test_round72_runner_preserves_occupied_report_and_prior_progress(
+    tmp_path, monkeypatch, destination
+):
+    from tools import run_round72_price_discovery_screen as runner
+
+    output = tmp_path / "result.json"
+    metrics = tmp_path / "metrics.csv"
+    progress = tmp_path / "progress.json"
+    occupied = output if destination == "output" else metrics
+    occupied.write_bytes(b"retained synthetic report")
+    progress.write_bytes(b"retained synthetic progress")
+    monkeypatch.setattr(
+        runner,
+        "load_frozen_round72_contract",
+        lambda *args: pytest.fail("occupied destination reached source loading"),
+    )
+    args = [
+        "--output",
+        str(output),
+        "--metrics",
+        str(metrics),
+        "--progress",
+        str(progress),
+    ]
+    assert runner.main(args) == 1
+    assert occupied.read_bytes() == b"retained synthetic report"
+    assert progress.read_bytes() == b"retained synthetic progress"
+
+
+def test_round72_runner_executes_only_admitted_controls_in_stubbed_local_flow(
+    tmp_path, monkeypatch
+):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from tools import run_round72_price_discovery_screen as runner
+
+    paths = {
+        name: tmp_path / (name + ".json")
+        for name in (
+            "design",
+            "inventory",
+            "implementation",
+            "warehouse",
+            "corpus_report",
+            "output",
+            "metrics",
+            "progress",
+        )
+    }
+    paths["corpus_report"].write_text(
+        json.dumps(_corpus_report(paths["warehouse"].resolve())), encoding="utf-8"
+    )
+    contract = SimpleNamespace(inventory_sha256=INVENTORY_SHA256)
+    bundle = SimpleNamespace(
+        bundle_sha256="a" * 64,
+        symbols=[SimpleNamespace(symbol="BTCUSDT", rows=10)],
+        total_feature_bytes=40,
+        terminal_holdout_months_excluded=("2026-04", "2026-05", "2026-06"),
+    )
+    predictions = SimpleNamespace(
+        run_sha256="b" * 64,
+        blocks=(object(),),
+        backend_kind="cpu",
+        backend_device="cpu",
+    )
+    report = {
+        "report_sha256": "c" * 64,
+        "primary_gate_passed": False,
+        "decision": "synthetic-rejection",
+    }
+    observed = []
+    monkeypatch.setattr(runner, "load_frozen_round72_contract", lambda *args: contract)
+
+    def store(path, *, memory_limit, threads, read_only):
+        assert path == paths["warehouse"].resolve()
+        assert (memory_limit, threads, read_only) == ("4GB", 3, True)
+        return nullcontext(object())
+
+    def heartbeat(*args, interval_seconds, **kwargs):
+        observed.append(interval_seconds)
+        return nullcontext()
+
+    def datasets(*args, progress, **kwargs):
+        progress("synthetic_dataset", {"rows": 10})
+        return bundle
+
+    def models(*args, compute_backend, progress, **kwargs):
+        assert compute_backend == "cpu"
+        progress("synthetic_model", {"rows": 10})
+        return predictions
+
+    def evaluate(*args, corpus_certificate, **kwargs):
+        assert corpus_certificate == _certificate()
+        return report
+
+    monkeypatch.setattr(runner, "SpotPerpetualCorpusStore", store)
+    monkeypatch.setattr(runner, "progress_heartbeat", heartbeat)
+    monkeypatch.setattr(runner, "build_price_discovery_datasets", datasets)
+    monkeypatch.setattr(runner, "run_price_discovery_models", models)
+    monkeypatch.setattr(runner, "evaluate_price_discovery_primary", evaluate)
+    monkeypatch.setattr(
+        runner, "_metrics_rows", lambda *args: [{"metric": "synthetic", "rows": 10}]
+    )
+    cli = [
+        part
+        for name, path in paths.items()
+        for part in ("--" + name.replace("_", "-"), str(path))
+    ]
+    cli += [
+        "--compute-backend",
+        " CPU ",
+        "--memory-limit",
+        " 4gb ",
+        "--threads",
+        "3",
+        "--heartbeat-seconds",
+        "2.5",
+    ]
+    assert runner.main(cli) == 2
+    assert observed == [2.5, 2.5, 2.5]
+    assert json.loads(paths["output"].read_text(encoding="utf-8")) == report
+    assert paths["metrics"].read_bytes() == b"metric,rows\nsynthetic,10\n"
+    assert (
+        json.loads(paths["progress"].read_text(encoding="utf-8"))["event"]
+        == "round72_screen_completed"
+    )
+    assert not paths["warehouse"].exists()

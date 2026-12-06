@@ -1140,6 +1140,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit strict bounded Round 72 corpus completion evidence before warehouse access.** Read a bounded local corpus report, use strict duplicate/nonfinite-rejecting JSON and shared canonical SHA-256, validate exact native counts and source identities, and reuse the complete frozen certificate validator before opening the warehouse. The generated strict native corpus admission evidence retains exact identity 5362c08c0a5f3a1c6d222e6daf53e17834c93fd33c332efe7a70bd9a2e5b46b1.
 
+**Admit native Round 72 runner controls and preserve occupied evidence destinations.** Normalize only registered native backend and memory controls, bound native thread and heartbeat values, and refuse occupied final report or metrics names before source loading. Retain prior progress when final evidence already exists. Exercise a fully stubbed local flow without any warehouse or backend execution. The generated native runtime controls and retained artifacts evidence retains exact identity 742e073ae092c225cf857abdc7d57d3c1ab5fb9d3ce712730a8b9815d44160be.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
