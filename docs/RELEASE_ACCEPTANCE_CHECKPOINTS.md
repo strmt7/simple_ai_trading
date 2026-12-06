@@ -1299,3 +1299,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Protect all owned DuckDB companion roles before Round 72 screen output.** Use the common requested and resolved warehouse storage boundary across all screen path roles, including terminal failure progress. Preserve generated owned lock, recovery and spill evidence. The generated ordinary Round 72 screen report and progress evidence retains exact identity 6507164cd0f538cd4b4bf9fd94cdca0ec725d3d18abcef046c7c86a3170d30bc.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#protect-all-owned-duckdb-companion-roles-before-round-72-screen-output)
+
+**Protect all Round 72 ingestion warehouse companions and cache descendants.** Use the shared warehouse path boundary; disallow overlapping archive cache descendants and preserve safe independent terminal destinations. Source operations and protected file evidence are fully generated. The generated fully stubbed Round 72 ingestion and static contract evidence retains exact identity 61a8a2d05a7e227d93ef5580b92b9bfc67133b3e444ea39b0a66921b22862414.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#protect-all-round-72-ingestion-warehouse-companions-and-cache-descendants)

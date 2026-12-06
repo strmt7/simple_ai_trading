@@ -590,3 +590,58 @@ def test_round72_ingestion_distinct_paths_reach_source_admission(tmp_path, monke
     monkeypatch.setattr(runner, "load_frozen_round72_contract", reject_source)
     with pytest.raises(RuntimeError, match="synthetic source admission"):
         runner.run(args)
+
+
+@pytest.mark.parametrize(
+    "role", [".writer.lock", ".writer.lock.recovery", ".tmp", "cache"]
+)
+def test_round72_ingestion_companion_roles_protect_terminal_destination_before_source(
+    tmp_path, monkeypatch, role
+):
+    from tools import ingest_round72_spot_perpetual_corpus as runner
+
+    warehouse = tmp_path / "warehouse.duckdb"
+    warehouse.write_bytes(b"generated warehouse")
+    cache = tmp_path / "cache"
+    if role == "cache":
+        cache.mkdir()
+        progress = cache / "progress.json"
+    else:
+        progress = warehouse.with_name(warehouse.name + role)
+        if role == ".tmp":
+            progress.mkdir()
+            progress = progress / "spill.json"
+    progress.write_bytes(b"retained owned evidence")
+    output = tmp_path / "failure.json"
+    args = runner.build_parser().parse_args(
+        [
+            "--design",
+            str(tmp_path / "design.json"),
+            "--inventory",
+            str(tmp_path / "inventory.json"),
+            "--warehouse",
+            str(warehouse),
+            "--cache-root",
+            str(cache),
+            "--output",
+            str(output),
+            "--progress",
+            str(progress),
+        ]
+    )
+    monkeypatch.setattr(
+        runner,
+        "load_frozen_round72_contract",
+        lambda *args: pytest.fail("protected path reached source"),
+    )
+    with pytest.raises(ValueError, match="paths must be distinct"):
+        runner.run(args)
+    report = runner._terminal_report(
+        status="failed",
+        event="generated",
+        error="synthetic",
+        started_at_utc="2026-12-06T00:00:00+00:00",
+    )
+    runner._write_terminal_artifacts(args, report)
+    assert output.is_file() and progress.read_bytes() == b"retained owned evidence"
+    assert warehouse.read_bytes() == b"generated warehouse"

@@ -14423,3 +14423,24 @@ Only documentation and its static test changed; no application executable lines 
 | Source distribution | `e1a7a1ca737a71ad797ec831d75b3001313fdb7e48f8756dd4b6dba5d1eeb354` |
 | Wheel built from source distribution | `7cde79630d3b85fcdf1114b3ac1b7ea1ef6c2d827835d136a90076dba24992ee` |
 | Synthetic software-only parity receipt | `0b16c5374c4b5f7ed1000856f90b055a93f43b7705dee11fa7bf038ec8ff8084` |
+
+## Protect all Round 72 ingestion warehouse companions and cache descendants
+
+Use the shared warehouse path boundary; disallow overlapping archive cache descendants and preserve safe independent terminal destinations. Source operations and protected file evidence are fully generated. The generated fully stubbed Round 72 ingestion and static contract evidence retains exact identity 61a8a2d05a7e227d93ef5580b92b9bfc67133b3e444ea39b0a66921b22862414.
+
+The prior source failed 4 of 4 selected regressions. Source passed
+all 1351 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 722 supported cases without failures, skips or errors.
+All 7 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `81ff5f56469f27d7fcfd8ef5f0d4e35352a097f16ed8b6075b0831687315266d` |
+| Locked base JUnit | `0471073addb15d591dafe9daf20603072c6231bb3d089b60fc58b851eaa25766` |
+| Installed base wheel JUnit | `ce37bbf51adffc6e7bc32da3581f32e50990350d13e2ea530b29263cf3e4cf2c` |
+| Prior-source regression JUnit | `e3a30e5616a5b4383f73f5fd32d1d49a13faaf8e749b98d2f3038de65e0c2474` |
+| Source distribution | `4513ab9cfd1acc0b476e47921421a7eeae7f4e6c8d9411191d2ff6de560e5049` |
+| Wheel built from source distribution | `febea1923931f215dc609157955be5f9dca9ff0a728e32555b1389ffc3c5ef99` |
+| Synthetic software-only parity receipt | `788557078bdc7650133d0f5569db18327c0db218efa8b72ebf212b005e326470` |

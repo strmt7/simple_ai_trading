@@ -33,7 +33,11 @@ from simple_ai_trading.spot_perpetual_corpus import (
     validate_frozen_round72_certificate,
 )
 from simple_ai_trading.spot_perpetual_flow import SECONDS_PER_DAY
-from simple_ai_trading.storage import paths_refer_to_same_file, write_json_atomic
+from simple_ai_trading.storage import (
+    path_overlaps_duckdb_storage,
+    paths_refer_to_same_file,
+    write_json_atomic,
+)
 
 
 DESIGN_DEFAULT = Path(
@@ -203,16 +207,27 @@ def _ingestion_paths(arguments: argparse.Namespace) -> dict[str, Path]:
         arguments: Parsed source, warehouse, cache and destination paths.
 
     Returns:
-        Resolved file and cache roles, including the protected warehouse WAL.
+        Resolved source, warehouse, cache and report roles.
     """
     paths = {
         name: Path(getattr(arguments, name)).resolve()
         for name in _INGESTION_PATH_FIELDS
     }
-    paths["warehouse_wal"] = paths["warehouse"].with_name(
-        paths["warehouse"].name + ".wal"
-    )
     return paths
+
+
+def _ingestion_destination_is_protected(
+    path: Path, arguments: argparse.Namespace, paths: dict[str, Path]
+) -> bool:
+    """Protect local source, warehouse companions and all archive cache descendants."""
+    return (
+        path_overlaps_duckdb_storage(path, Path(arguments.warehouse))
+        or any(
+            paths_refer_to_same_file(path, paths[name])
+            for name in ("design", "inventory", "cache_root")
+        )
+        or path.resolve().is_relative_to(paths["cache_root"])
+    )
 
 
 def _output_occupied(arguments: argparse.Namespace, output_path: Path) -> bool:
@@ -326,9 +341,21 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
     """
     started_at_utc = datetime.now(UTC).isoformat()
     paths = _ingestion_paths(arguments)
-    if any(
-        paths_refer_to_same_file(left, right)
-        for left, right in combinations(paths.values(), 2)
+    if (
+        any(
+            paths_refer_to_same_file(left, right)
+            for left, right in combinations(paths.values(), 2)
+        )
+        or any(
+            path_overlaps_duckdb_storage(path, Path(arguments.warehouse))
+            for name, path in paths.items()
+            if name != "warehouse"
+        )
+        or any(
+            path.is_relative_to(paths["cache_root"])
+            for name, path in paths.items()
+            if name != "cache_root"
+        )
     ):
         raise ValueError("Round 72 ingestion paths must be distinct")
     (
@@ -582,13 +609,9 @@ def _write_terminal_artifacts(
     """
     paths = _ingestion_paths(arguments)
     output_path, progress_path = paths["output"], paths["progress"]
-    protected = tuple(
-        paths[name]
-        for name in ("design", "inventory", "warehouse", "cache_root", "warehouse_wal")
-    )
     shared = paths_refer_to_same_file(output_path, progress_path)
-    safe_output = not shared and not any(
-        paths_refer_to_same_file(output_path, path) for path in protected
+    safe_output = not shared and not _ingestion_destination_is_protected(
+        output_path, arguments, paths
     )
     if safe_output and _output_occupied(arguments, output_path):
         return
@@ -601,8 +624,8 @@ def _write_terminal_artifacts(
             allow_nan=False,
             replace_existing=False,
         )
-    if not shared and not any(
-        paths_refer_to_same_file(progress_path, path) for path in protected
+    if not shared and not _ingestion_destination_is_protected(
+        progress_path, arguments, paths
     ):
         ProgressWriter(progress_path)(
             str(report["event"]),
