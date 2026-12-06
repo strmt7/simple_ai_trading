@@ -1089,3 +1089,17 @@ the registered bounds, tolerance, clipping and loss arithmetic, and
 compare ordinary generated calibration and score identities.
 
 [SciPy minimize_scalar](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.minimize_scalar.html)
+
+## Compact prediction-table columns and independent temporary files, reviewed 2026-12-05
+
+Python's typed array container stores constrained numeric values and
+exposes the buffer interface. Read the eight numerical columns into
+native signed integer and double arrays, retain one policy tuple,
+and verify the reconstructed NumPy vectors against the exact table
+contract. The documented tempfile interface supports unique names
+in a caller-selected directory; close the independent temporary file
+before replacing the existing local destination. Keep the fixed gzip
+header, compression and numeric text unchanged.
+
+[Python 3.11 array](https://docs.python.org/3.11/library/array.html) ·
+[Python 3.11 tempfile](https://docs.python.org/3.11/library/tempfile.html)

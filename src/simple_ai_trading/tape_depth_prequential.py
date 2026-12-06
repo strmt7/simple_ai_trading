@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from array import array
 import csv
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -12,12 +13,14 @@ import json
 import math
 import os
 from pathlib import Path
+import tempfile
 import threading
 import time
 from typing import Callable, Sequence
 
 import numpy as np
 
+from .array_contract import _exact_float64_vector, _millisecond_vector
 from .assets import is_supported_major_symbol, normalize_symbol
 from .compute import SUPPORTED_COMPUTE_BACKENDS
 from .microstructure_warehouse import MicrostructureWarehouse
@@ -40,6 +43,8 @@ from .tape_depth_features import (
 )
 from .tape_depth_model import (
     _admit_tape_model_profiles,
+    _admit_prediction_vectors,
+    _validate_signal_policy,
     TapeDepthModelArtifact,
     TapeDepthPredictionBatch,
     TapeDepthSignalPolicy,
@@ -594,6 +599,73 @@ def _is_sha256(value: object) -> bool:
     return len(text) == 64 and all(character in "0123456789abcdef" for character in text)
 
 
+_PREDICTION_FIELDS = (
+    "decision_time_ms",
+    "target_entry_time_ms",
+    "target_exit_time_ms",
+    "actual_gross_return_bps",
+    "direction_probability",
+    "mean_prediction_bps",
+    "lower_prediction_bps",
+    "upper_prediction_bps",
+    "risk_level",
+    "magnitude_quantile",
+    "direction_confidence_quantile",
+    "minimum_direction_probability",
+    "interval_width_quantile",
+    "signal_threshold_bps",
+    "maximum_interval_width_bps",
+    "direction_baseline_probability",
+)
+
+
+def _admit_prediction_batch(
+    batch: TapeDepthPredictionBatch, *, label: str
+) -> tuple[np.ndarray, ...]:
+    """Admit exact ordered clocks, observations and forecast vectors.
+
+    Args:
+        batch: Supplied tape/depth prediction batch and fixed signal policy.
+        label: Caller-supplied numeric validation error message.
+
+    Returns:
+        Eight aligned native int64 or float64 vectors in table column order.
+
+    Raises:
+        ValueError: Policy, clock chronology, population or numerical values
+            violate the retained prediction-table contract.
+    """
+    _validate_signal_policy(batch.signal_policy)
+    decision, entry, exit_times = (
+        _millisecond_vector(values, label)
+        for values in (
+            batch.decision_time_ms,
+            batch.target_entry_time_ms,
+            batch.target_exit_time_ms,
+        )
+    )
+    actual = _exact_float64_vector(batch.actual_gross_return_bps, label)
+    probabilities, predicted, lower, upper = _admit_prediction_vectors(
+        batch.direction_probability,
+        batch.mean_prediction_bps,
+        batch.lower_prediction_bps,
+        batch.upper_prediction_bps,
+        label=label,
+    )
+    if (
+        not decision.size
+        or any(
+            value.shape != decision.shape
+            for value in (entry, exit_times, actual, predicted)
+        )
+        or np.any(decision[1:] <= decision[:-1])
+        or np.any(entry <= decision)
+        or np.any(exit_times <= entry)
+    ):
+        raise ValueError(label)
+    return decision, entry, exit_times, actual, probabilities, predicted, lower, upper
+
+
 def write_tape_depth_predictions(
     batch: TapeDepthPredictionBatch,
     path: str | Path,
@@ -612,35 +684,29 @@ def write_tape_depth_predictions(
         OSError: The destination cannot be written.
     """
 
+    arrays = _admit_prediction_batch(
+        batch, label="tape/depth prediction batch failed its numeric contract"
+    )
+    policy = batch.signal_policy
+    policy_fields = (
+        policy.risk_level,
+        *(
+            format(float(getattr(policy, field)), ".17g")
+            for field in _PREDICTION_FIELDS[9:]
+        ),
+    )
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_name(destination.name + ".partial")
-    arrays = (
-        batch.decision_time_ms,
-        batch.target_entry_time_ms,
-        batch.target_exit_time_ms,
-        batch.actual_gross_return_bps,
-        batch.direction_probability,
-        batch.mean_prediction_bps,
-        batch.lower_prediction_bps,
-        batch.upper_prediction_bps,
-    )
-    if batch.rows <= 0 or any(len(values) != batch.rows for values in arrays):
-        raise ValueError("tape/depth prediction arrays have inconsistent lengths")
-    if (
-        np.any(np.diff(batch.decision_time_ms) <= 0)
-        or np.any(batch.target_entry_time_ms <= batch.decision_time_ms)
-        or np.any(batch.target_exit_time_ms <= batch.target_entry_time_ms)
-        or not all(np.all(np.isfinite(values)) for values in arrays[3:])
-        or np.any(
-            (batch.direction_probability < 0.0)
-            | (batch.direction_probability > 1.0)
-        )
-    ):
-        raise ValueError("tape/depth prediction batch failed its numeric contract")
-    policy = batch.signal_policy
+    temporary: Path | None = None
     try:
-        with temporary.open("wb") as raw:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=destination.parent,
+            prefix=f".{destination.name}.",
+            suffix=".partial",
+            delete=False,
+        ) as raw:
+            temporary = Path(raw.name)
             with gzip.GzipFile(
                 filename="",
                 mode="wb",
@@ -654,64 +720,24 @@ def write_tape_depth_predictions(
                     newline="",
                 ) as text:
                     writer = csv.writer(text, lineterminator="\n")
-                    writer.writerow(
-                        (
-                            "decision_time_ms",
-                            "target_entry_time_ms",
-                            "target_exit_time_ms",
-                            "actual_gross_return_bps",
-                            "direction_probability",
-                            "mean_prediction_bps",
-                            "lower_prediction_bps",
-                            "upper_prediction_bps",
-                            "risk_level",
-                            "magnitude_quantile",
-                            "direction_confidence_quantile",
-                            "minimum_direction_probability",
-                            "interval_width_quantile",
-                            "signal_threshold_bps",
-                            "maximum_interval_width_bps",
-                            "direction_baseline_probability",
-                        )
-                    )
+                    writer.writerow(_PREDICTION_FIELDS)
                     for row in zip(*arrays, strict=True):
                         writer.writerow(
                             (
                                 int(row[0]),
                                 int(row[1]),
                                 int(row[2]),
-                                format(float(row[3]), ".17g"),
-                                format(float(row[4]), ".17g"),
-                                format(float(row[5]), ".17g"),
-                                format(float(row[6]), ".17g"),
-                                format(float(row[7]), ".17g"),
-                                policy.risk_level,
-                                format(float(policy.magnitude_quantile), ".17g"),
-                                format(
-                                    float(policy.direction_confidence_quantile),
-                                    ".17g",
-                                ),
-                                format(
-                                    float(policy.minimum_direction_probability),
-                                    ".17g",
-                                ),
-                                format(float(policy.interval_width_quantile), ".17g"),
-                                format(float(policy.signal_threshold_bps), ".17g"),
-                                format(
-                                    float(policy.maximum_interval_width_bps),
-                                    ".17g",
-                                ),
-                                format(
-                                    float(policy.direction_baseline_probability),
-                                    ".17g",
-                                ),
+                                *(format(float(value), ".17g") for value in row[3:]),
+                                *policy_fields,
                             )
                         )
             raw.flush()
             os.fsync(raw.fileno())
+        assert temporary is not None
         os.replace(temporary, destination)
     except Exception:
-        temporary.unlink(missing_ok=True)
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
         raise
     return _sha256_file(destination)
 
@@ -731,115 +757,50 @@ def read_tape_depth_predictions(path: str | Path) -> TapeDepthPredictionBatch:
         OSError: The compressed file cannot be read.
     """
 
-    expected_fields = (
-        "decision_time_ms",
-        "target_entry_time_ms",
-        "target_exit_time_ms",
-        "actual_gross_return_bps",
-        "direction_probability",
-        "mean_prediction_bps",
-        "lower_prediction_bps",
-        "upper_prediction_bps",
-        "risk_level",
-        "magnitude_quantile",
-        "direction_confidence_quantile",
-        "minimum_direction_probability",
-        "interval_width_quantile",
-        "signal_threshold_bps",
-        "maximum_interval_width_bps",
-        "direction_baseline_probability",
-    )
-    columns: dict[str, list[object]] = {
-        name: [] for name in expected_fields
-    }
+    columns = [array("q") for _ in range(3)] + [array("d") for _ in range(5)]
+    policy_values: tuple[object, ...] | None = None
+    policy_consistent = True
     try:
         with gzip.open(path, "rt", encoding="ascii", newline="") as handle:
-            reader = csv.DictReader(handle)
-            if tuple(reader.fieldnames or ()) != expected_fields:
+            reader = csv.reader(handle)
+            if tuple(next(reader, ())) != _PREDICTION_FIELDS:
                 raise ValueError("tape/depth prediction header drifted")
             for row in reader:
-                for name in expected_fields[:3]:
-                    columns[name].append(int(row[name]))
-                for name in expected_fields[3:8]:
-                    columns[name].append(float(row[name]))
-                columns["risk_level"].append(row["risk_level"])
-                for name in expected_fields[9:]:
-                    columns[name].append(float(row[name]))
+                if len(row) != len(_PREDICTION_FIELDS):
+                    raise ValueError("tape/depth prediction row width differs")
+                for index in range(3):
+                    columns[index].append(int(row[index]))
+                for index in range(3, 8):
+                    columns[index].append(float(row[index]))
+                parsed_policy = (row[8], *(float(value) for value in row[9:]))
+                if policy_values is None:
+                    policy_values = parsed_policy
+                elif parsed_policy != policy_values:
+                    policy_consistent = False
+                    break
     except (
         csv.Error,
         EOFError,
-        KeyError,
         OSError,
         OverflowError,
         UnicodeDecodeError,
         ValueError,
     ) as exc:
         raise ValueError("tape/depth prediction table is invalid") from exc
-    rows = len(columns[expected_fields[0]])
-    if rows <= 0 or any(len(columns[name]) != rows for name in expected_fields):
+    if not len(columns[0]) or policy_values is None:
         raise ValueError("tape/depth prediction table has inconsistent rows")
-    batch = TapeDepthPredictionBatch(
-        decision_time_ms=np.asarray(columns["decision_time_ms"], dtype=np.int64),
-        target_entry_time_ms=np.asarray(
-            columns["target_entry_time_ms"], dtype=np.int64
-        ),
-        target_exit_time_ms=np.asarray(columns["target_exit_time_ms"], dtype=np.int64),
-        actual_gross_return_bps=np.asarray(
-            columns["actual_gross_return_bps"], dtype=np.float64
-        ),
-        direction_probability=np.asarray(
-            columns["direction_probability"], dtype=np.float64
-        ),
-        mean_prediction_bps=np.asarray(
-            columns["mean_prediction_bps"], dtype=np.float64
-        ),
-        lower_prediction_bps=np.asarray(
-            columns["lower_prediction_bps"], dtype=np.float64
-        ),
-        upper_prediction_bps=np.asarray(
-            columns["upper_prediction_bps"], dtype=np.float64
-        ),
-        signal_policy=TapeDepthSignalPolicy(
-            risk_level=str(columns["risk_level"][0]),
-            magnitude_quantile=float(columns["magnitude_quantile"][0]),
-            direction_confidence_quantile=float(
-                columns["direction_confidence_quantile"][0]
-            ),
-            minimum_direction_probability=float(
-                columns["minimum_direction_probability"][0]
-            ),
-            interval_width_quantile=float(
-                columns["interval_width_quantile"][0]
-            ),
-            signal_threshold_bps=float(columns["signal_threshold_bps"][0]),
-            maximum_interval_width_bps=float(
-                columns["maximum_interval_width_bps"][0]
-            ),
-            direction_baseline_probability=float(
-                columns["direction_baseline_probability"][0]
-            ),
-        ),
-    )
-    numeric_arrays = (
-        batch.actual_gross_return_bps,
-        batch.direction_probability,
-        batch.mean_prediction_bps,
-        batch.lower_prediction_bps,
-        batch.upper_prediction_bps,
-    )
-    if (
-        np.any(np.diff(batch.decision_time_ms) <= 0)
-        or np.any(batch.target_entry_time_ms <= batch.decision_time_ms)
-        or np.any(batch.target_exit_time_ms <= batch.target_entry_time_ms)
-        or not all(np.all(np.isfinite(values)) for values in numeric_arrays)
-        or np.any((batch.direction_probability < 0.0) | (batch.direction_probability > 1.0))
-        or any(
-            any(value != values[0] for value in values[1:])
-            for name, values in columns.items()
-            if name in expected_fields[8:]
-        )
-    ):
+    if not policy_consistent:
         raise ValueError("tape/depth prediction table failed its numeric contract")
+    batch = TapeDepthPredictionBatch(
+        *(
+            np.asarray(values, dtype=np.int64 if index < 3 else np.float64)
+            for index, values in enumerate(columns)
+        ),
+        signal_policy=TapeDepthSignalPolicy(*policy_values),
+    )
+    _admit_prediction_batch(
+        batch, label="tape/depth prediction table failed its numeric contract"
+    )
     return batch
 
 

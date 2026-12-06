@@ -1190,3 +1190,96 @@ def test_tape_depth_run_checks_existing_and_competing_evidence_before_writes(
         )
     assert (competing / "report.json").read_bytes() == b"competing evidence"
     assert not (competing / "plan.json").exists()
+
+
+def _prediction_batch_for_table_contract() -> TapeDepthPredictionBatch:
+    times = np.asarray([1000, 2000], dtype=np.int64)
+    policy = TapeDepthSignalPolicy("regular", 0.90, 0.90, 0.56, 0.90, 0.5, 2.0, 0.5)
+    return TapeDepthPredictionBatch(
+        times,
+        times + 1000,
+        times + 61000,
+        np.array([1.25, -0.75]),
+        np.array([0.8, 0.2]),
+        np.array([1.1, -0.5]),
+        np.array([-0.2, -1.4]),
+        np.array([2.2, 0.3]),
+        policy,
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"decision_time_ms": np.array([1000.5, 2000.5])},
+        {"decision_time_ms": np.array([2000, 1000], dtype=np.uint64)},
+        {"decision_time_ms": np.array([-1, 2000], dtype=np.int64)},
+        {"target_entry_time_ms": np.array([[2000], [3000]])},
+        {"target_exit_time_ms": np.array([1000, 2000])},
+        {"target_exit_time_ms": np.array(["62000", "63000"])},
+        {"actual_gross_return_bps": np.array([True, False])},
+        {"mean_prediction_bps": np.array([2**60 + 1, 0], dtype=np.int64)},
+        {"upper_prediction_bps": np.ma.array([2.2, 0.3], mask=[True, False])},
+        {"direction_probability": np.array([1.1, 0.2])},
+        {"signal_policy": object()},
+    ],
+)
+def test_tape_depth_prediction_table_admits_batch_before_output(change, tmp_path):
+    invalid = replace(_prediction_batch_for_table_contract(), **change)
+    destination = tmp_path / "missing" / "predictions.csv.gz"
+    with pytest.raises(ValueError, match="prediction batch|signal policy"):
+        write_tape_depth_predictions(invalid, destination)
+    assert not destination.parent.exists()
+    destination.parent.mkdir()
+    destination.write_bytes(b"retained evidence")
+    with pytest.raises(ValueError, match="prediction batch|signal policy"):
+        write_tape_depth_predictions(invalid, destination)
+    assert destination.read_bytes() == b"retained evidence"
+
+
+def test_tape_depth_prediction_table_rejects_inexact_csv_rows(tmp_path):
+    destination = tmp_path / "valid.csv.gz"
+    write_tape_depth_predictions(_prediction_batch_for_table_contract(), destination)
+    with gzip.open(destination, "rt", encoding="ascii", newline="") as handle:
+        original = list(csv.reader(handle))
+    for index, change in enumerate(
+        (
+            lambda row: row + ["unexpected"],
+            lambda row: row[:-1],
+            lambda row: [str(2**63), *row[1:]],
+            lambda row: ["-1", *row[1:]],
+            lambda row: [*row[:4], "nan", *row[5:]],
+        )
+    ):
+        malformed = tmp_path / f"invalid-{index}.csv.gz"
+        with gzip.open(malformed, "wt", encoding="ascii", newline="") as handle:
+            writer = csv.writer(handle, lineterminator="\n")
+            writer.writerows([original[0], change(original[1]), original[2]])
+        with pytest.raises(ValueError, match="prediction table"):
+            read_tape_depth_predictions(malformed)
+    empty = tmp_path / "empty.csv.gz"
+    with gzip.open(empty, "wt", encoding="ascii", newline="") as handle:
+        csv.writer(handle).writerow(original[0])
+    with pytest.raises(ValueError, match="inconsistent rows"):
+        read_tape_depth_predictions(empty)
+
+
+def test_tape_depth_prediction_write_retains_original_on_publication_failure(
+    tmp_path, monkeypatch
+):
+    destination = tmp_path / "predictions.csv.gz"
+    destination.write_bytes(b"retained evidence")
+
+    def fail_replace(source, target):
+        assert Path(source).parent == destination.parent
+        assert Path(source) != destination
+        assert Path(target) == destination
+        raise OSError("simulated local replacement failure")
+
+    monkeypatch.setattr(prequential.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="simulated local replacement failure"):
+        write_tape_depth_predictions(
+            _prediction_batch_for_table_contract(), destination
+        )
+    assert destination.read_bytes() == b"retained evidence"
+    assert list(tmp_path.iterdir()) == [destination]

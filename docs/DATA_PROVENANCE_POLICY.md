@@ -1032,6 +1032,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit tape depth run controls and protect prior output evidence before planning.** Share registered model-profile admission between training and rolling planning. Validate native run switches, counts, timing, backend and locked winner fields before warehouse work or directory creation. Check prior local output evidence before planning and again before publication to retain competing evidence. Preserve ordinary generated plan configuration and identity. The ordinary generated plan-only run and persisted file evidence retains exact identity 4978dd5c4bfb865ea37818886073d98f32ee2b30f9260c0bf4554fda2d39d32f.
 
+**Stream exact tape depth prediction tables with compact numeric columns.** Validate native aligned clocks, observations, probabilities and fixed policy before creating output. Reuse constant policy text, retain exact deterministic gzip CSV bytes and use a unique same-directory temporary file. Read exact-width rows into compact typed numeric columns and compare policy fields as they arrive. Preserve the original file on failed local replacement. Generated deterministic compressed prediction table evidence retains exact digest f895436ad92e60d0d2d0d704a04f90c68039e917120e3baa109fc47d128975a4. Three software-only samples per implementation on 100,000 generated rows: read median 3105.611 to 2477.422 ms, traced peak 63,347,394 to 6,885,966 bytes; write median 8089.157 to 3561.790 ms, traced peak 2,271,727 to 2,275,281 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
