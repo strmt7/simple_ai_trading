@@ -1190,6 +1190,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reconstruct exact retained stream fingerprints in bounded corpus partitions.** Reconstruct original source audit and physical array digest in one native symbol partition at a time. Require exact fingerprint replay before retained-day reuse and support explicit full corpus fingerprint verification without changing the ordinary certificate schema or opening real economic populations. The generated committed day and corpus certificate with exact static contract evidence retains exact identity e3623bb2f9b93aa91d1adaabdc73bed34c866fde7e407950a15e401364b8e7c6.
 
+**Require exact retained fact verification before Round 72 completion publication.** The standalone corpus completion runner now explicitly requires the bounded full source-bound physical fingerprint audit before checkpointing and completion publication; the generated orchestration retains the same report and progress identity. No historical inputs were opened. The generated fully stubbed exact completion audit orchestration evidence retains exact identity 4d629efd810881cb3e5abdd5a9a0962d683ee9ecf11a45501a189907b6b59616.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

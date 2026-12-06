@@ -13796,3 +13796,24 @@ All 30 changed executable source lines had coverage, and all
 | Source distribution | `8f673768f0e1151ce6d3e2afd4a7629480ffd00f661312633178852be264ad7e` |
 | Wheel built from source distribution | `aa8cb010bd5a03e655df74202e80ac56c5be52ab8bd4b5159d81f8e5d9505f1e` |
 | Synthetic software-only parity receipt | `b1283a78103748eeec8fd8ae734541d7970c04807ea49861f7580c5a29ee6178` |
+
+## Require exact retained fact verification before Round 72 completion publication
+
+The standalone corpus completion runner now explicitly requires the bounded full source-bound physical fingerprint audit before checkpointing and completion publication; the generated orchestration retains the same report and progress identity. No historical inputs were opened. The generated fully stubbed exact completion audit orchestration evidence retains exact identity 4d629efd810881cb3e5abdd5a9a0962d683ee9ecf11a45501a189907b6b59616.
+
+The prior source failed 4 of 5 selected regressions. Source passed
+all 1121 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 448 supported cases without failures, skips or errors.
+All 1 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `fdcc20b0fc2e3dd27bbe2e3d62031acc2d412552e45e6cc936204cb855f0df9f` |
+| Locked base JUnit | `4e981df5b5bd778c0af251cf604bea0f9d689dc543880251bd6d17a4f570c829` |
+| Installed base wheel JUnit | `69dac8b47fcfca2a01fc9f2a98d25b299338f0e6e7f6e26ed421d7c7e44e2dd7` |
+| Prior-source regression JUnit | `78461a47e52e8132735cd99bcc2e160fce5b79ecc44ecf5652ca66ddc7ae9b61` |
+| Source distribution | `bed8b092906395bbc1bcc480fce71979b0b3fb041ec8146e6d0cd249f351d351` |
+| Wheel built from source distribution | `42f807c6c7a9c0146095d84a1e2654e29a00d463f12826fcd2c306b46497ab4d` |
+| Synthetic software-only parity receipt | `018dba2befd49ba3dfd9cb5e4b79d168f5e18e0808c9e1a1dc5c4cec6f0e9c46` |

@@ -304,8 +304,9 @@ def test_round72_ingestion_stubbed_local_flow_preserves_exact_controls_and_outpu
                 combined_flow_sha256="f" * 64,
             )
 
-        def certify_corpus(self, value):
+        def certify_corpus(self, value, *, verify_fingerprints=False):
             assert value is contract
+            assert verify_fingerprints is True
             return certificate
 
         def connect(self):

@@ -466,7 +466,7 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
                 "expected_flow_rows": contract.expected_rows,
             },
         ):
-            certificate = store.certify_corpus(contract)
+            certificate = store.certify_corpus(contract, verify_fingerprints=True)
         certificate, _ = validate_frozen_round72_certificate(
             certificate, inventory_sha256=contract.inventory_sha256
         )
