@@ -11,11 +11,11 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `fac77bfe` passed 17,147 selected CPU cases with 80 skips, exactly eight original-input failures and zero errors across 1,034 paths. | Restore four original source objects and the shared snapshot population; continue exact-source CPU checkpoints. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-complete-causal-depth-stress-model-contracts) |
-| Hosted Linux | `f8db1e3b` passed 17,101, skipped 99, failed exactly eight original-input cases with zero errors and all six changed executable lines covered; `fac77bfe` Linux is pending completion. | Restore original historical inputs and reconcile the latest exact hosted source. [Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47598164693/job/145919974069) · [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47602343172) |
+| Local Linux | `5f78eae1` passed 17,239 selected CPU cases with 80 skips, exactly eight original-input failures and zero errors across 1,034 paths. | Restore four original source objects and the shared snapshot population; continue exact-source CPU checkpoints. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-bounded-price-evaluation-and-standalone-runner-contracts) |
+| Hosted Linux | `f8db1e3b` passed 17,101 with 99 skips, exactly eight original-input failures and 100% changed-line coverage; `fac77bfe` Linux was cancelled and `5f78eae1` is running. | Restore original historical inputs and reconcile the latest exact hosted source. [Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47598164693/job/145919974069) · [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47606378088) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `fac77bfe` passed hosted native UI/recovery and locked Python 3.14 wheel smoke. | Qualify the intended package on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47602343172/job/145933178225) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47602343172/job/145933178387) |
-| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `fac77bfe`. All 2,263 tracked Python files compiled without errors; 639 application modules have 2,638 direct local edges and no unresolved targets or cycle. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs/?head_sha=fac77bfe5969554c1e5423f187c4b455e1d13795) |
+| Native Windows | `5f78eae1` passed hosted native UI/recovery and locked Python 3.14 wheel smoke. | Qualify the intended package on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47606378088/job/145945798818) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47606378088/job/145945799052) |
+| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `5f78eae1`. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs/?head_sha=5f78eae18e8924451fbf0b557f54aa059bdbc138) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. The Stop and position-inspection scope passed 71 tests on the installed Python 3.14 wheel. A separate shell rehearsal preserved the original profile when presented with a conflicting path. A failed upgrade, successful replacement and uninstall in an earlier rehearsal preserved synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Installed Stop and position checks](review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection) · [Installed shell rehearsal](review/2026-12-02/runtime-architecture/review.md#plain-shell-profile-and-durable-controls) · [Replacement verification](review/2026-12-01/release-reassessment/review.md) |
@@ -81,7 +81,7 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
 Locked Python 3.11.18 compiled all 2,263 tracked Python files and
-1,137,755 lines at `fac77bfe`. Its top-level application import inventory
+1,139,276 lines at `5f78eae1`. Its top-level application import inventory
 found 639 modules and 2,638 dependency edges, with zero unresolved local
 targets and zero cycles.
 The architecture targets cover independent observable control,
@@ -97,7 +97,7 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `fac77bfe` documentation inventory found 5,079 publicly named module
+The `5f78eae1` documentation inventory found 5,079 publicly named module
 functions and direct methods of public top-level classes across 630
 application modules. Of these, 2,603 had no docstring, 2,244 accepted
 arguments without an `Args` section and 3,327 annotated a value result
@@ -1360,36 +1360,51 @@ retained exact ordinary results and decreased median runtime from
 12.538 to 1.567 ms. Complete generated CPU model, comparison and report
 identity remained unchanged.
 
-### Next evaluation memory, report consistency and standalone runner work
+### Completed evaluation memory, report and standalone runner work
 
-1. Compare one symbol/horizon component at a time and release its exact
-   paired loss arrays promptly; retain original report order and seeds.
-   Cross-bind all binary and continuous metrics, baseline skill and
-   retained fold means with explicit numerical reduction tolerance.
-2. Verify day bootstrap counts, undefined metric policy, registered seeds
-   and draws, and discrete paired permutation p-value arithmetic.
-   Expand fitted fold baselines without separate row-sized allocations;
-   bound bootstrap batch entries while retaining the sequential generator.
-3. Share stable ranked score order across binary ROC and average precision;
-   keep original rank and sequential tied precision arithmetic.
-   Reuse raw prediction-array identity streaming while preserving canonical
-   NaN behavior of the previous dataset and flow callers.
-4. Protect standalone runner source, destination and warehouse companion
-   identities before reads or writes, including failure progress. Admit
-   strict bounded native completion JSON and frozen source certificates.
-   Validate thread, backend, memory and heartbeat controls and refuse
-   occupied prior output evidence before source loading.
-5. Add explicit shared atomic unused-name publication without changing
-   existing replacement defaults. Use exact metrics CSV and strict JSON;
-   publish the final report after metrics, preserving competing or partial
-   evidence. Standardize runner signatures and validate strict progress
-   before sequence advancement. Exercise only generated and fully stubbed
-   local flows; do not open the frozen corpus or terminal holdout.
-6. Repeat exact source, package and installed tests, changed-line coverage,
-   generated numerical and local output identities, and full selected CPU
-   verification. Continue the remaining documentation and architecture
-   review. Restore original historical inputs and qualify the actual
-   workstation and venue independently before release consideration.
+The complete component-local evaluation, native binary and continuous
+report statistics, resampling identities, fold baseline expansion,
+bounded bootstrap, shared ranked score groups, raw prediction stream,
+path and companion protection, strict completion report admission,
+native runner controls, atomic unused-name storage, standalone output
+publication and progress contracts have source-bound receipts.
+The 221,184-row report benchmark retained exact report identity while
+reducing traced peak allocation from 8,918,371 to 1,642,579 bytes. The
+5,003-day bootstrap benchmark retained exact draws and decreased peak
+allocation from 80,372,184 to 16,807,720 bytes. The standalone test
+flow used only generated local files and mocked source operations.
+
+### Next frozen corpus, ingestion and shared progress implementation steps
+
+1. Revisit the fold baseline allocation-only benchmark: per-element
+   repetition reduced temporary populations but did not improve measured
+   overall time. Fill one native allocated vector by contiguous fold
+   slices, and measure expansion separately from digest computation.
+2. Protect ingestion source, cache, warehouse companion, output and
+   progress identities. Reject occupied completion evidence, preserve
+   primary error and interruption status, and admit native resource,
+   request, retry and heartbeat controls before any source work.
+3. Consolidate the shared source certificate validator in the corpus
+   contract. The original static selection ends on 2026-06-22, not the
+   erroneous June 1 expectation in the validator; correct the expected
+   endpoint and synthetic fixtures. Compare all unchanged report
+   populations independently of the intentionally corrected certificate
+   metadata. Do not open the original corpus or terminal holdout.
+4. Verify exact native source-day result and complete certificate totals
+   before checkpoint or publication. Use fully stubbed generated
+   ingestion and retry flows. Validate heartbeat native controls and
+   bounded teardown diagnostics; share strict sequenced progress
+   publication across both standalone runners.
+5. Admit first/completed and native throttled progress populations;
+   document runner signatures. Read static frozen contracts once as
+   bounded strict JSON, bind file digest to the same bytes, admit native
+   archive and selected-day fields and original design/inventory identity.
+   Extend the maintained public interface documentation inventory.
+6. Repeat exact affected source, locked and installed wheel tests,
+   changed-line coverage, generated numerical and local artifact
+   comparisons, and full selected CPU verification. Keep actual
+   historical inputs, workstation, venue and economic acceptance
+   independent and blocked until their specific evidence is supplied.
 
 ## First workstation qualification
 

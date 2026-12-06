@@ -1120,3 +1120,8 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Validate Round 72 progress payload before atomic publication and sequence advancement.** Require native nonempty event names and strict canonical JSON diagnostics before any write. Advance the local sequence only when the atomic document is published; retain the previous valid receipt on invalid details or failed writes. Preserve ordinary progress file and stderr bytes. The generated ordinary progress and final report artifacts evidence retains exact identity be87f14925bb3a0d20e76ca96429713b04550b9df68a291e968c66f602b39cec.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#validate-round-72-progress-payload-before-atomic-publication-and-sequence-advancement)
+
+The `5f78eae1` exact selected CPU checkpoint completed 17,327 cases with
+17,239 passing, 80 skipped, eight original-input failures and zero
+errors. The unchanged failure identity matches the previous source scope.
+[Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-bounded-price-evaluation-and-standalone-runner-contracts)

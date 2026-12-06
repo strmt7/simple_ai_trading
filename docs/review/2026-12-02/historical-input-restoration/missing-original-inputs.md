@@ -1861,3 +1861,33 @@ workstation or economic qualification.
 | Exact source combined JUnit | `96a97b43aed8a28557051cfb60f82a09e2b1def1508db7475326c60561964251` |
 | Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `7ffd134126daa3b20a9d4fa1fd6e634c91df36176d83ba128698ecdd548c17c0` |
+
+## CPU verification after bounded price evaluation and standalone runner contracts
+
+The exact source checkpoint `5f78eae18e8924451fbf0b557f54aa059bdbc138` completed 17,327
+cases over the same 1,034 paths and 11 verified groups:
+17,239 passed, 80 skipped, eight failed and zero errors. The remaining
+failure identities are exactly the same original historical-input
+cases. All group receipts were verified against the same source tree. This
+selection still excludes the seven designated
+hardware or specialist dependency paths.
+
+The exact hosted Linux job for `f8db1e3b` recorded 17,101 passed,
+99 skipped, exactly eight original-input failures and zero errors;
+all six changed executable lines had coverage. `fac77bfe` completed
+Windows and locked wheel smoke, while its queued Linux job was cancelled.
+For `5f78eae1`, Windows, locked wheel, Ruff, Vulture, Super Linter and
+CodeQL passed; hosted Linux was still running when observed. These are
+software-only receipts, not workstation or economic qualification.
+
+[Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47598164693/job/145919974069)
+· [Cancelled Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47602343172/job/145933178393)
+· [Current Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47606378088/job/145945798818)
+· [Current wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47606378088/job/145945799052)
+· [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47606378088)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact source combined JUnit | `3239d2b352ddac758ce17ed397a05766b9fe9513ecfa04ce5b8f79c6b56131bb` |
+| Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `4da7a4c53832f67a8f14fd573dc2aae5234092a01ba4d3269f584f00f22201fa` |
