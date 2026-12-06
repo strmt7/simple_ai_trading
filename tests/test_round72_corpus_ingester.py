@@ -431,6 +431,20 @@ def test_round72_ingestion_admits_exact_day_result_before_aggregation(change):
         runner._admit_day_result(None, day, contract)
 
 
+def test_round72_ingestion_progress_uses_shared_strict_atomic_writer(tmp_path):
+    from simple_ai_trading.progress_heartbeat import AtomicProgressWriter
+    from tools.ingest_round72_spot_perpetual_corpus import ProgressWriter
+
+    assert issubclass(ProgressWriter, AtomicProgressWriter)
+    path = tmp_path / "progress.json"
+    writer = ProgressWriter(path)
+    writer("first", rows=1)
+    before = path.read_bytes()
+    with pytest.raises(ValueError):
+        writer("invalid", value=float("nan"))
+    assert writer.sequence == 1 and path.read_bytes() == before
+
+
 def test_round72_ingestion_distinct_paths_reach_source_admission(tmp_path, monkeypatch):
     from tools import ingest_round72_spot_perpetual_corpus as runner
 

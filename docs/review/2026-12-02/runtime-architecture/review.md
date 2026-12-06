@@ -13525,3 +13525,24 @@ All 3 changed executable source lines had coverage, and all
 | Source distribution | `f34e6f4512587f4fbeb739935db40f2f746a22c1e89422cfdd255ab73ed02571` |
 | Wheel built from source distribution | `d1e7ea304fe62e547182d1d6e80e58f20c076cb95d699d34590e8f3ef10e6e2a` |
 | Synthetic software-only parity receipt | `1faca29fc8680745091fabf3e725889639cd0341e2bfe23d68ffe21fed242f2e` |
+
+## Reuse shared strict atomic progress and canonical hashes in Round 72 ingestion
+
+Delegate ingestion progress publication to the common native strict writer and use canonical source JSON hashing. Retain existing schema, local clock and sink hooks; reject malformed diagnostics before replacing the preceding valid progress receipt. The generated fully stubbed ingestion and static contract evidence retains exact identity fa916b367e78baa20bcc3635478753425c56bb115ffe6ea1a964c52578149340.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 1013 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 446 supported cases without failures, skips or errors.
+All 4 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `392570fd7c15f3313eb1ff0f3a1a649d5fe86e871c4bae5e5166a57135e510b4` |
+| Locked base JUnit | `5ca789b52b8e401bb1c4272e2e516a16a12d5c6939cc684a74313cbb55ab3165` |
+| Installed base wheel JUnit | `7fcf7ec5c2c2b9922892b0b8b82a902abafd430869391e4474e073c948f35ca7` |
+| Prior-source regression JUnit | `56c5faf4149285418593fd060cb426459b798248bd7bf081f0cbfc3c81a19ad4` |
+| Source distribution | `14dc5d8c0289f5b4cb928cdff2b337718d8d8ccbdb0b0a71a3628d8a6406bb33` |
+| Wheel built from source distribution | `9e8c31b2ffe6d7888a3d3b10f4a9a246f9c0d374b6ccb8bf3d65b314877188bf` |
+| Synthetic software-only parity receipt | `1ca47835faf50b5d870568603f5b90d7257c444981ffe77ca364969109fd90eb` |

@@ -4,12 +4,9 @@ from __future__ import annotations
 
 import argparse
 from datetime import UTC, datetime
-import hashlib
-import json
 from itertools import combinations
 from pathlib import Path
 import sys
-import threading
 import time
 
 import requests
@@ -19,8 +16,14 @@ from simple_ai_trading.microstructure_warehouse import (
     _MEMORY_LIMIT_PATTERN,
     create_archive_http_session,
 )
-from simple_ai_trading.json_contract import _is_native_sha256
-from simple_ai_trading.progress_heartbeat import progress_heartbeat
+from simple_ai_trading.json_contract import (
+    _is_native_sha256,
+    canonical_json_sha256 as _canonical_sha256,
+)
+from simple_ai_trading.progress_heartbeat import (
+    AtomicProgressWriter,
+    progress_heartbeat,
+)
 from simple_ai_trading.spot_perpetual_corpus import (
     FlowDayIngestResult,
     FrozenFlowContract,
@@ -45,41 +48,24 @@ PROGRESS_DEFAULT = Path("data/round72-spot-perpetual-corpus-ingestion.progress.j
 _REPORT_SCHEMA = "round-072-spot-perpetual-corpus-ingestion-v1"
 
 
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
+class ProgressWriter(AtomicProgressWriter):
+    """Serialized local progress receipts for one owned ingestion invocation."""
 
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
-
-
-class ProgressWriter:
     def __init__(self, path: Path) -> None:
-        self.path = path
-        self.started = time.monotonic()
-        self.sequence = 0
-        self._lock = threading.Lock()
+        """Initialize one independent progress sequence.
 
-    def __call__(self, event: str, **details: object) -> None:
-        with self._lock:
-            self.sequence += 1
-            payload = {
-                "schema_version": "round-072-corpus-ingestion-progress-v1",
-                "round": 72,
-                "sequence": self.sequence,
-                "event": event,
-                "updated_at_utc": datetime.now(UTC).isoformat(),
-                "total_elapsed_seconds": round(time.monotonic() - self.started, 3),
-                "details": details,
-            }
-            write_json_atomic(self.path, payload, indent=2, sort_keys=True)
-            print(_canonical_json(payload), file=sys.stderr, flush=True)
+        Args:
+            path: Admitted distinct local progress document destination.
+        """
+        super().__init__(
+            path,
+            schema_version="round-072-corpus-ingestion-progress-v1",
+            research_round=72,
+            wall_clock=lambda: datetime.now(UTC).isoformat(),
+            monotonic=lambda: time.monotonic(),
+            emit=lambda text: print(text, file=sys.stderr, flush=True),
+            writer=lambda *args, **kwargs: write_json_atomic(*args, **kwargs),
+        )
 
 
 class ProgressThrottle:
