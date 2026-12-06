@@ -1982,3 +1982,57 @@ def test_warehouse_ingest_native_controls_preserve_falsey_caller_session_and_met
         }
     ]
     assert any(event[0] == "archive-cache-hit" for event in events)
+
+
+def test_archive_response_version_binds_generated_object_headers_before_transfer(
+    tmp_path,
+):
+    payload = b"generated archive"
+    target = tmp_path / "archive.zip"
+    digest = hashlib.sha256(payload).hexdigest()
+    options = dict(
+        expected_sha256=digest,
+        timeout_seconds=10,
+        expected_bytes=len(payload),
+        expected_etag="abc",
+        expected_last_modified="2024-01-03T00:00:01+00:00",
+        max_download_bytes=100,
+    )
+    headers = {
+        "Content-Length": str(len(payload)),
+        "ETag": '"abc"',
+        "Last-Modified": "Wed, 03 Jan 2024 00:00:01 GMT",
+    }
+    for change in (
+        {"expected_etag": ""},
+        {"expected_last_modified": "invalid"},
+        {"expected_etag": 1},
+    ):
+        with pytest.raises(ValueError, match="object-version"):
+            warehouse_module._download_verified_archive(
+                object(),
+                "https://example.invalid/archive.zip",
+                target,
+                **(options | change),
+            )
+    for change, message in (
+        ({"ETag": '"other"'}, "ETag differs"),
+        ({"Last-Modified": "Wed, 03 Jan 2024 00:00:02 GMT"}, "Last-Modified differs"),
+    ):
+        response = _ArchiveResponse([payload], headers | change)
+        with pytest.raises(ValueError, match=message):
+            warehouse_module._download_verified_archive(
+                _ArchiveSession(response),
+                "https://example.invalid/archive.zip",
+                target,
+                **options,
+            )
+        assert response.closed and not target.exists()
+    response = _ArchiveResponse([payload], headers)
+    assert warehouse_module._download_verified_archive(
+        _ArchiveSession(response),
+        "https://example.invalid/archive.zip",
+        target,
+        **options,
+    ) == (len(payload), digest)
+    assert target.read_bytes() == payload

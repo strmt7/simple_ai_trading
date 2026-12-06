@@ -1284,3 +1284,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Admit native tick archive ingestion controls and metadata before source work.** Reject read-only mutation and coercive native resource, source, retention and object metadata controls. Preserve falsey caller-owned sessions and callbacks and exact frozen source values. Tests use local generated archives and checksum stubs. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 0d2232e90142978eaffa805bfbb750b9a6d31b3dbdfe23b867b234283d320aa6.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-native-tick-archive-ingestion-controls-and-metadata-before-source-work)
+
+**Bind archive transfer bytes to the retained object-version headers.** Verify the exact registered archive ETag and Last-Modified headers on downloaded source objects, while verified retained cache identity remains source-hash and size bound. Both standalone corpus paths pass their original object metadata. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 931c51853c4aac533b4f8be2cc03a0eceb145afff7fc03ff054e31f697b14f98.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-archive-transfer-bytes-to-the-retained-object-version-headers)

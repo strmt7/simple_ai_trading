@@ -1564,6 +1564,8 @@ class SpotPerpetualCorpusStore:
                         expected_sha256=expected_sha256,
                         timeout_seconds=timeout_seconds,
                         expected_bytes=archive.expected_bytes,
+                        expected_etag=archive.etag,
+                        expected_last_modified=archive.last_modified,
                         max_download_bytes=max(
                             archive.expected_bytes + 8 * 1024**2,
                             int(archive.expected_bytes * 1.1),

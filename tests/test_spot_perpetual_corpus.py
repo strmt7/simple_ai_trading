@@ -729,6 +729,8 @@ def test_native_ingest_generated_request_and_progress_path(tmp_path, monkeypatch
 
     def download(session, url, path, *, progress, **kwargs):
         source = by_url[url]
+        assert kwargs["expected_etag"] == source.archive.etag
+        assert kwargs["expected_last_modified"] == source.archive.last_modified
         progress("download", source.compressed_bytes, source.compressed_bytes)
         return source.compressed_bytes, source.source_sha256
 

@@ -430,6 +430,8 @@ def _download_verified_archive(
     expected_sha256: str,
     timeout_seconds: float,
     expected_bytes: int = 0,
+    expected_etag: str = "",
+    expected_last_modified: str = "",
     max_download_bytes: int = 8 * 1024**3,
     progress: ProgressCallback | None = None,
 ) -> tuple[int, str]:
@@ -441,6 +443,19 @@ def _download_verified_archive(
     )
     if not _is_native_sha256(expected_sha256):
         raise ValueError("archive expected SHA-256 must be native lowercase text")
+    if (
+        type(expected_etag) is not str
+        or type(expected_last_modified) is not str
+        or bool(expected_etag) != bool(expected_last_modified)
+        or (
+            expected_etag
+            and (
+                not _normalize_s3_etag(expected_etag)
+                or _listing_last_modified_ms(expected_last_modified) is None
+            )
+        )
+    ):
+        raise ValueError("archive frozen object-version metadata differs")
     if destination.is_symlink():
         raise ValueError("archive destination cannot be a symlink")
     byte_limit = expected_bytes or max_download_bytes
@@ -471,6 +486,12 @@ def _download_verified_archive(
             url, stream=True, timeout=max(1.0, timeout_seconds)
         ) as response:
             response.raise_for_status()
+            _validate_response_version(
+                response,
+                expected_etag=expected_etag,
+                expected_last_modified=expected_last_modified,
+                label="archive object",
+            )
             response_length = _response_content_length(response, maximum=byte_limit)
             if (
                 expected_bytes
@@ -2663,6 +2684,8 @@ class MicrostructureWarehouse:
                     expected_sha256=expected_sha256,
                     timeout_seconds=timeout_seconds,
                     expected_bytes=expected_bytes,
+                    expected_etag=normalized_official_etag,
+                    expected_last_modified=official_last_modified,
                     max_download_bytes=max_download_bytes,
                     progress=progress,
                 )
