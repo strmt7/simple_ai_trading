@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from itertools import combinations
 import json
@@ -31,6 +32,7 @@ from simple_ai_trading.storage import (  # noqa: E402
     write_bytes_atomic,
 )
 from simple_ai_trading.spot_perpetual_corpus import (  # noqa: E402
+    FrozenFlowContract,
     FrozenFlowDay,
     SpotPerpetualCorpusStore,
 )
@@ -110,61 +112,91 @@ def _arguments() -> argparse.Namespace:
     return values
 
 
-def _status(
+def _status_snapshot(
     store: SpotPerpetualCorpusStore,
+    contract: FrozenFlowContract,
     *,
-    expected_days: int,
-    inventory_sha256: str,
-) -> dict[str, object]:
-    row = (
-        store.connect()
-        .execute(
-            """
-        SELECT count(*)::UBIGINT,
-               coalesce(sum(flow_rows), 0)::UBIGINT,
-               coalesce(sum(compressed_bytes), 0)::UBIGINT,
-               min(period),
-               max(period)
-        FROM spot_perpetual_flow_day_manifest
-        WHERE research_round = ? AND inventory_sha256 = ?
-          AND status = 'complete' AND is_current
-        """,
-            [POLYMARKET_BTC_HISTORY_RESEARCH_ROUND, inventory_sha256],
-        )
-        .fetchone()
-    )
-    completed = int(row[0])
-    return {
-        "expected_days": expected_days,
-        "completed_days": completed,
-        "remaining_days": expected_days - completed,
-        "flow_rows": int(row[1]),
-        "compressed_source_bytes": int(row[2]),
-        "first_completed_day": row[3],
-        "last_completed_day": row[4],
-        "raw_archive_retained": False,
-    }
-
-
-def _completed_periods(
-    store: SpotPerpetualCorpusStore,
-    *,
-    inventory_sha256: str,
-) -> frozenset[str]:
+    verify_fingerprints: bool,
+) -> tuple[dict[str, object], frozenset[str], tuple[dict[str, object], ...]]:
+    """Verify one complete retained subset and derive all status populations."""
     rows = (
         store.connect()
         .execute(
             """
-        SELECT period
+        SELECT period, day_id, source_count, flow_rows, compressed_bytes,
+               combined_flow_sha256, status, is_current, research_round
         FROM spot_perpetual_flow_day_manifest
-        WHERE research_round = ? AND inventory_sha256 = ?
-          AND status = 'complete' AND is_current
+        WHERE inventory_sha256 = ? ORDER BY period
         """,
-            [POLYMARKET_BTC_HISTORY_RESEARCH_ROUND, inventory_sha256],
+            [contract.inventory_sha256],
         )
         .fetchall()
     )
-    return frozenset(str(row[0]) for row in rows)
+    expected = {day.period: day for day in contract.days}
+    selected = []
+    latest = []
+    previous = ""
+    for row in rows:
+        period = row[0]
+        day = expected.get(period)
+        if (
+            day is None
+            or period <= previous
+            or row[1] != day.contract_sha256(contract.inventory_sha256)
+            or row[2] != 2
+            or row[3] != 86_400
+            or row[4] != day.compressed_bytes
+            or not _is_native_sha256(row[5])
+            or row[6] != "complete"
+            or row[7] is not True
+            or row[8] != POLYMARKET_BTC_HISTORY_RESEARCH_ROUND
+        ):
+            raise ValueError(
+                "BTC history completed manifest differs from frozen inventory"
+            )
+        previous = period
+        selected.append(day)
+        latest.append(
+            {
+                "period": period,
+                "source_count": row[2],
+                "flow_rows": row[3],
+                "compressed_bytes": row[4],
+                "combined_flow_sha256": row[5],
+            }
+        )
+    completed = len(selected)
+    compressed = sum(day.compressed_bytes for day in selected)
+    if selected:
+        subset = replace(
+            contract,
+            days=tuple(selected),
+            selected_compressed_bytes=compressed,
+        )
+        certificate = store.certify_corpus(
+            subset, verify_fingerprints=verify_fingerprints
+        )
+        if (
+            certificate["day_count"] != completed
+            or certificate["source_count"] != completed * 2
+            or certificate["flow_rows"] != completed * 86_400
+            or certificate["compressed_bytes"] != compressed
+        ):
+            raise ValueError("BTC history certified status totals differ")
+    return (
+        {
+            "expected_days": len(contract.days),
+            "completed_days": completed,
+            "remaining_days": len(contract.days) - completed,
+            "flow_rows": completed * 86_400,
+            "compressed_source_bytes": compressed,
+            "first_completed_day": selected[0].period if selected else None,
+            "last_completed_day": selected[-1].period if selected else None,
+            "raw_archive_retained": False,
+        },
+        frozenset(day.period for day in selected),
+        tuple(latest[-3:]),
+    )
 
 
 def _select_ingestion_batch(
@@ -191,39 +223,6 @@ def _select_ingestion_batch(
         selected.append(day)
         planned_bytes = next_bytes
     return tuple(selected), planned_bytes
-
-
-def _latest_batch(
-    store: SpotPerpetualCorpusStore,
-    *,
-    inventory_sha256: str,
-) -> tuple[dict[str, object], ...]:
-    rows = (
-        store.connect()
-        .execute(
-            """
-        SELECT period, source_count, flow_rows, compressed_bytes,
-               combined_flow_sha256
-        FROM spot_perpetual_flow_day_manifest
-        WHERE research_round = ? AND inventory_sha256 = ?
-          AND status = 'complete' AND is_current
-        ORDER BY period DESC
-        LIMIT 3
-        """,
-            [POLYMARKET_BTC_HISTORY_RESEARCH_ROUND, inventory_sha256],
-        )
-        .fetchall()
-    )
-    return tuple(
-        {
-            "period": str(row[0]),
-            "source_count": int(row[1]),
-            "flow_rows": int(row[2]),
-            "compressed_bytes": int(row[3]),
-            "combined_flow_sha256": str(row[4]),
-        }
-        for row in reversed(rows)
-    )
 
 
 def _repository_path(path: Path, *, label: str) -> str:
@@ -519,10 +518,8 @@ def main() -> int:
         research_round=POLYMARKET_BTC_HISTORY_RESEARCH_ROUND,
         read_only=args.phase in {"status", "publish-status"},
     ) as store:
-        current_status = _status(
-            store,
-            expected_days=len(contract.days),
-            inventory_sha256=contract.inventory_sha256,
+        current_status, completed_periods, current_batch = _status_snapshot(
+            store, contract, verify_fingerprints=args.phase != "run"
         )
         _emit(
             "history_status",
@@ -532,10 +529,7 @@ def main() -> int:
             return 0
         if args.phase == "publish-status":
             publication_status = current_status
-            publication_batch = _latest_batch(
-                store,
-                inventory_sha256=contract.inventory_sha256,
-            )
+            publication_batch = current_batch
         else:
             processed = 0
         last_progress_at = 0.0
@@ -560,10 +554,7 @@ def main() -> int:
         if args.phase == "run":
             selected_days, planned_bytes = _select_ingestion_batch(
                 selected_days,
-                completed_periods=_completed_periods(
-                    store,
-                    inventory_sha256=contract.inventory_sha256,
-                ),
+                completed_periods=completed_periods,
                 maximum_days=args.maximum_days,
                 maximum_compressed_bytes=args.maximum_compressed_bytes,
             )
@@ -595,14 +586,8 @@ def main() -> int:
                     compressed_bytes=result.compressed_bytes,
                     combined_flow_sha256=result.combined_flow_sha256,
                 )
-            publication_status = _status(
-                store,
-                expected_days=len(contract.days),
-                inventory_sha256=contract.inventory_sha256,
-            )
-            publication_batch = _latest_batch(
-                store,
-                inventory_sha256=contract.inventory_sha256,
+            publication_status, _, publication_batch = _status_snapshot(
+                store, contract, verify_fingerprints=True
             )
             _emit(
                 "history_run_complete",

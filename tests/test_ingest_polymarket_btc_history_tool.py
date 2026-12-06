@@ -96,6 +96,79 @@ def test_history_paths_reject_canonical_rehashed_inventory_before_database(monke
         runner.main()
 
 
+def test_certified_status_reconciles_generated_manifest_and_exact_fact_population(
+    tmp_path, monkeypatch
+):
+    from dataclasses import replace
+    from simple_ai_trading.spot_perpetual_corpus import FrozenFlowContract
+    from test_spot_perpetual_corpus import _verified_day
+
+    runner = _tool()
+    day, verified = _verified_day(tmp_path)
+    sources = tuple(source for source in verified if source.archive.symbol == "BTCUSDT")
+    archives = tuple(source.archive for source in sources)
+    day = replace(
+        day,
+        archives=archives,
+        compressed_bytes=sum(archive.expected_bytes for archive in archives),
+    )
+    contract = FrozenFlowContract(
+        "b" * 64, "a" * 64, "c" * 64, day.compressed_bytes, (day,), ("BTCUSDT",)
+    )
+    database = tmp_path / "generated.duckdb"
+    with SpotPerpetualCorpusStore(
+        database,
+        cache_root=tmp_path / "cache",
+        memory_limit="512MB",
+        threads=1,
+        symbols=("BTCUSDT",),
+        research_round=15,
+    ) as store:
+        result = store.commit_verified_day(
+            day, inventory_sha256=contract.inventory_sha256, sources=sources
+        )
+        status, periods, latest = runner._status_snapshot(
+            store, contract, verify_fingerprints=True
+        )
+        assert status["completed_days"] == 1 and periods == {day.period}
+        assert latest[0]["combined_flow_sha256"] == result.combined_flow_sha256
+        original = store.certify_corpus
+        monkeypatch.setattr(
+            store,
+            "certify_corpus",
+            lambda *args, **kwargs: {
+                "day_count": 0,
+                "source_count": 0,
+                "flow_rows": 0,
+                "compressed_bytes": 0,
+            },
+        )
+        with pytest.raises(ValueError, match="certified status totals"):
+            runner._status_snapshot(store, contract, verify_fingerprints=True)
+        monkeypatch.setattr(store, "certify_corpus", original)
+        connection = store.connect()
+        connection.execute("BEGIN TRANSACTION")
+        try:
+            connection.execute(
+                "UPDATE spot_perpetual_flow_day_manifest SET period = '2024-01-03' WHERE day_id = ?",
+                [result.day_id],
+            )
+            with pytest.raises(ValueError, match="completed manifest"):
+                runner._status_snapshot(store, contract, verify_fingerprints=False)
+        finally:
+            connection.execute("ROLLBACK")
+        connection.execute(
+            "UPDATE spot_perpetual_flow_1s SET spot_open = 101, spot_high = 101, spot_low = 101, spot_close = 101 WHERE day_id = ?",
+            [result.day_id],
+        )
+        assert (
+            runner._status_snapshot(store, contract, verify_fingerprints=False)[0]
+            == status
+        )
+        with pytest.raises(ValueError, match="retained fact fingerprint"):
+            runner._status_snapshot(store, contract, verify_fingerprints=True)
+
+
 def test_history_paths_run_preflights_portable_roles_before_source(monkeypatch):
     from types import SimpleNamespace
 
@@ -122,3 +195,89 @@ def test_history_paths_run_preflights_portable_roles_before_source(monkeypatch):
     monkeypatch.setattr(runner, "load_polymarket_btc_history_contract", reject)
     with pytest.raises(RuntimeError, match="synthetic source admission"):
         runner.main()
+
+
+@pytest.mark.parametrize(
+    "phase,period", [("run", ""), ("run", "2026-02-13"), ("publish-status", "")]
+)
+def test_certified_status_cli_uses_one_verified_snapshot_and_exact_completion(
+    monkeypatch, tmp_path, phase, period
+):
+    import json
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from simple_ai_trading.polymarket_btc_history import (
+        load_polymarket_btc_history_contract,
+    )
+    from simple_ai_trading.spot_perpetual_corpus import FlowDayIngestResult
+    from test_polymarket_btc_history import _generated_history_inventory
+
+    runner = _tool()
+    path = tmp_path / "generated.json"
+    path.write_text(json.dumps(_generated_history_inventory()))
+    contract = load_polymarket_btc_history_contract(path)
+    args = SimpleNamespace(
+        phase=phase,
+        inventory=runner.ROOT / "data/generated-inventory.json",
+        database=runner.ROOT / "data/generated-history.duckdb",
+        cache_root=runner.ROOT / "data/generated-cache",
+        status_output=runner.ROOT / "data/generated-status.json",
+        maximum_days=0,
+        maximum_compressed_bytes=0,
+        period=period,
+        timeout_seconds=10,
+        threads=1,
+        memory_limit="4GB",
+    )
+    monkeypatch.setattr(runner, "_arguments", lambda: args)
+    monkeypatch.setattr(
+        runner, "load_polymarket_btc_history_contract", lambda path: contract
+    )
+    observed = []
+    processed = []
+    receipts = []
+
+    class Store:
+        def ingest_day(self, day, *, inventory_sha256, timeout_seconds, progress):
+            processed.append(day.period)
+            progress("generated", 1, 1)
+            return FlowDayIngestResult(
+                day.contract_sha256(inventory_sha256),
+                day.period,
+                "complete",
+                2,
+                86400,
+                day.compressed_bytes,
+                day.compressed_bytes * 2,
+                "a" * 64,
+            )
+
+    def snapshot(store, value, *, verify_fingerprints):
+        assert value is contract
+        observed.append(verify_fingerprints)
+        return {"completed_days": len(processed)}, frozenset(processed), ()
+
+    monkeypatch.setattr(
+        runner, "SpotPerpetualCorpusStore", lambda *args, **kwargs: nullcontext(Store())
+    )
+    monkeypatch.setattr(runner, "_status_snapshot", snapshot)
+    monkeypatch.setattr(runner, "_emit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        runner,
+        "_status_artifact",
+        lambda **kwargs: {
+            "artifact_sha256": "b" * 64,
+            "completed_days": len(processed),
+        },
+    )
+    monkeypatch.setattr(
+        runner, "_write_status_artifact", lambda *args: receipts.append(args)
+    )
+    assert runner.main() == 0
+    assert observed == ([True] if phase == "publish-status" else [False, True])
+    assert processed == (
+        []
+        if phase == "publish-status"
+        else ([period] if period else [day.period for day in contract.days])
+    )
+    assert len(receipts) == 1

@@ -1212,6 +1212,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native BTC history status timestamps counts and latest receipt arithmetic.** Reject coercive or inconsistent status and latest batch populations, exact native dates and timestamps, inventory and flow fingerprints, and compressed-byte arithmetic. Reject retained archives without scanning the remaining cache after the first retained file. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
 
+**Derive resumable BTC history status from one verified retained subset.** Unify completed periods, aggregate status and latest receipts with exact retained manifest and grouped physical certification. Require exact fingerprint verification before status inspection or final publication; initial run selection uses the bounded structural admission. No original warehouse was opened. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
