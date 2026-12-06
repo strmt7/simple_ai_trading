@@ -1114,3 +1114,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Publish Round 72 metrics and final report without replacing retained evidence.** Reuse the shared exact byte writer for ordered UTF-8 metrics CSV and strict JSON no-clobber publication. Publish metrics first and the complete evaluation report as the final evidence marker; never remove retained or competing files on partial publication. Verify exact generated local bytes. The generated exact local metrics and report output evidence retains exact identity b93b747381f73302870d122ef8ba0ed2ae58288b7137472aa6a25c7d9d4c04d9.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#publish-round-72-metrics-and-final-report-without-replacing-retained-evidence)
+
+**Document Round 72 standalone runner progress and CLI interfaces.** Standardize the standalone runner, parser, progress constructor/call and CLI exit-code contracts with named arguments, output semantics and applicable errors. Preserve executable ASTs and enforce documented signatures in source tests.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-round-72-standalone-runner-progress-and-cli-interfaces)

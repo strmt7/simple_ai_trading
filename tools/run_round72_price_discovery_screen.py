@@ -59,13 +59,30 @@ PROGRESS_DEFAULT = Path("data/round72-price-discovery.progress.json")
 
 
 class ProgressWriter:
+    """Serialized local progress receipts for one owned screen invocation."""
+
     def __init__(self, path: Path) -> None:
+        """Initialize one independent progress sequence.
+
+        Args:
+            path: Admitted distinct local progress document destination.
+        """
         self.path = path
         self.started = time.monotonic()
         self.sequence = 0
         self._lock = threading.Lock()
 
     def __call__(self, event: str, **details: object) -> None:
+        """Publish one ordered local progress event and matching stderr line.
+
+        Args:
+            event: Registered event or heartbeat phase name.
+            **details: JSON-compatible event diagnostics.
+
+        Raises:
+            OSError: Local receipt or stderr publication fails.
+            ValueError: Diagnostics are not finite canonical JSON.
+        """
         with self._lock:
             self.sequence += 1
             payload = {
@@ -362,6 +379,20 @@ def _publish_screen_outputs(
 
 
 def run(arguments: argparse.Namespace) -> dict[str, object]:
+    """Execute the exact frozen development-only price discovery screen.
+
+    Args:
+        arguments: Parsed distinct contract, read-only warehouse and unused
+            final output paths plus native bounded runtime controls.
+
+    Returns:
+        Complete non-authoritative primary evaluation report; final report
+        publication occurs only after metrics CSV publication.
+
+    Raises:
+        ValueError: Source, path, native runtime, model or report evidence differs.
+        OSError: A source read or safe local output publication fails.
+    """
     paths = _screen_paths(arguments)
     (
         design_path,
@@ -472,6 +503,11 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Construct the registered standalone research screen CLI.
+
+    Returns:
+        Parser with distinct local path defaults and bounded runtime controls.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--design", default=str(DESIGN_DEFAULT))
     parser.add_argument("--inventory", default=str(INVENTORY_DEFAULT))
@@ -489,6 +525,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run the CLI without changing prior or aliased research evidence.
+
+    Args:
+        argv: Optional explicit command-line arguments; omission uses process CLI.
+
+    Returns:
+        Exit code 0 for a passed research gate, 2 for a rejected gate, 1
+        for a failed invocation, or 130 for interruption.
+    """
     arguments = build_parser().parse_args(argv)
     started = time.monotonic()
     try:

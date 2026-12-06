@@ -383,6 +383,29 @@ def test_round72_runner_rejects_incomplete_metrics_before_publication(tmp_path, 
         runner._write_csv_atomic(target, rows)
     assert not target.parent.exists()
 
+def test_round72_runner_public_interfaces_have_named_contracts():
+    import ast
+    import inspect
+    import re
+    from tools import run_round72_price_discovery_screen as runner
+
+    for function in (
+        runner.run,
+        runner.build_parser,
+        runner.main,
+        runner.ProgressWriter.__init__,
+        runner.ProgressWriter.__call__,
+    ):
+        signature = inspect.signature(function)
+        doc = inspect.getdoc(function)
+        assert doc
+        for name in signature.parameters:
+            if name != "self":
+                assert re.search(rf"^\s+\*{{0,2}}{name}:", doc, re.M)
+        if signature.return_annotation not in (None, "None", inspect.Signature.empty):
+            assert "Returns:" in doc.splitlines()
+    assert ast.get_docstring(ast.parse(inspect.getsource(runner)))
+
 
 def test_round72_runner_executes_only_admitted_controls_in_stubbed_local_flow(
     tmp_path, monkeypatch
