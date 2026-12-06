@@ -443,101 +443,28 @@ def _depth_base_features(
     return base_features
 
 
-def _verify_example_panel_clocks(
-    panel: DepthStressPanel, examples: DepthStressExamples, panel_months: np.ndarray
-) -> None:
-    """Verify retained example source indexes against exact causal snapshots.
+def _causal_example_indexes(
+    timestamps: np.ndarray,
+    months: np.ndarray,
+    horizon: int,
+    maximum_age: int,
+    maximum_gap: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Select every registered complete chronological causal example.
 
     Args:
-        panel: Admitted source-bound snapshot panel.
-        examples: Retained example population already bound to that panel digest.
-        panel_months: Aligned admitted source UTC month ordinals.
-
-    Raises:
-        ValueError: A retained anchor, source index, snapshot age or segment differs.
-    """
-    timestamps = panel.timestamp_ms
-    anchors = examples.anchor_time_ms
-    post_target = anchors + examples.horizon_seconds * 1_000
-    pre = np.searchsorted(timestamps, anchors, side="right") - 1
-    post = np.searchsorted(timestamps, post_target, side="left")
-    lag_60_target = anchors - 60_000
-    lag_300_target = anchors - 300_000
-    lag_60 = np.searchsorted(timestamps, lag_60_target, side="right") - 1
-    lag_300 = np.searchsorted(timestamps, lag_300_target, side="right") - 1
-    label = "depth-stress example source clocks differ"
-    if (
-        np.any(pre < 1)
-        or np.any(post >= len(timestamps))
-        or np.any(lag_60 < 0)
-        or np.any(lag_300 < 0)
-        or not np.array_equal(pre, examples.pre_index)
-        or not np.array_equal(post, examples.post_index)
-    ):
-        raise ValueError(label)
-    _, segments = _snapshot_segments(
-        timestamps, panel_months, examples.maximum_gap_seconds
-    )
-    maximum_age = examples.maximum_snapshot_age_seconds * 1_000
-    if (
-        np.any(anchors - timestamps[pre] > maximum_age)
-        or np.any(timestamps[post] - post_target > maximum_age)
-        or np.any(lag_60_target - timestamps[lag_60] > maximum_age)
-        or np.any(lag_300_target - timestamps[lag_300] > maximum_age)
-        or np.any(panel_months[pre] != examples.month_ordinal)
-        or any(
-            np.any(segments[pre] != segments[index])
-            for index in (post, pre - 1, lag_60, lag_300)
-        )
-    ):
-        raise ValueError(label)
-    for start in range(0, len(anchors), 65_536):
-        selected = slice(start, start + 65_536)
-        expected = _depth_base_features(
-            panel, anchors[selected], pre[selected], lag_60[selected], lag_300[selected]
-        )
-        if not np.array_equal(
-            expected.astype("<f4", copy=False).view("<u4"),
-            examples.base_features[selected].view("<u4"),
-        ):
-            raise ValueError("depth-stress example causal features differ")
-
-
-def build_depth_stress_examples(
-    panel: DepthStressPanel,
-    *,
-    horizon_seconds: int,
-    maximum_snapshot_age_seconds: int = 45,
-    maximum_gap_seconds: int = 90,
-) -> DepthStressExamples:
-    """Build non-overlapping causal examples without crossing month or data gaps.
-
-    Args:
-        panel: Source-bound immutable depth snapshot panel.
-        horizon_seconds: Registered observation horizon in seconds, 60 or 300.
-        maximum_snapshot_age_seconds: Inclusive tolerated snapshot age in seconds.
-        maximum_gap_seconds: Largest contiguous source gap in seconds.
+        timestamps: Ordered admitted source UTC millisecond clocks.
+        months: Aligned source UTC month ordinals.
+        horizon: Registered non-overlapping horizon in seconds.
+        maximum_age: Inclusive maximum snapshot age in seconds.
+        maximum_gap: Inclusive maximum source segment gap in seconds.
 
     Returns:
-        Immutable aligned anchor/pre/post indexes, UTC identifiers, causal
-        descriptors and exact source-bound example fingerprint.
+        Complete anchors, pre/post indexes, and 60-/300-second causal references.
 
     Raises:
-        ValueError: Timing contract or complete causal example population is invalid.
+        ValueError: The source has no eligible or complete causal examples.
     """
-
-    _admit_depth_stress_timing(
-        horizon_seconds, maximum_snapshot_age_seconds, maximum_gap_seconds
-    )
-    if not isinstance(panel, DepthStressPanel):
-        raise ValueError("depth-stress examples require a registered panel")
-    horizon, maximum_age, maximum_gap = (
-        horizon_seconds,
-        maximum_snapshot_age_seconds,
-        maximum_gap_seconds,
-    )
-    timestamps = panel.timestamp_ms
-    months = panel.month_ordinals
     segment_break, segment_id = _snapshot_segments(timestamps, months, maximum_gap)
     starts = np.flatnonzero(segment_break)
     ends = np.concatenate((starts[1:] - 1, np.asarray([len(timestamps) - 1])))
@@ -588,6 +515,89 @@ def build_depth_stress_examples(
     lag_300 = lag_300[valid]
     if not len(anchors):
         raise ValueError("depth-stress panel has no complete causal examples")
+    return anchors, pre, post, lag_60, lag_300
+
+
+def _verify_example_panel_clocks(
+    panel: DepthStressPanel, examples: DepthStressExamples, panel_months: np.ndarray
+) -> None:
+    """Verify the complete source-selected example population and causal features.
+
+    Args:
+        panel: Admitted source-bound snapshot panel.
+        examples: Retained example population already bound to that panel digest.
+        panel_months: Aligned admitted source UTC month ordinals.
+
+    Raises:
+        ValueError: A retained anchor, source index, snapshot age or segment differs.
+    """
+    label = "depth-stress example source clocks differ"
+    try:
+        anchors, pre, post, lag_60, lag_300 = _causal_example_indexes(
+            panel.timestamp_ms,
+            panel_months,
+            examples.horizon_seconds,
+            examples.maximum_snapshot_age_seconds,
+            examples.maximum_gap_seconds,
+        )
+    except ValueError as exc:
+        raise ValueError(label) from exc
+    if (
+        not np.array_equal(anchors, examples.anchor_time_ms)
+        or not np.array_equal(pre, examples.pre_index)
+        or not np.array_equal(post, examples.post_index)
+    ):
+        raise ValueError(label)
+    for start in range(0, len(anchors), 65_536):
+        selected = slice(start, start + 65_536)
+        expected = _depth_base_features(
+            panel, anchors[selected], pre[selected], lag_60[selected], lag_300[selected]
+        )
+        if not np.array_equal(
+            expected.astype("<f4", copy=False).view("<u4"),
+            examples.base_features[selected].view("<u4"),
+        ):
+            raise ValueError("depth-stress example causal features differ")
+
+
+def build_depth_stress_examples(
+    panel: DepthStressPanel,
+    *,
+    horizon_seconds: int,
+    maximum_snapshot_age_seconds: int = 45,
+    maximum_gap_seconds: int = 90,
+) -> DepthStressExamples:
+    """Build non-overlapping causal examples without crossing month or data gaps.
+
+    Args:
+        panel: Source-bound immutable depth snapshot panel.
+        horizon_seconds: Registered observation horizon in seconds, 60 or 300.
+        maximum_snapshot_age_seconds: Inclusive tolerated snapshot age in seconds.
+        maximum_gap_seconds: Largest contiguous source gap in seconds.
+
+    Returns:
+        Immutable aligned anchor/pre/post indexes, UTC identifiers, causal
+        descriptors and exact source-bound example fingerprint.
+
+    Raises:
+        ValueError: Timing contract or complete causal example population is invalid.
+    """
+
+    _admit_depth_stress_timing(
+        horizon_seconds, maximum_snapshot_age_seconds, maximum_gap_seconds
+    )
+    if not isinstance(panel, DepthStressPanel):
+        raise ValueError("depth-stress examples require a registered panel")
+    horizon, maximum_age, maximum_gap = (
+        horizon_seconds,
+        maximum_snapshot_age_seconds,
+        maximum_gap_seconds,
+    )
+    timestamps = panel.timestamp_ms
+    months = panel.month_ordinals
+    anchors, pre, post, lag_60, lag_300 = _causal_example_indexes(
+        timestamps, months, horizon, maximum_age, maximum_gap
+    )
     base_features = _depth_base_features(panel, anchors, pre, lag_60, lag_300)
     utc_day = anchors // _MILLISECONDS_PER_DAY
     anchor_months = _month_ordinals(anchors)

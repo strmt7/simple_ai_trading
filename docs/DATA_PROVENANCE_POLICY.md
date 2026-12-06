@@ -1118,6 +1118,8 @@ non-finite selected labels and empty eligible populations.
 
 **Assemble one chronological depth stress fit feature population per fold.** Assemble the exact adjacent training and tuning month rows in one feature matrix instead of two separately admitted matrices and a third concatenated copy. Retain disjoint local role indexes, release consumed fit and test feature arrays and preserve complete generated CPU model and report identities. The generated chronological fit populations and CPU model report evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
 
+**Bind depth stress evaluation to complete source-selected causal example populations.** Share the exact frozen anchor, pre/post and causal reference selection between the builder and verifier. Recompute the complete eligible example population from the already supplied panel, not a separate historical corpus, and reject omitted or extra rows even when retained row digests are internally consistent. Preserve complete ordinary generated model and report evidence. The generated complete causal population and CPU report evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

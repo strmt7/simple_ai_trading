@@ -476,3 +476,62 @@ def test_depth_rolling_fit_uses_one_contiguous_training_and_tuning_feature_popul
         assert len(fitting) == group["training_examples"] + group["tuning_examples"]
         assert len(held) == group["test_examples"]
         assert fitting[-1] < held[0]
+
+
+def test_depth_evaluation_rejects_rehashed_omitted_causal_example():
+    from dataclasses import replace
+    from simple_ai_trading import depth_stress_screen as screen
+
+    panel, months = _monthly_panel()
+    examples = {
+        horizon: build_depth_stress_examples(panel, horizon_seconds=horizon)
+        for horizon in DEPTH_STRESS_HORIZONS_SECONDS
+    }
+    original = examples[60]
+    arrays = {
+        name: getattr(original, name)[1:]
+        for name in (
+            "anchor_time_ms",
+            "pre_index",
+            "post_index",
+            "month_ordinal",
+            "utc_day",
+            "base_features",
+        )
+    }
+    identity = screen._examples_sha256(
+        symbol=original.symbol,
+        horizon_seconds=60,
+        maximum_snapshot_age_seconds=original.maximum_snapshot_age_seconds,
+        maximum_gap_seconds=original.maximum_gap_seconds,
+        panel_sha256=original.panel_sha256,
+        **arrays,
+    )
+    examples[60] = replace(original, examples_sha256=identity, **arrays)
+    with pytest.raises(ValueError, match="example source clocks"):
+        evaluate_depth_stress_symbol(
+            panel, examples, eligible_month_ordinals=months, compute_backend="cpu"
+        )
+
+
+@pytest.mark.parametrize(
+    "spacing, message",
+    [(100_000, "no eligible anchors"), (5_000, "no complete causal")],
+)
+def test_depth_causal_population_requires_eligible_complete_source_segments(
+    spacing, message
+):
+    from dataclasses import replace
+    from simple_ai_trading import depth_stress_screen as screen
+
+    panel, _ = _monthly_panel()
+    original = build_depth_stress_examples(panel, horizon_seconds=60)
+    short = replace(
+        panel,
+        timestamp_ms=panel.timestamp_ms[0] + np.arange(30, dtype=np.int64) * spacing,
+        descriptors=panel.descriptors[:30],
+    )
+    with pytest.raises(ValueError, match=message):
+        build_depth_stress_examples(short, horizon_seconds=60)
+    with pytest.raises(ValueError, match="example source clocks"):
+        screen._verify_example_panel_clocks(short, original, short.month_ordinals)
