@@ -1062,6 +1062,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bound development panel assembly and release consumed feature fragments.** Admit exact native month and period identities and the complete ordered 66-month development calendar before source reads; do not consume holdout partitions. Enforce the registered feature memory budget during accumulation, release daily fragments after each symbol is assembled and validate each completed symbol once through the final bundle. Preserve ordinary generated panel identities. Generated synthetic development-only dataset panel evidence retains exact digest 66fd817ff01a82f9b7f8bb4152860b07258565b7c75ca792c9ed2efdee7bbee9. Three software-only samples per implementation on 19,800 generated rows: bundle median 110.958 to 196.357 ms, traced peak 59,825,496 to 38,534,544 bytes.
 
+**Require exact frozen price discovery implementation evidence and cached layer names.** Admit native digest and UTC freeze fields, strict JSON and the exact canonical serialized identity instead of permissive numeric equality. Reuse immutable registered feature-name tuples after native layer admission; maintain the original static implementation, all names and nested layer widths byte-for-byte. Generated frozen feature layer names and implementation evidence retains exact digest 87cbb0fe1c83688498e91a0cdbd8ac7ad746b5e77196aef5cff17a8b6bd10bf8. Three software-only samples per implementation on 4,000 generated rows: layer_names median 1128.663 to 3.373 ms, traced peak 91,942 to 159 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

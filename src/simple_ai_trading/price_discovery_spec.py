@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-import json
+from functools import cache
 from pathlib import Path
 from typing import Sequence
+from .json_contract import _is_native_sha256, decode_strict_json
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text
 
@@ -96,20 +97,47 @@ def _canonical_json(value: object) -> str:
 
 
 def _require_sha256(value: str, label: str) -> str:
-    text = str(value or "").strip().lower()
-    if len(text) != 64 or any(character not in "0123456789abcdef" for character in text):
+    """Admit an exact native lowercase implementation evidence digest.
+
+    Args:
+        value: Registered SHA-256 hexadecimal digest.
+        label: Diagnostic field name.
+
+    Returns:
+        Original lowercase digest without normalization.
+
+    Raises:
+        ValueError: The digest does not meet the native fingerprint contract.
+    """
+    if not _is_native_sha256(value):
         raise ValueError(f"{label} must be a lowercase SHA-256 digest")
-    return text
+    return value
 
 
 def _canonical_utc(value: str) -> str:
+    """Normalize an explicit native timezone-aware freeze timestamp.
+
+    Args:
+        value: Native ISO timestamp carrying its original timezone offset.
+
+    Returns:
+        Canonical UTC ISO timestamp.
+
+    Raises:
+        ValueError: Timestamp or timezone is missing or unrepresentable.
+    """
+    if type(value) is not str:
+        raise ValueError("frozen_at_utc must be a native timestamp string")
     try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
         raise ValueError("frozen_at_utc is invalid") from exc
     if parsed.tzinfo is None:
         raise ValueError("frozen_at_utc must include a timezone")
-    return parsed.astimezone(UTC).isoformat()
+    try:
+        return parsed.astimezone(UTC).isoformat()
+    except (ValueError, OverflowError) as exc:
+        raise ValueError("frozen_at_utc is outside the UTC calendar") from exc
 
 
 def market_feature_names(market: str) -> tuple[str, ...]:
@@ -125,7 +153,9 @@ def market_feature_names(market: str) -> tuple[str, ...]:
         ValueError: The market prefix is unsupported.
     """
 
-    prefix = str(market).strip().lower()
+    if type(market) is not str:
+        raise ValueError("market feature prefix must be a native string")
+    prefix = market.strip().lower()
     if prefix not in {"spot", "perpetual"}:
         raise ValueError("market feature prefix must be spot or perpetual")
     names = [f"{prefix}_last_trade_age_log1p"]
@@ -188,9 +218,24 @@ def layer_feature_names(layer: str) -> tuple[str, ...]:
         RuntimeError: The registered names are not unique.
     """
 
-    value = str(layer).strip().lower()
+    if type(layer) is not str:
+        raise ValueError("Round 72 feature layer must be a native string")
+    value = layer.strip().lower()
     if value not in FEATURE_LAYERS:
         raise ValueError(f"unknown Round 72 feature layer: {layer}")
+    return _registered_layer_feature_names(value)
+
+
+@cache
+def _registered_layer_feature_names(value: str) -> tuple[str, ...]:
+    """Reuse each immutable ordered registered feature-name tuple.
+
+    Args:
+        value: Admitted canonical registered layer identifier.
+
+    Returns:
+        Shared immutable tuple of exact feature-name identities.
+    """
     names = (*market_feature_names("perpetual"), *CLOCK_FEATURE_NAMES)
     if value in {"spot_perpetual", "cross_asset"}:
         names = (*names, *market_feature_names("spot"), *pair_feature_names())
@@ -506,19 +551,19 @@ def load_round72_implementation(path: str | Path) -> dict[str, object]:
         OSError: The implementation file cannot be read.
     """
 
-    value = json.loads(Path(path).read_text(encoding="utf-8"))
+    value = decode_strict_json(Path(path).read_text(encoding="utf-8"))
     if not isinstance(value, dict):
         raise ValueError("Round 72 implementation artifact is not an object")
     try:
         expected = build_round72_implementation_spec(
-            design_sha256=str(value["design_sha256"]),
-            inventory_sha256=str(value["inventory_sha256"]),
-            inventory_file_sha256=str(value["inventory_file_sha256"]),
-            frozen_at_utc=str(value["frozen_at_utc"]),
+            design_sha256=value["design_sha256"],
+            inventory_sha256=value["inventory_sha256"],
+            inventory_file_sha256=value["inventory_file_sha256"],
+            frozen_at_utc=value["frozen_at_utc"],
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("Round 72 implementation artifact fields are invalid") from exc
-    if value != expected:
+    if canonical_json_text(value) != canonical_json_text(expected):
         raise ValueError("Round 72 implementation artifact differs from its generator")
     return value
 
@@ -539,7 +584,13 @@ def validate_layer_prefixes(
         RuntimeError: The registered layer widths are not strictly nested.
     """
 
-    names = tuple(str(value) for value in feature_names)
+    if (
+        not isinstance(feature_names, Sequence)
+        or isinstance(feature_names, (str, bytes))
+        or any(type(value) is not str for value in feature_names)
+    ):
+        raise ValueError("Round 72 feature names must be native strings")
+    names = tuple(feature_names)
     expected = layer_feature_names("cross_asset")
     if names != expected:
         raise ValueError("Round 72 feature names differ from the implementation freeze")

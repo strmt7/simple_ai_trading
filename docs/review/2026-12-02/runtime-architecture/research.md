@@ -1170,3 +1170,13 @@ traversal and canonical NaN replacement. Verify byte identities before
 reporting allocation or timing changes.
 
 [NumPy nditer](https://numpy.org/doc/stable/reference/generated/numpy.nditer.html)
+
+## Immutable feature identities and bounded cache cardinality, reviewed 2026-12-06
+
+Python's functools cache memoizes hashable arguments and reuses the
+result. Admit the registered native string first; only the three fixed
+canonical layer names can reach the cache. Their returned tuples are
+immutable and preserve exact ordering. Compare canonical JSON identity
+instead of permissive Python scalar equality for the retained freeze.
+
+[Python 3.14 functools cache](https://docs.python.org/3.14/library/functools.html#functools.cache)

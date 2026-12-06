@@ -12351,3 +12351,24 @@ All 35 changed executable application lines had coverage, and all
 | Source distribution | `c39d4d3880bbd79242f471c2f00f9803562314e993c636523faed4768e3332b5` |
 | Wheel built from source distribution | `4d56d7d261cec89b17ce2699889e370c6111931dba14c312cfef3b1b5d99def3` |
 | Synthetic software-only parity receipt | `c107ee4f8009bf6760e51ec2a39435be50f27ee872dd6191834aeef8d53a6d3d` |
+
+## Require exact frozen price discovery implementation evidence and cached layer names
+
+Admit native digest and UTC freeze fields, strict JSON and the exact canonical serialized identity instead of permissive numeric equality. Reuse immutable registered feature-name tuples after native layer admission; maintain the original static implementation, all names and nested layer widths byte-for-byte. Generated frozen feature layer names and implementation evidence retains exact digest 87cbb0fe1c83688498e91a0cdbd8ac7ad746b5e77196aef5cff17a8b6bd10bf8. Three software-only samples per implementation on 4,000 generated rows: layer_names median 1128.663 to 3.373 ms, traced peak 91,942 to 159 bytes.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 527 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 391 supported cases without failures, skips or errors.
+All 25 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `bb713c2e09d85d2953804441bfd76733de398d9d92fab4ecf6efd20a4b8d5f5d` |
+| Locked base JUnit | `9edcdcdb0968e491c344f6dfe1d3904ca51b710508a291a2d3eb6bc7ce24053d` |
+| Installed base wheel JUnit | `abca3baf81c07fb28a9fd3908685e156aaede3e2960cceb4d6dde38ae99e97b5` |
+| Prior-source regression JUnit | `37e3cff563c79a54cd6b59585329b93fb11294831004fb50068843965329bd9b` |
+| Source distribution | `fc5c33564dcdad8abafceeb5d22c4371786295472a186da10344b5c6959a02c6` |
+| Wheel built from source distribution | `c1100acacb1ab6161cd4d1fc69260e977f7ff8a9d8081d4068cb56ea64f6c730` |
+| Synthetic software-only parity receipt | `35717b006d3eaf5aab0591f54a3dab52a098f33ad385e0400aaa2da6f7a22a8e` |
