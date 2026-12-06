@@ -1066,6 +1066,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit exact native price discovery fold and chronological role indexes.** Share the canonical month parser between dataset and model contracts. Admit native fold fields, frozen horizon, complete source record type and immutable ordered role arrays. Validate both primary and stress separation from tuning; reject coercive or overlapping inputs before expensive dataset scans. Preserve exact ordinary chronological role indexes. The ordinary generated chronological role populations evidence retains exact identity 1f879e2e09a6a51fd0be8decc9dff8921e807d0e53a786dd9110c2111878da39.
 
+**Require native price discovery prediction metadata and exact calibration evidence.** Admit exact native count, metric, backend, digest and authority fields before prediction fingerprints. Verify immutable native vectors, UTC alignment, prevalence consistency and the retained calibration improvement or genuine identity calibration. Admit complete ordered prediction-run populations with unique registered layers before block traversal. Preserve ordinary generated prediction identities. The ordinary generated prediction runs and blocks evidence retains exact identity b6f25782117415d1b46104eef43d65f688e7c9166802e1cb86688f891dff8226.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

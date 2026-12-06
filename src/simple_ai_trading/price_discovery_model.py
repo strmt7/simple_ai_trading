@@ -13,7 +13,8 @@ import lightgbm as lgb
 import numpy as np
 from scipy.optimize import minimize_scalar
 
-from .array_contract import _exact_float64_vector
+from .array_contract import _exact_float64_vector, _finite_native_float64_number
+from .json_contract import _is_native_sha256 as _is_sha256
 from .json_contract import canonical_json_sha256 as _canonical_sha256
 from .json_contract import canonical_json_text as _canonical_json
 from .lightgbm_backend import (
@@ -26,6 +27,8 @@ from .price_discovery_dataset import (
     _month_ordinal,
 )
 from .price_discovery_spec import (
+    ANCHOR_SECOND_OFFSET,
+    ANCHOR_SPACING_SECONDS,
     FEATURE_LAYERS,
     HORIZONS_SECONDS,
     PRIMARY_ENTRY_DELAY_SECONDS,
@@ -43,13 +46,6 @@ PRIMARY_FEATURE_LAYERS = ("perpetual_only", "spot_perpetual")
 ROUND72_SEED = 20260722
 _PROBABILITY_EPSILON = 1e-6
 _ProgressCallback = Callable[[str, Mapping[str, object]], None]
-
-
-def _is_sha256(value: object) -> bool:
-    text = str(value or "")
-    return len(text) == 64 and all(
-        character in "0123456789abcdef" for character in text
-    )
 
 
 def _array_digest(digest, value: np.ndarray) -> None:
@@ -202,6 +198,49 @@ class PriceDiscoveryFoldPrediction:
                 immutable prediction vectors, authority flags or fingerprint differ.
         """
 
+        counts = (
+            self.horizon_seconds,
+            self.fold,
+            self.feature_count,
+            self.training_rows,
+            self.tuning_rows,
+            self.test_rows,
+            self.stress_test_rows,
+            self.training_positive_rows,
+            self.training_negative_rows,
+            self.best_iteration,
+            self.model_bytes,
+        )
+        metrics = (
+            self.training_prevalence,
+            self.training_mean_target_bps,
+            self.calibration_value,
+            self.tuning_loss_before_calibration,
+            self.tuning_loss_after_calibration,
+            self.reload_max_absolute_prediction_difference,
+        )
+        names = (
+            self.symbol,
+            self.feature_layer,
+            self.head,
+            self.backend_requested,
+            self.backend_kind,
+            self.backend_device,
+            self.lightgbm_version,
+        )
+        if (
+            any(type(value) is not int or not 0 < value < 2**63 for value in counts)
+            or not all(_finite_native_float64_number(value) for value in metrics)
+            or any(type(value) is not str or not value.strip() for value in names)
+            or self.feature_layer not in FEATURE_LAYERS
+            or type(self.calibration_retained) is not bool
+            or not _is_sha256(self.model_sha256)
+            or not _is_sha256(self.prediction_sha256)
+            or self.profitability_claim is not False
+            or self.execution_or_fill_claim is not False
+            or self.trading_authority is not False
+        ):
+            raise ValueError("Round 72 fold prediction native metadata differs")
         primary_shape = (self.test_rows,)
         stress_shape = (self.stress_test_rows,)
         arrays = (
@@ -218,60 +257,56 @@ class PriceDiscoveryFoldPrediction:
         if (
             self.symbol not in FLOW_SYMBOLS
             or self.horizon_seconds not in HORIZONS_SECONDS
-            or self.feature_layer not in FEATURE_LAYERS
             or self.head not in PRICE_DISCOVERY_HEADS
             or not 1 <= self.fold <= 6
             or self.feature_count != expected_width
-            or min(
-                self.training_rows,
-                self.tuning_rows,
-                self.test_rows,
-                self.stress_test_rows,
-                self.best_iteration,
-                self.model_bytes,
-            )
-            <= 0
             or self.training_positive_rows + self.training_negative_rows
             != self.training_rows
-            or min(self.training_positive_rows, self.training_negative_rows) <= 0
             or not 0.0 < self.training_prevalence < 1.0
-            or not math.isfinite(self.training_mean_target_bps)
+            or self.training_prevalence
+            != self.training_positive_rows / self.training_rows
             or not (
                 0.25 <= self.calibration_value <= 4.0
                 if self.head == "binary_direction"
                 else 0.0 <= self.calibration_value <= 4.0
             )
-            or not isinstance(self.calibration_retained, bool)
-            or not math.isfinite(self.tuning_loss_before_calibration)
-            or not math.isfinite(self.tuning_loss_after_calibration)
-            or self.tuning_loss_after_calibration
-            > self.tuning_loss_before_calibration + 1e-12
-            or not _is_sha256(self.model_sha256)
+            or min(
+                self.tuning_loss_before_calibration, self.tuning_loss_after_calibration
+            )
+            < 0.0
+            or (
+                self.tuning_loss_before_calibration - self.tuning_loss_after_calibration
+                <= 1e-12
+                if self.calibration_retained
+                else self.calibration_value != 1.0
+                or self.tuning_loss_before_calibration
+                != self.tuning_loss_after_calibration
+            )
             or not 0.0 <= self.reload_max_absolute_prediction_difference <= 1e-12
-            or not self.backend_requested
             or self.backend_kind not in SUPPORTED_LIGHTGBM_BACKEND_KINDS
-            or not self.backend_device
-            or not self.lightgbm_version
             or any(
-                value.shape != shape
+                not isinstance(value, np.ndarray)
+                or isinstance(value, np.ma.MaskedArray)
+                or value.shape != shape
                 or value.dtype != dtype
                 or value.flags.writeable
                 or not np.all(np.isfinite(value))
                 for value, shape, dtype in arrays
             )
-            or np.any(np.diff(self.anchor_second_ms) <= 0)
-            or np.any(np.diff(self.stress_anchor_second_ms) <= 0)
+            or any(
+                np.any(clock < 0)
+                or np.any(clock > 253_402_300_798_999)
+                or np.any(np.diff(clock) <= 0)
+                or np.any(
+                    clock % (ANCHOR_SPACING_SECONDS * 1_000)
+                    != ANCHOR_SECOND_OFFSET * 1_000
+                )
+                for clock in (self.anchor_second_ms, self.stress_anchor_second_ms)
+            )
             or not np.array_equal(self.utc_day, self.anchor_second_ms // 86_400_000)
             or not np.array_equal(
                 self.stress_utc_day,
                 self.stress_anchor_second_ms // 86_400_000,
-            )
-            or any(
-                (
-                    self.profitability_claim,
-                    self.execution_or_fill_claim,
-                    self.trading_authority,
-                )
             )
             or self.prediction_sha256 != _prediction_sha256(self)
         ):
@@ -315,6 +350,45 @@ class PriceDiscoveryPredictionRun:
                 evidence or canonical run identity differs.
         """
 
+        backend_names = (
+            self.backend_requested,
+            self.backend_kind,
+            self.backend_device,
+            self.lightgbm_version,
+        )
+        if (
+            type(self.schema_version) is not str
+            or self.schema_version != PRICE_DISCOVERY_MODEL_RUN_SCHEMA
+            or not _is_sha256(self.implementation_sha256)
+            or not _is_sha256(self.dataset_bundle_sha256)
+            or not _is_sha256(self.run_sha256)
+            or type(self.feature_layers) is not tuple
+            or not self.feature_layers
+            or any(
+                type(layer) is not str or layer not in FEATURE_LAYERS
+                for layer in self.feature_layers
+            )
+            or len(set(self.feature_layers)) != len(self.feature_layers)
+            or tuple(sorted(self.feature_layers, key=FEATURE_LAYERS.index))
+            != self.feature_layers
+            or (
+                "cross_asset" in self.feature_layers
+                and self.feature_layers != ("cross_asset",)
+            )
+            or any(
+                type(value) is not str or not value.strip() for value in backend_names
+            )
+            or self.backend_kind not in SUPPORTED_LIGHTGBM_BACKEND_KINDS
+            or type(self.blocks) is not tuple
+            or any(
+                not isinstance(block, PriceDiscoveryFoldPrediction)
+                for block in self.blocks
+            )
+            or self.profitability_claim is not False
+            or self.execution_or_fill_claim is not False
+            or self.trading_authority is not False
+        ):
+            raise ValueError("Round 72 model run native metadata differs")
         expected = tuple(
             (symbol, horizon, layer, head, fold)
             for symbol in FLOW_SYMBOLS
@@ -333,29 +407,12 @@ class PriceDiscoveryPredictionRun:
             )
             for block in self.blocks
         )
-        if (
-            self.schema_version != PRICE_DISCOVERY_MODEL_RUN_SCHEMA
-            or not _is_sha256(self.implementation_sha256)
-            or not _is_sha256(self.dataset_bundle_sha256)
-            or not self.feature_layers
-            or any(layer not in FEATURE_LAYERS for layer in self.feature_layers)
-            or tuple(sorted(self.feature_layers, key=FEATURE_LAYERS.index))
-            != self.feature_layers
-            or observed != expected
-            or any(
-                block.backend_requested != self.backend_requested
-                or block.backend_kind != self.backend_kind
-                or block.backend_device != self.backend_device
-                or block.lightgbm_version != self.lightgbm_version
-                for block in self.blocks
-            )
-            or any(
-                (
-                    self.profitability_claim,
-                    self.execution_or_fill_claim,
-                    self.trading_authority,
-                )
-            )
+        if observed != expected or any(
+            block.backend_requested != self.backend_requested
+            or block.backend_kind != self.backend_kind
+            or block.backend_device != self.backend_device
+            or block.lightgbm_version != self.lightgbm_version
+            for block in self.blocks
         ):
             raise ValueError("Round 72 model run contract is invalid")
         for block in self.blocks:

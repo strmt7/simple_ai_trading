@@ -317,3 +317,93 @@ def test_price_discovery_day_metric_admission_precedes_grouping():
 def test_price_discovery_day_bootstrap_controls_are_native(values, kwargs):
     with pytest.raises(ValueError, match="day bootstrap inputs"):
         day_block_bootstrap_lower(values, **kwargs)
+
+
+def _native_prediction_block():
+    return _block(
+        symbol="BTCUSDT",
+        horizon=30,
+        layer="spot_perpetual",
+        head="binary_direction",
+        fold=1,
+        paired_improves=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"fold": True},
+        {"horizon_seconds": 30.0},
+        {"training_rows": 1000.0},
+        {"training_positive_rows": True},
+        {"best_iteration": 10.0},
+        {"model_bytes": 2**63},
+        {"training_prevalence": "0.5"},
+        {"training_mean_target_bps": False},
+        {"calibration_retained": 0},
+        {"backend_device": 1},
+        {"model_sha256": "A" * 64},
+        {"profitability_claim": 0},
+        {"execution_or_fill_claim": None},
+        {"trading_authority": ""},
+    ],
+)
+def test_price_discovery_prediction_requires_native_metadata_before_identity(change):
+    invalid = replace(_native_prediction_block(), **change)
+    invalid = replace(invalid, prediction_sha256=_prediction_sha256(invalid))
+    with pytest.raises(ValueError, match="native metadata"):
+        invalid.validate()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"training_prevalence": 0.4},
+        {"tuning_loss_before_calibration": -1.0, "tuning_loss_after_calibration": -1.0},
+        {"calibration_value": 0.9},
+        {"tuning_loss_after_calibration": 0.4},
+        {"calibration_retained": True},
+    ],
+)
+def test_price_discovery_prediction_requires_exact_calibration_and_population(change):
+    invalid = replace(_native_prediction_block(), **change)
+    invalid = replace(invalid, prediction_sha256=_prediction_sha256(invalid))
+    with pytest.raises(ValueError, match="prediction is invalid"):
+        invalid.validate()
+
+
+def test_price_discovery_prediction_requires_native_immutable_clocks_and_vectors():
+    block = _native_prediction_block()
+    shifted = _readonly(block.anchor_second_ms + 1, np.int64)
+    masked = np.ma.array(block.primary_target, mask=False)
+    masked.setflags(write=False)
+    for invalid in (
+        replace(block, anchor_second_ms=shifted),
+        replace(block, primary_target=masked),
+        replace(block, primary_prediction=block.primary_prediction.copy()),
+    ):
+        invalid = replace(invalid, prediction_sha256=_prediction_sha256(invalid))
+        with pytest.raises(ValueError, match="prediction is invalid"):
+            invalid.validate()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"profitability_claim": 0},
+        {"trading_authority": None},
+        {"execution_or_fill_claim": ""},
+        {"feature_layers": ["perpetual_only", "spot_perpetual"]},
+        {"feature_layers": ("perpetual_only", "perpetual_only")},
+        {"feature_layers": ("perpetual_only", "cross_asset")},
+        {"backend_requested": True},
+        {"blocks": []},
+    ],
+)
+def test_price_discovery_run_requires_native_ordered_metadata(change):
+    run = _run(paired_improves=True)
+    invalid = replace(run, **change)
+    invalid = replace(invalid, run_sha256=_run_sha256(invalid))
+    with pytest.raises(ValueError, match="native metadata"):
+        invalid.validate()
