@@ -13231,3 +13231,25 @@ All 13 changed executable source lines had coverage, and all
 | Source distribution | `25c627921ef8d80daabeb0e28b0c88104acdd5cd180791cb355b199236b07688` |
 | Wheel built from source distribution | `e90edbd4bbdd70175424a434870cd8acfe07b52719445f4f76d460a9c7f0d3a9` |
 | Synthetic software-only parity receipt | `b5a13ca6b8579c59e4688998ac3c18df03df127b057f321ff5009f46a69a9fd1` |
+
+## Support atomic no-clobber publication in shared JSON and byte storage
+
+Add an explicit native replacement policy while preserving the existing replacement default. Use a same-directory hard link to publish a completed file only to an unused name; fail closed when unsupported or occupied and retain precise cleanup diagnostics when publication has already succeeded. Verify exact ordinary bytes and competing synthetic evidence. The generated ordinary atomic storage and runner artifacts evidence retains exact identity 64532dbedf629aa27474a19fce37b30b536c5e76b1f00c32a7c627c95f40c807. The first scratch overlay isolated the standalone tools namespace too narrowly; the source-only tool test could not import its unchanged sibling. Restore the verified namespace fallback and rerun the complete affected scope.
+
+The prior source failed 10 of 10 selected regressions. Source passed
+all 935 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 417 supported cases without failures, skips or errors.
+All 16 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `2f72c6492c2ee75a01418c7b0cb0295a64083b93378900bcbb6863ad5293e38f` |
+| Locked base JUnit | `1fe6348caa218a27979bc941d1283f4c36a4efd2a88a3233d3b81986a2df9eff` |
+| Installed base wheel JUnit | `be1b254fd8332f5a92ce78f7e5915ac29232b339bf52237f73ab1fde42bd39e7` |
+| Prior-source regression JUnit | `5b29c7aa70b126cd8a8ad2682739984d9c7f509fe8ce6bc17a6bb0cbae859ff2` |
+| Source distribution | `3aef1c346579c7874d50a82d08bee2e0427cecaf5e10e0d2d5f9184081af71c4` |
+| Wheel built from source distribution | `caa524ac1e041225044a90a9bef8c9705a243d4ab9419dc1f2d2508bf621bc65` |
+| Synthetic software-only parity receipt | `9026860b7fcd757033924b1ec36d42e0e97c9cb8e459d55f3144a08c315021ef` |
+| Initial scratch-only overlay import receipt | `bf9ecaf0c1d89d9adf100db877f1a219d6f38476d4dc1467c2efb8546b4f718e` |

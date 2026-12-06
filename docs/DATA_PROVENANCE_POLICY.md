@@ -1142,6 +1142,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native Round 72 runner controls and preserve occupied evidence destinations.** Normalize only registered native backend and memory controls, bound native thread and heartbeat values, and refuse occupied final report or metrics names before source loading. Retain prior progress when final evidence already exists. Exercise a fully stubbed local flow without any warehouse or backend execution. The generated native runtime controls and retained artifacts evidence retains exact identity 742e073ae092c225cf857abdc7d57d3c1ab5fb9d3ce712730a8b9815d44160be.
 
+**Support atomic no-clobber publication in shared JSON and byte storage.** Add an explicit native replacement policy while preserving the existing replacement default. Use a same-directory hard link to publish a completed file only to an unused name; fail closed when unsupported or occupied and retain precise cleanup diagnostics when publication has already succeeded. Verify exact ordinary bytes and competing synthetic evidence. The generated ordinary atomic storage and runner artifacts evidence retains exact identity 64532dbedf629aa27474a19fce37b30b536c5e76b1f00c32a7c627c95f40c807.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

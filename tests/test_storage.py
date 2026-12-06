@@ -178,3 +178,108 @@ def test_strict_json_write_preserves_the_previous_document_on_nonfinite_input(
 
     assert target.read_bytes() == original
     assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.fixture(params=["json", "bytes"])
+def write_new_candidate(request):
+    def write(path, *, policy=False):
+        if request.param == "json":
+            storage.write_json_atomic(
+                path, {"cash": 10}, indent=None, replace_existing=policy
+            )
+        else:
+            storage.write_bytes_atomic(path, b'{"cash": 10}\n', replace_existing=policy)
+
+    return write
+
+
+def test_atomic_new_publication_preserves_existing_and_competing_destination(
+    tmp_path, monkeypatch, write_new_candidate
+):
+    target = tmp_path / "new.json"
+    write_new_candidate(target)
+    assert target.read_bytes() == b'{"cash": 10}\n'
+    original = target.read_bytes()
+    with pytest.raises(FileExistsError):
+        write_new_candidate(target)
+    assert target.read_bytes() == original
+    target.unlink()
+    link = os.link
+
+    def competing(source, destination):
+        Path(destination).write_bytes(b"competing synthetic evidence")
+        return link(source, destination)
+
+    monkeypatch.setattr(storage.os, "link", competing)
+    with pytest.raises(FileExistsError):
+        write_new_candidate(target)
+    assert target.read_bytes() == b"competing synthetic evidence"
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_atomic_new_publication_fails_closed_when_link_unavailable(
+    tmp_path, monkeypatch, write_new_candidate
+):
+    target = tmp_path / "new.json"
+
+    def unavailable(*args):
+        raise OSError("hard link unavailable")
+
+    monkeypatch.setattr(storage.os, "link", unavailable)
+    with pytest.raises(OSError, match="hard link unavailable"):
+        write_new_candidate(target)
+    assert not list(tmp_path.iterdir())
+
+
+def test_atomic_new_publication_rejects_coercive_policy_before_directory(
+    tmp_path, write_new_candidate
+):
+    target = tmp_path / "not-created" / "new.json"
+    with pytest.raises(ValueError, match="native boolean"):
+        write_new_candidate(target, policy=1)
+    assert not target.parent.exists()
+
+
+def test_atomic_new_publication_reports_successful_link_when_alias_cleanup_fails(
+    tmp_path, monkeypatch, write_new_candidate
+):
+    target = tmp_path / "new.json"
+    unlink = Path.unlink
+
+    def unavailable(path, **kwargs):
+        if path != target:
+            raise OSError("alias cleanup denied")
+        return unlink(path, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", unavailable)
+        with pytest.raises(OSError, match="alias cleanup denied") as error:
+            write_new_candidate(target)
+    assert any("Destination was published" in note for note in error.value.__notes__)
+    assert target.read_bytes() == b'{"cash": 10}\n'
+    for path in tmp_path.iterdir():
+        if path != target:
+            path.unlink()
+
+
+def test_atomic_new_publication_syncs_completed_bytes_before_link(
+    tmp_path, monkeypatch, write_new_candidate
+):
+    target = tmp_path / "new.json"
+    fsync, link = os.fsync, os.link
+    events = []
+
+    def synced(descriptor):
+        events.append("sync")
+        return fsync(descriptor)
+
+    def published(source, destination):
+        assert events == ["sync"]
+        assert Path(source).read_bytes() == b'{"cash": 10}\n'
+        events.append("link")
+        return link(source, destination)
+
+    monkeypatch.setattr(storage.os, "fsync", synced)
+    monkeypatch.setattr(storage.os, "link", published)
+    write_new_candidate(target)
+    assert events == ["sync", "link"]

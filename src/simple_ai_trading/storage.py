@@ -63,8 +63,25 @@ def _replace_with_transient_lock_retries(tmp_path: Path, target: Path) -> None:
 
 
 @contextmanager
-def _atomic_file_descriptor(path: str | Path, mode: int | None) -> Iterator[int]:
-    """Hold the temporary descriptor open until the writer finishes."""
+def _atomic_file_descriptor(
+    path: str | Path, mode: int | None, *, replace_existing: bool = True
+) -> Iterator[int]:
+    """Hold the temporary descriptor until safe same-directory publication.
+
+    Args:
+        path: Requested final destination.
+        mode: Optional completed-file permissions.
+        replace_existing: Allow atomic replacement of an existing destination.
+
+    Yields:
+        Owned temporary file descriptor.
+
+    Raises:
+        ValueError: Replacement policy is not a native bool.
+        OSError: Temporary file, final publication or cleanup fails.
+    """
+    if type(replace_existing) is not bool:
+        raise ValueError("replace_existing must be a native boolean")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     descriptor, tmp_name = tempfile.mkstemp(
@@ -78,7 +95,19 @@ def _atomic_file_descriptor(path: str | Path, mode: int | None) -> Iterator[int]
             os.close(descriptor)
         if mode is not None:
             os.chmod(tmp_path, mode)
-        _replace_with_transient_lock_retries(tmp_path, target)
+        if replace_existing:
+            _replace_with_transient_lock_retries(tmp_path, target)
+        else:
+            # Same-directory hard-link publication creates the final name
+            # atomically without replacing a competing or retained file.
+            os.link(tmp_path, target)
+            try:
+                tmp_path.unlink()
+            except OSError as error:
+                error.add_note(
+                    "Destination was published before temporary alias cleanup failed."
+                )
+                raise
     except BaseException as error:
         try:
             tmp_path.unlink()
@@ -99,6 +128,7 @@ def write_json_atomic(
     sort_keys: bool = False,
     mode: int | None = None,
     allow_nan: bool = True,
+    replace_existing: bool = True,
 ) -> None:
     """Write JSON through a same-directory temporary file, then replace.
 
@@ -109,14 +139,19 @@ def write_json_atomic(
         sort_keys: Write object keys in sorted order.
         mode: Optional permissions for the completed file.
         allow_nan: Permit Python's nonstandard NaN and infinity encodings.
+        replace_existing: Replace an existing file; false atomically publishes only
+            to an unused name and requires filesystem hard-link support.
 
     Raises:
         OSError: The temporary write or publication fails.
         TypeError: The payload contains an unsupported JSON value.
-        ValueError: The payload is circular or contains a nonfinite number in strict mode.
+        ValueError: Replacement policy is not a native bool, or the payload is
+            circular or contains a nonfinite number in strict mode.
     """
 
-    with _atomic_file_descriptor(path, mode) as descriptor:
+    with _atomic_file_descriptor(
+        path, mode, replace_existing=replace_existing
+    ) as descriptor:
         with os.fdopen(
             descriptor, "w", encoding="utf-8", newline="\n", closefd=False
         ) as handle:
@@ -124,6 +159,9 @@ def write_json_atomic(
                 payload, handle, indent=indent, sort_keys=sort_keys, allow_nan=allow_nan
             )
             handle.write("\n")
+            if not replace_existing:
+                handle.flush()
+                os.fsync(handle.fileno())
 
 
 def write_bytes_atomic(
@@ -131,6 +169,7 @@ def write_bytes_atomic(
     payload: bytes,
     *,
     mode: int | None = None,
+    replace_existing: bool = True,
 ) -> None:
     """Write and flush bytes before atomically replacing the destination.
 
@@ -138,14 +177,19 @@ def write_bytes_atomic(
         path: Destination of the byte payload.
         payload: Bytes to write to a same-directory temporary file.
         mode: Optional permissions for the completed file.
+        replace_existing: Replace an existing file; false atomically publishes only
+            to an unused name and requires filesystem hard-link support.
 
     Raises:
         OSError: The temporary write, sync or replacement fails.
         TypeError: The payload is not bytes.
+        ValueError: Replacement policy is not a native bool.
     """
     if not isinstance(payload, bytes):
         raise TypeError("atomic byte payload must be bytes")
-    with _atomic_file_descriptor(path, mode) as descriptor:
+    with _atomic_file_descriptor(
+        path, mode, replace_existing=replace_existing
+    ) as descriptor:
         with os.fdopen(descriptor, "wb", closefd=False) as handle:
             handle.write(payload)
             handle.flush()

@@ -1212,3 +1212,16 @@ rows without scanning the complete population for each fold. Preserve
 row order, empty-span behavior, model artifacts and report identities.
 
 [NumPy 2.2 searchsorted](https://numpy.org/doc/2.2/reference/generated/numpy.searchsorted.html)
+
+## Atomic unused-name publication, reviewed 2026-12-06
+
+POSIX.1-2024 specifies that link creates a hard link atomically and fails
+with EEXIST when the destination already has a directory entry. Python
+3.14 exposes the operation through os.link on supported Unix and Windows
+platforms. Publish only a completed same-directory temporary file;
+unsupported filesystems fail closed rather than falling back to a
+replacement. Distinguish an established final name from a subsequent
+temporary-alias cleanup failure.
+
+[POSIX.1-2024 link](https://pubs.opengroup.org/onlinepubs/9799919799/functions/link.html) ·
+[Python 3.14 os.link](https://docs.python.org/3.14/library/os.html#os.link)
