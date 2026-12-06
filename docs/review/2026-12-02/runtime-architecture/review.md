@@ -14411,11 +14411,16 @@ The prior source failed 3 of 3 selected regressions. Source passed
 all 1347 selected cases;
 Locked Python 3.11 and installed Python 3.14
 base passed all 722 supported cases without failures, skips or errors.
-Only documentation and its static test changed; no application executable lines changed. All
+The standalone path admission behavior changed. The modified multiline
+condition did not contribute a separately mapped diff-cover executable
+line. The source coverage XML at `fcab0be6` recorded both branches
+(2/2) of its owning decision on line 274; the targeted prior/current
+regression and ordinary artifact comparison separately verified behavior. All
 639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
 
 | Verification artifact | SHA-256 |
 | --- | --- |
+| Repository-relative source coverage XML | `92e63ce469166d5057af5a11cd56f8003146c7f53d5ec4de81aa01be8ec29ff0` |
 | Source JUnit | `4486b0c1112279c7dd51835dcc8075514efde81af3f8ea11da0f5a029443c5e1` |
 | Locked base JUnit | `5f00d0de4cdd2484d10782e323aebf032e0098f37e07a8181f959bbd2932cad9` |
 | Installed base wheel JUnit | `ecdcb3154b274126cb2bfa4c7086027e52a112d9422ba4f24e6c87e3fcc95344` |
@@ -14453,11 +14458,16 @@ The prior source failed 2 of 2 selected regressions. Source passed
 all 1353 selected cases;
 Locked Python 3.11 and installed Python 3.14
 base passed all 722 supported cases without failures, skips or errors.
-Only documentation and its static test changed; no application executable lines changed. All
+The standalone path admission behavior changed. The modified multiline
+condition did not contribute a separately mapped diff-cover executable
+line. The source coverage XML at `77edfe2a` recorded both branches
+(2/2) of its owning decision on line 744; the targeted prior/current
+regression and ordinary artifact comparison separately verified behavior. All
 639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
 
 | Verification artifact | SHA-256 |
 | --- | --- |
+| Repository-relative source coverage XML | `fbfe6725ecb381a069fa437dc40ea44695ce020212d5c75a201e775c9761b8cc` |
 | Source JUnit | `a657b51ff441c1c6eb05ffd218610da12479d8d967a950667ed90a51fc769401` |
 | Locked base JUnit | `0785b1211e644776cbc5ab59461c657ca08cccb4bcac2ebf5ab10a3212a856cd` |
 | Installed base wheel JUnit | `e55e0f0ad3c52923563e14b160e8ebb84d2c0410e0e65ad41d88a30708c1f8dc` |
