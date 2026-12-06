@@ -1269,3 +1269,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Preserve owned warehouse connection lifecycle through failed setup and teardown.** Detach failed connection or schema admission and reset reconciliation state before reopening. Preserve primary diagnostics with explicit close-failure notes; generated connections verify lifecycle behavior. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity a49b8f8486942900016fd8fabbfe4ba92094bf245482e5111c50020b4ac6bd56.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#preserve-owned-warehouse-connection-lifecycle-through-failed-setup-and-teardown)
+
+**Admit native bounded archive transfer and preserve unowned cache evidence.** Validate native timeout, size, hash and callback controls before filesystem or source work. Reject invalid retained archive sizes or checksums without moving or deleting prior evidence, and do not claim cleanup ownership before successful verification. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 929c043d999b6218fb47dd5ccd237177d99e1ebb1c114d863b5db041a7c72dc7.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-native-bounded-archive-transfer-and-preserve-unowned-cache-evidence)

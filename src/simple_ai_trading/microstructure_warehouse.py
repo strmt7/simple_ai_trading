@@ -24,6 +24,7 @@ from urllib3.util.retry import Retry
 
 from .assets import is_supported_major_symbol, normalize_symbol
 from .binance_archive import archive_file_url
+from .json_contract import _is_native_sha256
 from .microstructure_validation import nonnegative_native_integer
 
 
@@ -298,6 +299,27 @@ def _safe_archive_path(cache_root: Path, *, symbol: str, data_type: str, period:
     return cache_root / "binance" / "usdm" / data_type / symbol / filename
 
 
+def _validate_archive_transfer_controls(
+    *,
+    timeout_seconds: object,
+    expected_bytes: object,
+    max_download_bytes: object,
+    progress: object,
+) -> None:
+    """Admit native bounded archive transfer controls before local or source work."""
+    if type(timeout_seconds) not in (int, float) or not 1 <= timeout_seconds <= 900:
+        raise ValueError("archive timeout must be native and within 1..900 seconds")
+    if (
+        type(max_download_bytes) is not int
+        or not 0 < max_download_bytes < 2**63
+        or type(expected_bytes) is not int
+        or not 0 <= expected_bytes <= max_download_bytes
+    ):
+        raise ValueError("archive native compressed byte bounds differ")
+    if progress is not None and not callable(progress):
+        raise ValueError("archive progress callback must be callable")
+
+
 def _download_verified_archive(
     session: requests.Session,
     url: str,
@@ -309,21 +331,36 @@ def _download_verified_archive(
     max_download_bytes: int = 8 * 1024**3,
     progress: ProgressCallback | None = None,
 ) -> tuple[int, str]:
-    destination.parent.mkdir(parents=True, exist_ok=True)
+    _validate_archive_transfer_controls(
+        timeout_seconds=timeout_seconds,
+        expected_bytes=expected_bytes,
+        max_download_bytes=max_download_bytes,
+        progress=progress,
+    )
+    if not _is_native_sha256(expected_sha256):
+        raise ValueError("archive expected SHA-256 must be native lowercase text")
+    if destination.is_symlink():
+        raise ValueError("archive destination cannot be a symlink")
+    byte_limit = expected_bytes or max_download_bytes
     if destination.exists():
+        size = destination.stat().st_size
+        if (
+            not destination.is_file()
+            or not 0 < size <= byte_limit
+            or (expected_bytes and size != expected_bytes)
+        ):
+            raise ValueError("cached archive size differs from admitted bounds")
         existing_hash = _sha256_file(destination)
-        if existing_hash == expected_sha256:
-            if progress:
-                progress("archive-cache-hit", destination.stat().st_size, destination.stat().st_size)
-            return destination.stat().st_size, existing_hash
-        quarantine = destination.with_name(
-            f"{destination.name}.checksum-mismatch-{int(time.time())}"
-        )
-        destination.replace(quarantine)
-
-    byte_limit = max(1, int(max_download_bytes))
-    if expected_bytes > 0:
-        byte_limit = min(byte_limit, max(expected_bytes + 1024 * 1024, int(expected_bytes * 1.05)))
+        if existing_hash != expected_sha256:
+            raise ValueError(
+                "cached archive checksum differs; retained evidence was preserved"
+            )
+        if progress is not None:
+            progress("archive-cache-hit", size, size)
+        return size, existing_hash
+    if not callable(getattr(session, "get", None)):
+        raise ValueError("archive request session must support requests")
+    destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_suffix(destination.suffix + ".part")
     if temporary.exists():
         temporary.unlink()
@@ -348,10 +385,12 @@ def _download_verified_archive(
                         )
                     handle.write(chunk)
                     digest.update(chunk)
-                    if progress:
+                    if progress is not None:
                         progress("archive-download", downloaded, response_length or expected_bytes or None)
                 handle.flush()
                 os.fsync(handle.fileno())
+        if downloaded <= 0 or (expected_bytes and downloaded != expected_bytes):
+            raise ValueError("archive downloaded size differs from frozen inventory")
         actual_sha256 = digest.hexdigest()
         if actual_sha256 != expected_sha256:
             raise ValueError(

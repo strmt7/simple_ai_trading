@@ -1500,3 +1500,154 @@ def test_warehouse_connection_lifecycle_detaches_failed_schema_and_close(
     with pytest.raises(OSError, match="synthetic close failure"):
         warehouse.close()
     assert warehouse._conn is None and not warehouse._reconciled
+
+
+class _ArchiveResponse:
+    def __init__(self, chunks, headers=None):
+        self.chunks = chunks
+        self.headers = headers or {}
+        self.closed = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.closed = True
+
+    def raise_for_status(self):
+        pass
+
+    def iter_content(self, chunk_size):
+        yield from self.chunks
+
+
+class _ArchiveSession:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def get(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        return self.response
+
+
+def test_archive_native_download_rejects_controls_before_cache_or_request(tmp_path):
+    target = tmp_path / "unused" / "archive.zip"
+    options = dict(
+        expected_sha256="a" * 64,
+        timeout_seconds=10,
+        expected_bytes=10,
+        max_download_bytes=100,
+    )
+    for change in (
+        {"expected_sha256": "A" * 64},
+        {"timeout_seconds": "10"},
+        {"timeout_seconds": float("nan")},
+        {"expected_bytes": 1.0},
+        {"expected_bytes": True},
+        {"expected_bytes": 101},
+        {"max_download_bytes": 100.0},
+        {"max_download_bytes": 0},
+        {"progress": 1},
+    ):
+        with pytest.raises(ValueError):
+            warehouse_module._download_verified_archive(
+                object(),
+                "https://example.invalid/archive.zip",
+                target,
+                **(options | change),
+            )
+    with pytest.raises(ValueError, match="request session"):
+        warehouse_module._download_verified_archive(
+            object(), "https://example.invalid/archive.zip", target, **options
+        )
+    assert not list(tmp_path.iterdir())
+
+
+def test_archive_native_download_preserves_invalid_cached_evidence_and_native_cache_hit(
+    tmp_path,
+):
+    payload = b"synthetic archive"
+    target = tmp_path / "archive.zip"
+    target.write_bytes(payload)
+    digest = hashlib.sha256(payload).hexdigest()
+    events = []
+
+    class Progress:
+        def __bool__(self):
+            return False
+
+        def __call__(self, *values):
+            events.append(values)
+
+    options = dict(
+        expected_sha256=digest,
+        timeout_seconds=10,
+        expected_bytes=len(payload),
+        max_download_bytes=100,
+    )
+    assert warehouse_module._download_verified_archive(
+        object(),
+        "https://example.invalid/archive.zip",
+        target,
+        progress=Progress(),
+        **options,
+    ) == (len(payload), digest)
+    assert events == [("archive-cache-hit", len(payload), len(payload))]
+    for change in ({"expected_bytes": len(payload) + 1}, {"expected_sha256": "b" * 64}):
+        with pytest.raises(ValueError, match="cached archive"):
+            warehouse_module._download_verified_archive(
+                object(),
+                "https://example.invalid/archive.zip",
+                target,
+                **(options | change),
+            )
+        assert target.read_bytes() == payload
+    link = tmp_path / "link.zip"
+    try:
+        link.symlink_to(target)
+    except OSError as exc:
+        pytest.skip(f"symlink creation unavailable: {exc}")
+    with pytest.raises(ValueError, match="symlink"):
+        warehouse_module._download_verified_archive(
+            object(), "https://example.invalid/archive.zip", link, **options
+        )
+
+
+def test_archive_native_download_accepts_exact_generated_bytes_and_rejects_short_population(
+    tmp_path,
+):
+    payload = b"synthetic archive"
+    digest = hashlib.sha256(payload).hexdigest()
+    target = tmp_path / "archive.zip"
+    response = _ArchiveResponse(
+        [payload[:4], payload[4:]], {"Content-Length": str(len(payload))}
+    )
+    session = _ArchiveSession(response)
+    events = []
+    options = dict(
+        expected_sha256=digest,
+        timeout_seconds=10,
+        expected_bytes=len(payload),
+        max_download_bytes=100,
+    )
+    assert warehouse_module._download_verified_archive(
+        session,
+        "https://example.invalid/archive.zip",
+        target,
+        progress=lambda *values: events.append(values),
+        **options,
+    ) == (len(payload), digest)
+    assert target.read_bytes() == payload and response.closed
+    assert events[-1] == ("archive-download", len(payload), len(payload))
+    target.unlink()
+    response = _ArchiveResponse([payload])
+    session = _ArchiveSession(response)
+    with pytest.raises(ValueError, match="downloaded size"):
+        warehouse_module._download_verified_archive(
+            session,
+            "https://example.invalid/archive.zip",
+            target,
+            **(options | {"expected_bytes": len(payload) + 1}),
+        )
+    assert not target.exists() and response.closed

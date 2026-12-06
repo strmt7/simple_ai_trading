@@ -1569,7 +1569,6 @@ class SpotPerpetualCorpusStore:
                             archive.checksum_expected_bytes,
                         )
                     path = self._cache_path(archive)
-                    cache_paths.add(path)
 
                     def source_progress(
                         phase: str,
@@ -1596,6 +1595,7 @@ class SpotPerpetualCorpusStore:
                     )
                     if compressed_bytes != archive.expected_bytes:
                         raise ValueError("archive object size differs from frozen inventory")
+                    cache_paths.add(path)
                     flow = aggregate_trade_zip(
                         path,
                         symbol=archive.symbol,
@@ -1628,15 +1628,10 @@ class SpotPerpetualCorpusStore:
                 )
         finally:
             for path in cache_paths:
-                for candidate in (
-                    path,
-                    path.with_suffix(path.suffix + ".part"),
-                    *path.parent.glob(f"{path.name}.checksum-mismatch-*"),
-                ):
-                    try:
-                        candidate.unlink()
-                    except OSError:
-                        pass
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
             if own_session:
                 active_session.close()
 

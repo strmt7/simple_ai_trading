@@ -1009,3 +1009,39 @@ def test_warehouse_connection_lifecycle_corpus_schema_admission_releases_owned_c
     else:
         store.close()
     assert not store._schema_ready
+
+
+def test_archive_native_download_keeps_unowned_failed_cache_evidence(
+    tmp_path, monkeypatch
+):
+    from simple_ai_trading import spot_perpetual_corpus as corpus
+
+    day, sources = _verified_day(tmp_path)
+    store = SpotPerpetualCorpusStore(
+        tmp_path / "unused.duckdb", cache_root=tmp_path / "cache"
+    )
+    path = store._cache_path(day.archives[0])
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"prior cache evidence")
+    partial = path.with_suffix(path.suffix + ".part")
+    partial.write_bytes(b"unowned partial evidence")
+    monkeypatch.setattr(store, "_certify_day_or_none", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        corpus,
+        "_fetch_verified_checksum",
+        lambda *args, **kwargs: sources[0].expected_sha256,
+    )
+
+    def reject(*args, **kwargs):
+        raise ValueError("synthetic download rejection")
+
+    monkeypatch.setattr(corpus, "_download_verified_archive", reject)
+
+    class Session:
+        def get(self, *args, **kwargs):
+            pytest.fail("unapproved request")
+
+    with pytest.raises(ValueError, match="synthetic download rejection"):
+        store.ingest_day(day, inventory_sha256="a" * 64, session=Session())
+    assert path.read_bytes() == b"prior cache evidence"
+    assert partial.read_bytes() == b"unowned partial evidence"
