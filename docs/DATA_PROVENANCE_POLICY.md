@@ -1056,6 +1056,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit complete native price discovery day inputs before feature work.** Require a canonical native UTC-day identifier and all six registered native flow stream populations before calculating any feature matrix. Validate the exact full-day shapes and uint32 or float64 field dtypes, rejecting masked or coercive arrays. Share registered field dtypes with the corpus loader and preserve ordinary generated feature and label bytes. The ordinary generated causal day features and targets evidence retains exact identity b3e2b71fb06c3163eb462498788d25ae1d6fd6c3bc4f92f233e005cf58cb3a5c.
 
+**Read exact ordered price discovery corpus columns without coercion.** Require the entire returned corpus column set, native row shapes and exact symbol order, complete UTC-day clocks and registered field dtypes. Preserve nullable OHLC values as NaN while rejecting missing required counts, clocks or volumes. Reuse ordered native slices rather than repeatedly allocating a boolean-selection copy, preserving ordinary generated source values. The ordinary generated full-day corpus columns evidence retains exact identity ec10c3ba3b0e19cfcb79af3586dcbb29acbbe008f91e7c6f31b284ff77357fd1.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

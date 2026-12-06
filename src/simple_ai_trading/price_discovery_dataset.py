@@ -63,6 +63,7 @@ _FLOW_FIELDS = (
     "last_trade_age_seconds",
 )
 
+_FLOAT_PRICE_FIELDS = frozenset(("open", "high", "low", "close"))
 _COUNT_FLOW_FIELDS = frozenset(
     ("aggregate_count", "constituent_trade_count", "last_trade_age_seconds")
 )
@@ -763,11 +764,27 @@ def build_price_discovery_day(
     return output
 
 
-def _plain_array(value, *, dtype) -> np.ndarray:
-    if isinstance(value, np.ma.MaskedArray):
-        fill = np.nan if np.issubdtype(np.dtype(dtype), np.floating) else 0
-        value = value.filled(fill)
-    return np.asarray(value, dtype=dtype)
+def _plain_array(value, *, dtype, allow_missing: bool = False) -> np.ndarray:
+    """Admit a native corpus column without discarding unexpected missing rows.
+
+    Args:
+        value: DuckDB numerical ndarray or nullable masked price column.
+        dtype: Exact expected native storage dtype.
+        allow_missing: Whether a nullable price may be represented as NaN.
+
+    Returns:
+        Native ndarray, retaining original storage wherever no mask requires a fill.
+
+    Raises:
+        ValueError: Dtype or missing-value contract differs from the corpus schema.
+    """
+    if not isinstance(value, np.ndarray) or value.dtype != dtype:
+        raise ValueError("Round 72 corpus column native dtype differs")
+    if isinstance(value, np.ma.MaskedArray) and np.ma.is_masked(value):
+        if not allow_missing:
+            raise ValueError("Round 72 required corpus column has missing values")
+        value = value.filled(np.nan)
+    return np.asarray(value)
 
 
 def _load_flow_day(
@@ -785,23 +802,50 @@ def _load_flow_day(
         "WHERE day_id = ? ORDER BY symbol, second_ms",
         [day_id],
     ).fetchnumpy()
-    symbols = np.asarray(result["symbol"]).astype(str)
-    if symbols.size != len(FLOW_SYMBOLS) * SECONDS_PER_DAY:
-        raise ValueError(f"{day.period} Round 72 corpus row count differs")
+    expected_rows = len(FLOW_SYMBOLS) * SECONDS_PER_DAY
+    if (
+        not isinstance(result, Mapping)
+        or set(result) != set(columns)
+        or any(
+            not isinstance(value, np.ndarray) or value.shape != (expected_rows,)
+            for value in result.values()
+        )
+    ):
+        raise ValueError(f"{day.period} Round 72 corpus row count or columns differ")
+    symbols = result["symbol"]
+    if (
+        np.ma.is_masked(symbols)
+        or symbols.dtype.kind not in "OU"
+        or (
+            symbols.dtype.kind == "O"
+            and any(type(value) is not str for value in symbols)
+        )
+    ):
+        raise ValueError(f"{day.period} Round 72 corpus symbols are not native strings")
+    start_ms, end_ms = _period_bounds_ms(day.period)
     output: dict[tuple[str, str], dict[str, np.ndarray]] = {}
-    for symbol in FLOW_SYMBOLS:
-        selected = symbols == symbol
-        if np.count_nonzero(selected) != SECONDS_PER_DAY:
-            raise ValueError(f"{day.period} {symbol} row count differs")
+    for index, symbol in enumerate(FLOW_SYMBOLS):
+        selected = slice(index * SECONDS_PER_DAY, (index + 1) * SECONDS_PER_DAY)
+        if not np.all(symbols[selected] == symbol):
+            raise ValueError(
+                f"{day.period} {symbol} ordered corpus symbol population differs"
+            )
         seconds = _plain_array(result["second_ms"][selected], dtype=np.int64)
-        if np.any(np.diff(seconds) != 1_000):
-            raise ValueError(f"{day.period} {symbol} seconds are not contiguous")
+        if (
+            seconds[0] != start_ms
+            or seconds[-1] != end_ms - 1_000
+            or np.any(np.diff(seconds) != 1_000)
+        ):
+            raise ValueError(
+                f"{day.period} {symbol} seconds are not the exact contiguous UTC day"
+            )
         for market_type, prefix in (("spot", "spot"), ("futures", "perpetual")):
             values: dict[str, np.ndarray] = {}
             for field in _FLOW_FIELDS:
-                dtype = _flow_field_dtype(field)
                 values[field] = _plain_array(
-                    result[f"{prefix}_{field}"][selected], dtype=dtype
+                    result[f"{prefix}_{field}"][selected],
+                    dtype=_flow_field_dtype(field),
+                    allow_missing=field in _FLOAT_PRICE_FIELDS,
                 )
             output[(market_type, symbol)] = values
     return output

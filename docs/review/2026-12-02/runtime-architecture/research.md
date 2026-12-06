@@ -1149,3 +1149,14 @@ without applying string or integer coercions to persisted identity.
 
 [Python 3.14 numeric and mapping types](https://docs.python.org/3.14/library/stdtypes.html#mapping-types-dict) ·
 [Python 3.14 typing](https://docs.python.org/3.14/library/typing.html)
+
+## Native DuckDB column populations and ordered views, reviewed 2026-12-06
+
+DuckDB documents fetching columnar NumPy arrays, including masks for SQL
+NULL values. A nullable price mask is distinct from a missing required
+clock or count. Admit the registered dtype and population first and use
+ordered contiguous NumPy slices for each symbol, retaining the original
+values without the repeated advanced-indexing copy.
+
+[DuckDB Python conversion](https://duckdb.org/docs/2.0/clients/python/conversion.html) ·
+[NumPy copies and views](https://numpy.org/doc/stable/user/basics.copies.html)

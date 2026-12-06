@@ -12288,3 +12288,24 @@ All 15 changed executable application lines had coverage, and all
 | Source distribution | `617d48eb4e61f3c7043eefc0109a5dfb240ed0b52f6d244a28725a10e7bda74b` |
 | Wheel built from source distribution | `d358c726d3ef7177170502ca1d8e62c72dbcc9911c5d35e9d759c8d58b0188f5` |
 | Synthetic software-only parity receipt | `b9fc2ce20ad427b73fbef0118f65578678ef47dca03fc52bf314a39456c90343` |
+
+## Read exact ordered price discovery corpus columns without coercion
+
+Require the entire returned corpus column set, native row shapes and exact symbol order, complete UTC-day clocks and registered field dtypes. Preserve nullable OHLC values as NaN while rejecting missing required counts, clocks or volumes. Reuse ordered native slices rather than repeatedly allocating a boolean-selection copy, preserving ordinary generated source values. The ordinary generated full-day corpus columns evidence retains exact identity ec10c3ba3b0e19cfcb79af3586dcbb29acbbe008f91e7c6f31b284ff77357fd1.
+
+The prior source failed 10 of 10 selected regressions. Source passed
+all 511 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 388 supported cases without failures, skips or errors.
+All 22 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `789c2a70465732edb6a423ece3f2353933311ae63e1a418d97c3cfe69b9d0561` |
+| Locked base JUnit | `122e2b15af2cc36c3dacc0c7753d7ab7d95bdfd3ab561021cc084ffc4db090ac` |
+| Installed base wheel JUnit | `fa745eb73fa7c78aa3f8dda0bfecbe0cbb8e3de60e07887916d9916334a1a70b` |
+| Prior-source regression JUnit | `1cfa5933de379698f8f294fa3400481515a0a7eff2c7b95975154a5056774045` |
+| Source distribution | `c8d9e0654b58fff89ad859fae7fce636a1878280b6e026c0750baf774b35a245` |
+| Wheel built from source distribution | `d5beb6f22f6779c9714c468b0e0adcc9118c3213c1fc84952a6227808202602d` |
+| Synthetic software-only parity receipt | `861a5ba89b6779e83f761c32b3b0ca4d472a79732d2228609102dd1dde0ac605` |

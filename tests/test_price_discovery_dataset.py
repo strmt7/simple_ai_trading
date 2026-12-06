@@ -240,6 +240,64 @@ def _read_synthetic_flow_corpus(columns):
     return dataset._load_flow_day(Store(), Day(), inventory_sha256="a" * 64)
 
 
+def test_price_discovery_corpus_reuses_ordered_native_slices_and_nullable_prices():
+    columns = _synthetic_flow_corpus_columns()
+    prices = np.ma.array(columns["spot_open"], mask=False)
+    prices.mask[0] = True
+    columns["spot_open"] = prices
+    result = _read_synthetic_flow_corpus(columns)
+    assert np.isnan(result[("spot", "BTCUSDT")]["open"][0])
+    assert np.shares_memory(
+        result[("futures", "ETHUSDT")]["quote_volume"],
+        columns["perpetual_quote_volume"],
+    )
+    assert result[("spot", "BTCUSDT")]["aggregate_count"].dtype == np.uint32
+    assert np.all(result[("spot", "SOLUSDT")]["open"] == 100)
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ("missing_column", "row count or columns"),
+        ("short_column", "row count or columns"),
+        ("symbol_type", "native strings"),
+        ("symbol_order", "ordered corpus"),
+        ("shifted_day", "exact contiguous UTC day"),
+        ("clock_dtype", "native dtype"),
+        ("count_dtype", "native dtype"),
+        ("missing_count", "missing values"),
+        ("missing_volume", "missing values"),
+    ],
+)
+def test_price_discovery_corpus_rejects_inexact_native_source_columns(change, message):
+    columns = _synthetic_flow_corpus_columns()
+    if change == "missing_column":
+        columns.pop("spot_open")
+    elif change == "short_column":
+        columns["spot_open"] = columns["spot_open"][:-1]
+    elif change == "symbol_type":
+        columns["symbol"][0] = True
+    elif change == "symbol_order":
+        columns["symbol"] = columns["symbol"][::-1]
+    elif change == "shifted_day":
+        columns["second_ms"] += 86_400_000
+    elif change == "clock_dtype":
+        columns["second_ms"] = columns["second_ms"].astype(np.float64)
+    elif change == "count_dtype":
+        columns["spot_aggregate_count"] = columns["spot_aggregate_count"].astype(
+            np.float64
+        )
+    else:
+        key = (
+            "spot_aggregate_count" if change == "missing_count" else "spot_quote_volume"
+        )
+        values = np.ma.array(columns[key], mask=False)
+        values.mask[0] = True
+        columns[key] = values
+    with pytest.raises(ValueError, match=message):
+        _read_synthetic_flow_corpus(columns)
+
+
 def test_price_discovery_corpus_loads_registered_numeric_field_dtypes():
     columns = _synthetic_flow_corpus_columns()
     result = _read_synthetic_flow_corpus(columns)
