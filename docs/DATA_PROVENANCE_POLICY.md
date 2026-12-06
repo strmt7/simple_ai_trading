@@ -1214,6 +1214,8 @@ non-finite selected labels and empty eligible populations.
 
 **Derive resumable BTC history status from one verified retained subset.** Unify completed periods, aggregate status and latest receipts with exact retained manifest and grouped physical certification. Require exact fingerprint verification before status inspection or final publication; initial run selection uses the bounded structural admission. No original warehouse was opened. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
 
+**Admit BTC history runtime and day receipts with native bounded source progress.** Admit native batch and runtime controls before source work, retain first and completed progress events and retry behavior, verify the completed day result and reuse indexed chronology instead of repeated linear scans. Source operations are fully stubbed. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

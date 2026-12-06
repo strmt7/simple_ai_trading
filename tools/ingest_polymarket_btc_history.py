@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 from itertools import combinations
 import json
 from pathlib import Path
+import re
 import sys
 import time
 
@@ -32,6 +33,7 @@ from simple_ai_trading.storage import (  # noqa: E402
     write_bytes_atomic,
 )
 from simple_ai_trading.spot_perpetual_corpus import (  # noqa: E402
+    FlowDayIngestResult,
     FrozenFlowContract,
     FrozenFlowDay,
     SpotPerpetualCorpusStore,
@@ -199,6 +201,104 @@ def _status_snapshot(
     )
 
 
+def _validate_batch_controls(
+    maximum_days: object, maximum_compressed_bytes: object
+) -> None:
+    if any(
+        type(value) is not int or not 0 <= value < 2**63
+        for value in (maximum_days, maximum_compressed_bytes)
+    ):
+        raise ValueError("BTC history batch limits must be native nonnegative integers")
+
+
+def _validate_runtime(args: argparse.Namespace) -> None:
+    if type(args.phase) is not str or args.phase not in (
+        "status",
+        "run",
+        "publish-status",
+    ):
+        raise ValueError("BTC history phase is invalid")
+    _validate_batch_controls(args.maximum_days, args.maximum_compressed_bytes)
+    if type(args.period) is not str or (args.period and args.maximum_days):
+        raise ValueError("BTC history period and day limit are invalid")
+    if args.period:
+        _status_period(args.period)
+    if (
+        type(args.timeout_seconds) not in (int, float)
+        or not 1 <= args.timeout_seconds <= 900
+    ):
+        raise ValueError("BTC history timeout is outside 1..900 seconds")
+    if type(args.threads) is not int or not 1 <= args.threads <= 32:
+        raise ValueError("BTC history threads are outside 1..32")
+    if type(args.memory_limit) is not str or not re.fullmatch(
+        r"[1-9][0-9]*(?:MB|GB)", args.memory_limit.strip(), re.IGNORECASE
+    ):
+        raise ValueError("BTC history memory limit is invalid")
+
+
+class _HistoryProgress:
+    def __init__(self, period: str) -> None:
+        self._period = _status_period(period)
+        self._last_phase: str | None = None
+        self._last_emit: float | None = None
+
+    def __call__(self, phase: str, current: int, total: int | None) -> None:
+        if (
+            type(phase) is not str
+            or not phase
+            or type(current) is not int
+            or not 0 <= current < 2**63
+            or (
+                total is not None
+                and (type(total) is not int or not current <= total < 2**63)
+            )
+        ):
+            raise ValueError("BTC history progress population is invalid")
+        now = time.monotonic()
+        if (
+            self._last_emit is not None
+            and self._last_phase == phase
+            and now - self._last_emit < 2.0
+            and (total is None or current != total)
+        ):
+            return
+        _emit(
+            "history_progress",
+            phase=phase,
+            period=self._period,
+            current=current,
+            total=total,
+        )
+        self._last_phase = phase
+        self._last_emit = now
+
+
+def _validate_history_day_result(
+    result: FlowDayIngestResult, day: FrozenFlowDay, inventory_sha256: str
+) -> None:
+    if (
+        type(result) is not FlowDayIngestResult
+        or not _is_native_sha256(result.day_id)
+        or type(result.period) is not str
+        or type(result.status) is not str
+        or result.day_id != day.contract_sha256(inventory_sha256)
+        or result.period != day.period
+        or result.status not in ("complete", "skipped")
+        or type(result.source_count) is not int
+        or result.source_count != 2
+        or type(result.flow_rows) is not int
+        or result.flow_rows != 86_400
+        or type(result.compressed_bytes) is not int
+        or result.compressed_bytes != day.compressed_bytes
+        or type(result.uncompressed_bytes) is not int
+        or not 0 < result.uncompressed_bytes < 2**63
+        or not _is_native_sha256(result.combined_flow_sha256)
+    ):
+        raise ValueError(
+            "BTC history completed day result differs from frozen inventory"
+        )
+
+
 def _select_ingestion_batch(
     days: tuple[FrozenFlowDay, ...],
     *,
@@ -206,6 +306,21 @@ def _select_ingestion_batch(
     maximum_days: int,
     maximum_compressed_bytes: int,
 ) -> tuple[tuple[FrozenFlowDay, ...], int]:
+    _validate_batch_controls(maximum_days, maximum_compressed_bytes)
+    if type(days) is not tuple or type(completed_periods) is not frozenset:
+        raise ValueError("BTC history batch populations are invalid")
+    for period in completed_periods:
+        _status_period(period)
+    previous = ""
+    for day in days:
+        if (
+            type(day) is not FrozenFlowDay
+            or _status_period(day.period) <= previous
+            or type(day.compressed_bytes) is not int
+            or not 0 < day.compressed_bytes < 2**63
+        ):
+            raise ValueError("BTC history batch day identities differ")
+        previous = day.period
     selected: list[FrozenFlowDay] = []
     planned_bytes = 0
     for day in days:
@@ -220,6 +335,10 @@ def _select_ingestion_batch(
             and next_bytes > maximum_compressed_bytes
         ):
             break
+        if next_bytes >= 2**63:
+            raise ValueError(
+                "BTC history planned compressed bytes exceed the native bound"
+            )
         selected.append(day)
         planned_bytes = next_bytes
     return tuple(selected), planned_bytes
@@ -476,6 +595,7 @@ def _validate_status_destination(
 
 def main() -> int:
     args = _arguments()
+    _validate_runtime(args)
     if args.phase in {"run", "publish-status"}:
         _validate_status_destination(
             output=args.status_output,
@@ -499,9 +619,7 @@ def main() -> int:
     ):
         raise ValueError("BTC history canonical frozen inventory identity differs")
     if args.period:
-        selected_days = tuple(
-            day for day in contract.days if day.period == str(args.period)
-        )
+        selected_days = tuple(day for day in contract.days if day.period == args.period)
         if len(selected_days) != 1:
             raise ValueError("--period is outside the frozen BTC history")
     else:
@@ -530,27 +648,6 @@ def main() -> int:
         if args.phase == "publish-status":
             publication_status = current_status
             publication_batch = current_batch
-        else:
-            processed = 0
-        last_progress_at = 0.0
-        last_phase = ""
-        active_period = ""
-
-        def progress(phase: str, current: int, total: int | None) -> None:
-            nonlocal last_progress_at, last_phase
-            now = time.monotonic()
-            if phase == last_phase and now - last_progress_at < 2.0:
-                return
-            last_phase = phase
-            last_progress_at = now
-            _emit(
-                "history_progress",
-                phase=phase,
-                period=active_period,
-                current=int(current),
-                total=None if total is None else int(total),
-            )
-
         if args.phase == "run":
             selected_days, planned_bytes = _select_ingestion_batch(
                 selected_days,
@@ -565,15 +662,16 @@ def main() -> int:
                 planned_compressed_bytes=planned_bytes,
                 selected_days=len(selected_days),
             )
+            indices = {day.period: index for index, day in enumerate(contract.days)}
             for day in selected_days:
-                active_period = day.period
-                inventory_index = contract.days.index(day)
+                inventory_index = indices[day.period]
                 result = store.ingest_day(
                     day,
                     inventory_sha256=contract.inventory_sha256,
                     timeout_seconds=args.timeout_seconds,
-                    progress=progress,
+                    progress=_HistoryProgress(day.period),
                 )
+                _validate_history_day_result(result, day, contract.inventory_sha256)
                 if result.status == "skipped":
                     continue
                 processed += 1

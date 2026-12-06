@@ -811,3 +811,121 @@ def test_native_status_rejects_coercion_timestamps_and_reconciles_complete_batch
         assert artifact["completed_days"] == 0 and artifact["latest_batch"] == []
     finally:
         database.unlink(missing_ok=True)
+
+
+def test_history_native_batch_rejects_non_native_limits_and_day_populations():
+    options = dict(
+        completed_periods=frozenset(), maximum_days=0, maximum_compressed_bytes=0
+    )
+    day = _day("2026-02-12", 10)
+    for change in (
+        {"maximum_days": True},
+        {"maximum_days": 1.0},
+        {"maximum_compressed_bytes": -1},
+        {"completed_periods": []},
+        {"completed_periods": frozenset({"wrong"})},
+    ):
+        with pytest.raises(ValueError):
+            _select_ingestion_batch((day,), **(options | change))
+    for days in ([day], (day, day), (_day("2026-02-12", 1.0),), (object(),)):
+        with pytest.raises(ValueError):
+            _select_ingestion_batch(days, **options)
+    with pytest.raises(ValueError, match="planned compressed bytes"):
+        _select_ingestion_batch(
+            (_day("2026-02-12", 2**63 - 1), _day("2026-02-13", 1)),
+            **options,
+        )
+
+
+def test_history_native_runtime_and_progress_preserve_first_completed_and_retry(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+    from tools import ingest_polymarket_btc_history as runner
+
+    options = dict(
+        phase="run",
+        maximum_days=0,
+        maximum_compressed_bytes=0,
+        period="",
+        timeout_seconds=10,
+        threads=1,
+        memory_limit="4GB",
+    )
+    runner._validate_runtime(SimpleNamespace(**options))
+    for change in (
+        {"phase": "bad"},
+        {"maximum_days": True},
+        {"period": 20260212},
+        {"period": "2026-02-12", "maximum_days": 1},
+        {"period": "bad"},
+        {"timeout_seconds": float("nan")},
+        {"threads": 1.5},
+        {"memory_limit": 4},
+    ):
+        with pytest.raises(ValueError):
+            runner._validate_runtime(SimpleNamespace(**(options | change)))
+    observed = []
+    monkeypatch.setattr(runner, "time", SimpleNamespace(monotonic=lambda: 0.0))
+    monkeypatch.setattr(
+        runner, "_emit", lambda event, **fields: observed.append((event, fields))
+    )
+    progress = runner._HistoryProgress("2026-02-12")
+    progress("download", 0, 10)
+    progress("download", 1, 10)
+    progress("download", 10, 10)
+    assert [item[1]["current"] for item in observed] == [0, 10]
+    for values in ((1, 1, 2), ("download", 1.0, 2), ("download", 3, 2)):
+        with pytest.raises(ValueError):
+            progress(*values)
+
+    def reject(*args, **kwargs):
+        raise OSError("synthetic progress failure")
+
+    monkeypatch.setattr(runner, "_emit", reject)
+    with pytest.raises(OSError):
+        progress("checksum", 0, 10)
+    monkeypatch.setattr(
+        runner, "_emit", lambda event, **fields: observed.append((event, fields))
+    )
+    progress("checksum", 0, 10)
+    assert observed[-1][1]["phase"] == "checksum"
+
+
+def test_history_native_runtime_admits_exact_day_result():
+    from dataclasses import replace
+    from simple_ai_trading.spot_perpetual_corpus import FlowDayIngestResult
+    from tools import ingest_polymarket_btc_history as runner
+
+    day = _day("2026-02-12", 10)
+    result = FlowDayIngestResult(
+        day.contract_sha256("a" * 64),
+        day.period,
+        "complete",
+        2,
+        86400,
+        10,
+        20,
+        "b" * 64,
+    )
+    runner._validate_history_day_result(result, day, "a" * 64)
+
+    class CoerciveText(str):
+        pass
+
+    with pytest.raises(ValueError):
+        runner._validate_history_day_result(
+            replace(result, status=CoerciveText("complete")), day, "a" * 64
+        )
+    for change in (
+        {"day_id": "c" * 64},
+        {"source_count": 2.0},
+        {"status": "other"},
+        {"compressed_bytes": True},
+        {"uncompressed_bytes": 0},
+        {"combined_flow_sha256": "B" * 64},
+    ):
+        with pytest.raises(ValueError):
+            runner._validate_history_day_result(
+                replace(result, **change), day, "a" * 64
+            )

@@ -80,6 +80,12 @@ def test_history_paths_reject_canonical_rehashed_inventory_before_database(monke
         inventory=runner.DEFAULT_INVENTORY,
         database=runner.DEFAULT_DATABASE,
         cache_root=runner.DEFAULT_CACHE,
+        maximum_days=0,
+        maximum_compressed_bytes=0,
+        period="",
+        timeout_seconds=10,
+        threads=1,
+        memory_limit="4GB",
     )
     monkeypatch.setattr(runner, "_arguments", lambda: args)
     monkeypatch.setattr(
@@ -167,6 +173,89 @@ def test_certified_status_reconciles_generated_manifest_and_exact_fact_populatio
         )
         with pytest.raises(ValueError, match="retained fact fingerprint"):
             runner._status_snapshot(store, contract, verify_fingerprints=True)
+
+
+def test_history_native_runtime_stubbed_run_checks_exact_results_and_publication(
+    monkeypatch, tmp_path
+):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from simple_ai_trading.spot_perpetual_corpus import FlowDayIngestResult
+    from simple_ai_trading.polymarket_btc_history import (
+        load_polymarket_btc_history_contract,
+    )
+    from test_polymarket_btc_history import _generated_history_inventory
+    import json
+
+    runner = _tool()
+    inventory = tmp_path / "inventory.json"
+    inventory.write_text(json.dumps(_generated_history_inventory()))
+    contract = load_polymarket_btc_history_contract(inventory)
+    args = SimpleNamespace(
+        phase="run",
+        inventory=runner.ROOT / "data/generated-inventory.json",
+        database=runner.ROOT / "data/generated-history.duckdb",
+        cache_root=runner.ROOT / "data/generated-cache",
+        status_output=runner.ROOT / "data/generated-status.json",
+        maximum_days=0,
+        maximum_compressed_bytes=0,
+        period="",
+        timeout_seconds=10,
+        memory_limit="4GB",
+        threads=1,
+    )
+    monkeypatch.setattr(runner, "_arguments", lambda: args)
+    monkeypatch.setattr(
+        runner, "load_polymarket_btc_history_contract", lambda path: contract
+    )
+    events = []
+    completed = []
+    receipts = []
+
+    class Store:
+        def ingest_day(self, day, *, inventory_sha256, timeout_seconds, progress):
+            assert (
+                timeout_seconds == 10 and inventory_sha256 == contract.inventory_sha256
+            )
+            progress("synthetic", 1, 1)
+            completed.append(day.period)
+            return FlowDayIngestResult(
+                day.contract_sha256(inventory_sha256),
+                day.period,
+                "complete",
+                2,
+                86400,
+                day.compressed_bytes,
+                day.compressed_bytes * 2,
+                "a" * 64,
+            )
+
+    def snapshot(store, supplied, *, verify_fingerprints):
+        assert supplied is contract
+        assert verify_fingerprints is bool(completed)
+        return {"completed_days": len(completed)}, frozenset(completed), ()
+
+    monkeypatch.setattr(
+        runner, "SpotPerpetualCorpusStore", lambda *args, **kwargs: nullcontext(Store())
+    )
+    monkeypatch.setattr(runner, "_status_snapshot", snapshot)
+    monkeypatch.setattr(
+        runner, "_emit", lambda event, **fields: events.append((event, fields))
+    )
+    monkeypatch.setattr(
+        runner,
+        "_status_artifact",
+        lambda **kwargs: {"artifact_sha256": "b" * 64, "completed_days": 2},
+    )
+    monkeypatch.setattr(
+        runner, "_write_status_artifact", lambda *args: receipts.append(args)
+    )
+    assert runner.main() == 0
+    assert completed == [day.period for day in contract.days]
+    assert [
+        data["day_index"] for event, data in events if event == "history_day_complete"
+    ] == [0, 1]
+    assert len(receipts) == 1
 
 
 def test_history_paths_run_preflights_portable_roles_before_source(monkeypatch):
