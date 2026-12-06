@@ -1090,6 +1090,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind persisted price discovery evaluation to its ordered prediction run identity.** Share registered prediction-run fingerprint serialization with report validation. Cross-bind retained ordered prediction block identities, source, backend, implementation and authority declarations to the run fingerprint. This verifies report consistency, not raw prediction contents. The complete generated model run and evaluation reports evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
 
+**Admit exact depth descriptor sources and reject nonfinite aggregate bands.** Require exact finite native real numerical vectors and reject coercive or lossy scalar populations before descriptor orientation. Admit aggregate cumulative depth and notional arithmetic before ratios and logarithms, preserving ordinary generated values. The generated descriptor orientation, CPU model and gate evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

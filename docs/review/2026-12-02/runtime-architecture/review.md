@@ -12665,3 +12665,24 @@ All 6 changed executable application lines had coverage, and all
 | Source distribution | `827ebfc91574a345eb23272893f670f342c7ea77781ac537495e23e531ea974e` |
 | Wheel built from source distribution | `24969f1eb1c8d37270ccc53a587d7894f6390aef154bb4a46b1b2f32540b5dbd` |
 | Synthetic software-only parity receipt | `8df700cf41a5fa538b4bc9cca720ca056326943fe1195a78fff701c0c7c66f35` |
+
+## Admit exact depth descriptor sources and reject nonfinite aggregate bands
+
+Require exact finite native real numerical vectors and reject coercive or lossy scalar populations before descriptor orientation. Admit aggregate cumulative depth and notional arithmetic before ratios and logarithms, preserving ordinary generated values. The generated descriptor orientation, CPU model and gate evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+
+The prior source failed 6 of 6 selected regressions. Source passed
+all 760 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 393 supported cases without failures, skips or errors.
+All 8 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `1aa2f5a67c76cede4f2c7ccff3d40b2b78cec1473ee23e164562dffe96c9e29d` |
+| Locked base JUnit | `598de1c55f37dcb14e1b4ded87673b266a8c0508e850a0108af8f47684a2ece8` |
+| Installed base wheel JUnit | `56dd8df00e3e84d7e192de46b2e446f37b68d7dc1d06cbfddc7eb476d11f3262` |
+| Prior-source regression JUnit | `ef142b26dbd8f7a85c72b5c6aa5c36730d87383d0fde74058f7ddbada32160b8` |
+| Source distribution | `4f6cfce525a76d9fe96b67f6f34265b445d39f90d15055abf3a2c7b7a9d9c960` |
+| Wheel built from source distribution | `b2181d5d8e47dff3638bedd14b50263ee0885d374f88891887ee492a5f81477b` |
+| Synthetic software-only parity receipt | `be940e75ab842d2be0b2e19090daa1f1a4ec568b38db6f3b0c0f927eb1d34f73` |

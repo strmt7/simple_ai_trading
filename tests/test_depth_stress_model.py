@@ -406,3 +406,37 @@ def test_depth_stress_artifact_and_prediction_native_admission(monkeypatch):
     ):
         with pytest.raises(ValueError, match="prediction matrix"):
             predict_depth_stress_challenger(artifact, values)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        ["10"],
+        [True],
+        np.asarray([10], dtype=object),
+        np.ma.array([10.0], mask=[True]),
+        [2**60 + 1],
+    ],
+)
+def test_depth_descriptor_source_rejects_coercive_or_lossy_population(value):
+    with pytest.raises(ValueError, match="source arrays"):
+        orient_depth_stress_descriptors(
+            bid_near_depth=value,
+            ask_near_depth=[10.0],
+            bid_near_notional=[10.0],
+            ask_near_notional=[10.0],
+            bid_far_notional=[100.0],
+            ask_far_notional=[100.0],
+        )
+
+
+def test_depth_descriptor_source_rejects_nonfinite_cumulative_depth():
+    with pytest.raises(ValueError, match="cumulative source sums"):
+        orient_depth_stress_descriptors(
+            bid_near_depth=[1e308],
+            ask_near_depth=[1e308],
+            bid_near_notional=[10.0],
+            ask_near_notional=[10.0],
+            bid_far_notional=[100.0],
+            ask_far_notional=[100.0],
+        )

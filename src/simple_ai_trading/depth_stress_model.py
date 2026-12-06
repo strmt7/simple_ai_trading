@@ -14,6 +14,7 @@ import numpy as np
 
 from .json_contract import canonical_json_text
 from .array_contract import (
+    _exact_float64_population,
     _finite_native_float64_number,
     _native_nonnegative_integer_population as _integer_sequence,
     _real_numeric_array,
@@ -277,8 +278,9 @@ def orient_depth_stress_descriptors(
         ValueError: Arrays, cumulative bands or computed descriptors are invalid.
     """
 
+    label = "depth-stress source arrays are invalid"
     arrays = tuple(
-        np.asarray(values, dtype=np.float64)
+        _exact_float64_population(values, label)
         for values in (
             bid_near_depth,
             ask_near_depth,
@@ -289,17 +291,21 @@ def orient_depth_stress_descriptors(
         )
     )
     if (
-        any(values.ndim != 1 for values in arrays)
-        or len({len(values) for values in arrays}) != 1
+        len({len(values) for values in arrays}) != 1
         or not len(arrays[0])
-        or not all(np.all(np.isfinite(values)) for values in arrays)
         or any(np.any(values < 0.0) for values in arrays)
     ):
-        raise ValueError("depth-stress source arrays are invalid")
+        raise ValueError(label)
     bid_depth, ask_depth, bid_near, ask_near, bid_far, ask_far = arrays
-    near_depth = bid_depth + ask_depth
-    near_notional = bid_near + ask_near
-    far_notional = bid_far + ask_far
+    with np.errstate(over="ignore", invalid="ignore"):
+        near_depth = bid_depth + ask_depth
+        near_notional = bid_near + ask_near
+        far_notional = bid_far + ask_far
+    if not all(
+        np.all(np.isfinite(value))
+        for value in (near_depth, near_notional, far_notional)
+    ):
+        raise ValueError("depth-stress cumulative source sums are non-finite")
     if (
         np.any(near_depth <= 0.0)
         or np.any(near_notional <= 0.0)

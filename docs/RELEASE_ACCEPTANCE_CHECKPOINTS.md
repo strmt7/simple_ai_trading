@@ -1022,3 +1022,6 @@ The `f8db1e3b` exact selected CPU checkpoint completed 17,158 cases with
 17,070 passing, 80 skipped, eight original-input failures and zero
 errors. The unchanged failure identity matches the previous source scope.
 [Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-price-discovery-statistical-and-depth-screen-contracts)
+
+**Admit exact depth descriptor sources and reject nonfinite aggregate bands.** Require exact finite native real numerical vectors and reject coercive or lossy scalar populations before descriptor orientation. Admit aggregate cumulative depth and notional arithmetic before ratios and logarithms, preserving ordinary generated values. The generated descriptor orientation, CPU model and gate evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-exact-depth-descriptor-sources-and-reject-nonfinite-aggregate-bands)
