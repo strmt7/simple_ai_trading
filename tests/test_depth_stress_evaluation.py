@@ -95,8 +95,15 @@ def _gate_report(*, symbol: str, improvement: float, p_value: float) -> dict[str
                         "horizon_seconds": horizon,
                         "baseline": baseline,
                         "metric": metric,
-                        "relative_improvement": improvement,
+                        "rows": 120,
+                        "blocks": 12,
+                        "baseline_mean_loss": 1.0,
+                        "challenger_mean_loss": 1.0 - improvement,
+                        "mean_loss_difference": (1.0 - improvement) - 1.0,
+                        "relative_improvement": 1.0 - (1.0 - improvement),
                         "one_sided_p_value": p_value,
+                        "permutation_draws": 999,
+                        "seed": 17,
                     }
                 )
     return {
@@ -120,7 +127,10 @@ def test_gate_requires_every_fdr_adjusted_comparison() -> None:
         _gate_report(symbol=symbol, improvement=0.01, p_value=0.001)
         for symbol in ("BTCUSDT", "ETHUSDT", "SOLUSDT")
     ]
-    failing_reports[1]["comparisons"][0]["relative_improvement"] = 0.0
+    failed_comparison = failing_reports[1]["comparisons"][0]
+    failed_comparison["baseline_mean_loss"] = failed_comparison["challenger_mean_loss"]
+    failed_comparison["relative_improvement"] = 0.0
+    failed_comparison["mean_loss_difference"] = 0.0
     failing = finalize_depth_stress_gate(failing_reports)
 
     assert passing["passed"] is True
@@ -239,6 +249,40 @@ def test_depth_gate_rejects_incomplete_or_coercive_comparison_identity(change):
 def test_depth_gate_rejects_invalid_native_thresholds_before_reports(controls):
     with pytest.raises(ValueError, match="thresholds"):
         finalize_depth_stress_gate([], **controls)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"rows": 30.0},
+        {"blocks": 9},
+        {"permutation_draws": 99},
+        {"seed": True},
+        {"seed": 18},
+        {"permutation_draws": 1999},
+        {"baseline_mean_loss": 0.0},
+        {"challenger_mean_loss": -1.0},
+        {"mean_loss_difference": 0.0},
+        {"relative_improvement": 0.5},
+        {"one_sided_p_value": 0.0011},
+        {"rows": 121},
+        {
+            "baseline_mean_loss": 2.0,
+            "challenger_mean_loss": 1.0,
+            "mean_loss_difference": -1.0,
+            "relative_improvement": 0.5,
+        },
+    ],
+)
+def test_depth_gate_rejects_inconsistent_retained_comparison_statistics(change):
+    reports = [
+        _gate_report(symbol=symbol, improvement=0.01, p_value=0.001)
+        for symbol in ("BTCUSDT", "ETHUSDT", "SOLUSDT")
+    ]
+    # Change the second baseline of the same horizon/metric.
+    reports[0]["comparisons"][2].update(change)
+    with pytest.raises(ValueError, match="comparison"):
+        finalize_depth_stress_gate(reports)
 
 
 def test_depth_gate_requires_registered_report_population_and_symbol_order():

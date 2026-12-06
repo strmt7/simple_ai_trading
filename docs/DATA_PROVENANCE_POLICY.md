@@ -1098,6 +1098,8 @@ non-finite selected labels and empty eligible populations.
 
 **Require exact ordered depth stress comparison family and native gate controls.** Admit exact thresholds, native symbol identities and complete ordered horizon, baseline and metric populations. Reject duplicate, cross-symbol, coercive or nonfinite comparison evidence before FDR adjustment. The generated exact ordered full comparison family evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
 
+**Recompute retained depth stress comparison arithmetic and population consistency.** Require native row/block counts, resampling controls and exact paired mean, difference, relative improvement and permutation p-value grid. Cross-bind horizon populations and challenger metrics across baselines. This is summary consistency, not raw historical reconstruction. The generated paired statistical gate arithmetic evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

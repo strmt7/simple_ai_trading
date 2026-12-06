@@ -1191,3 +1191,14 @@ generated results and measure allocation as well as runtime.
 
 [NumPy 2.2 reduceat](https://numpy.org/doc/2.2/reference/generated/numpy.ufunc.reduceat.html) ·
 [NumPy 2.2 cumsum](https://numpy.org/doc/2.2/reference/generated/numpy.cumsum.html)
+
+## Exact randomized comparison p-value identities, reviewed 2026-12-06
+
+SciPy's permutation-test documentation explains the conservative randomized
+p-value convention that adds one to the numerator and denominator. Retain
+the original blocked sign-permutation algorithm and verify the reported
+native p-value agrees with that discrete draw-count grid. The report
+validation verifies retained arithmetic and aligned populations, not
+whether the underlying exchange records were independently reconstructed.
+
+[SciPy permutation test](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.permutation_test.html)

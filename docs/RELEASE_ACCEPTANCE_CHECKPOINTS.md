@@ -1034,3 +1034,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Require exact ordered depth stress comparison family and native gate controls.** Admit exact thresholds, native symbol identities and complete ordered horizon, baseline and metric populations. Reject duplicate, cross-symbol, coercive or nonfinite comparison evidence before FDR adjustment. The generated exact ordered full comparison family evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#require-exact-ordered-depth-stress-comparison-family-and-native-gate-controls)
+
+**Recompute retained depth stress comparison arithmetic and population consistency.** Require native row/block counts, resampling controls and exact paired mean, difference, relative improvement and permutation p-value grid. Cross-bind horizon populations and challenger metrics across baselines. This is summary consistency, not raw historical reconstruction. The generated paired statistical gate arithmetic evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#recompute-retained-depth-stress-comparison-arithmetic-and-population-consistency)

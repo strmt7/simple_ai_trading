@@ -349,6 +349,59 @@ def evaluate_depth_stress_symbol(
     }
 
 
+def _validated_comparison_statistics(value: Mapping[str, object]) -> tuple[int, int]:
+    """Check retained paired-loss counts, means and permutation identities.
+
+    Args:
+        value: Ordered native comparison report.
+
+    Returns:
+        Row and UTC-day block counts for the admitted comparison.
+
+    Raises:
+        ValueError: Counts, loss arithmetic or permutation evidence differs.
+    """
+    rows, blocks, draws, seed = (
+        value.get(name) for name in ("rows", "blocks", "permutation_draws", "seed")
+    )
+    label = "depth-stress comparison statistics are invalid"
+    if (
+        type(rows) is not int
+        or not 30 <= rows < 2**63
+        or type(blocks) is not int
+        or not 10 <= blocks <= rows
+        or type(draws) is not int
+        or not 100 <= draws <= 1_000_000
+        or type(seed) is not int
+        or not 0 <= seed <= 2**31 - 4
+    ):
+        raise ValueError(label)
+    baseline, challenger, difference, relative, p_value = (
+        value.get(name)
+        for name in (
+            "baseline_mean_loss",
+            "challenger_mean_loss",
+            "mean_loss_difference",
+            "relative_improvement",
+            "one_sided_p_value",
+        )
+    )
+    if (
+        any(
+            not _finite_native_float64_number(number)
+            for number in (baseline, challenger, difference, relative, p_value)
+        )
+        or baseline <= 0.0
+        or challenger < 0.0
+        or difference != challenger - baseline
+        or relative != (baseline - challenger) / baseline
+        or not 0.0 < p_value <= 1.0
+        or p_value != round(p_value * (draws + 1)) / (draws + 1)
+    ):
+        raise ValueError(label)
+    return rows, blocks
+
+
 def finalize_depth_stress_gate(
     symbol_reports: Sequence[Mapping[str, object]],
     *,
@@ -373,6 +426,7 @@ def finalize_depth_stress_gate(
         raise ValueError("depth-stress gate requires the frozen three-symbol panel")
     comparisons: list[dict[str, object]] = []
     symbols: list[str] = []
+    resampling: tuple[int, int] | None = None
     for symbol, report in zip(DEPTH_STRESS_EVALUATION_SYMBOLS, reports, strict=True):
         if (
             not isinstance(report, Mapping)
@@ -393,6 +447,8 @@ def finalize_depth_stress_gate(
         )
         if len(report["comparisons"]) != len(expected):
             raise ValueError("depth-stress comparison family is incomplete")
+        population_by_horizon = {}
+        challenger_by_metric = {}
         for value, key in zip(report["comparisons"], expected, strict=True):
             if not isinstance(value, Mapping) or any(
                 type(value.get(field)) is not type(item) or value[field] != item
@@ -403,13 +459,21 @@ def finalize_depth_stress_gate(
                 )
             ):
                 raise ValueError("depth-stress comparison identity differs")
+            population = _validated_comparison_statistics(value)
+            identity = value["permutation_draws"], value["seed"]
+            if resampling is None:
+                resampling = identity
+            elif resampling != identity:
+                raise ValueError("depth-stress comparison resampling controls differ")
+            horizon, metric = key[1], key[-1]
             if (
-                not _finite_native_float64_number(value.get("one_sided_p_value"))
-                or not 0.0 < value["one_sided_p_value"] <= 1.0
-                or not _finite_native_float64_number(value.get("relative_improvement"))
-                or value["relative_improvement"] > 1.0
+                population_by_horizon.setdefault(horizon, population) != population
+                or challenger_by_metric.setdefault(
+                    (horizon, metric), value["challenger_mean_loss"]
+                )
+                != value["challenger_mean_loss"]
             ):
-                raise ValueError("depth-stress comparison statistics are invalid")
+                raise ValueError("depth-stress paired comparison populations differ")
             comparisons.append(dict(value))
     q_values = benjamini_hochberg_q_values(
         [value["one_sided_p_value"] for value in comparisons]
