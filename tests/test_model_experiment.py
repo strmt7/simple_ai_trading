@@ -586,3 +586,62 @@ def test_experiment_stage_rejects_nonfinite_derived_window_metrics(failure):
         records = [WindowPerformance(**(first.__dict__ | {"calendar_days": 1e-309}))]
     with pytest.raises(ValueError, match="finite"):
         apply_successive_halving_stage(_stage(), design.candidates, records)
+
+
+@pytest.mark.parametrize("unit", [True, "0.5", float("nan"), float("inf"), 10**400])
+def test_experiment_domain_decode_requires_native_finite_unit(unit):
+    for domain in (
+        FloatDomain("float", 0.0, 1.0),
+        IntegerDomain("integer", 0, 3),
+        ChoiceDomain("choice", ("a", "b")),
+    ):
+        with pytest.raises(ValueError, match="finite native"):
+            domain.decode(unit)
+
+
+def test_experiment_domain_decode_retains_finite_extreme_interpolation():
+    linear = FloatDomain("linear", -1e308, 1e308)
+    assert linear.decode(0.5) == 0.0
+    assert linear.decode(0.0) == -1e308
+    assert linear.accepts(linear.decode(1.0))
+
+    log = FloatDomain("log", 1e-300, 1e300, scale="log")
+    assert log.decode(0.5) == pytest.approx(1.0)
+    assert log.accepts(log.decode(0.0))
+    assert log.accepts(log.decode(1.0))
+
+    wide = IntegerDomain("wide", -(10**400), 10**400)
+    assert wide.decode(0.5) == 0
+    assert wide.decode(0.0) == wide.lower
+    assert wide.accepts(wide.decode(1.0))
+
+    with pytest.raises(ValueError, match="positive and finite"):
+        IntegerDomain("log", 1, 10**400, scale="log")
+
+
+def test_experiment_float_domain_rejects_absent_representable_sample():
+    lower = 2**54 + 1
+    upper = lower + 1
+    with pytest.raises(ValueError, match="representable sampled value"):
+        FloatDomain("no-float", lower, upper).decode(0.5)
+    assert FloatDomain("near-float", lower, lower + 3).decode(0.0) == float(lower + 3)
+    assert FloatDomain("near-float", 2**54, 2**54 + 1).decode(1.0) == float(2**54)
+
+
+def test_experiment_domain_handles_rounded_log_upper_and_wide_integer_endpoint():
+    import sys
+
+    domain = FloatDomain("upper-log", 1e233, sys.float_info.max, scale="log")
+    assert domain.accepts(domain.decode(1.0))
+    assert FloatDomain("rounded-upper", 2**54, 2**54 + 3).decode(1.0) == float(2**54)
+
+
+def test_experiment_domain_linear_integer_grid_retains_exact_endpoints():
+    domain = IntegerDomain("linear", 1, 4)
+    assert [domain.decode(unit) for unit in (-1.0, 0.25, 0.5, 1.0, 2.0)] == [
+        1,
+        2,
+        3,
+        4,
+        4,
+    ]

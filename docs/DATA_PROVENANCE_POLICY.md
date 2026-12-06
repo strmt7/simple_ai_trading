@@ -1048,6 +1048,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit finite native experiment stage gates and window metrics.** Require registered non-terminal stage and window records, native verification fields, finite metrics, bounded native counts, exact candidate digest and nonnegative cumulative trial burden. Reject nonfinite aggregate or derived metrics before deterministic ranking; retain the deliberate no-loss factor sentinel. Use a set for survivor membership without changing order or ranking identity. The ordinary generated research stage decision evidence retains exact identity d4d1b8a838ffdcb293346c18d8291b8993c089f927a84ade92a185fcc3ba6688.
 
+**Decode native experiment sample coordinates without overflow.** Validate finite native sample coordinates before deterministic clamping. Preserve ordinary linear and logarithmic interpolation while using bounded endpoint weighting for extreme finite float ranges, separate logarithmic endpoint differences for overflowing ratios, and exact integer ratios for otherwise unrepresentable integer grids. Reject domains with no representable floating sample. Preserve ordinary generated design identity. The ordinary generated experiment sampling evidence retains exact identity 9d9772cc3203764cbd051effa49aef1d15fcd272ec322f1f89a94d64e9f08390.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

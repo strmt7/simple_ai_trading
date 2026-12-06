@@ -52,6 +52,45 @@ def _choice_contains(choices: Sequence[Scalar], value: object) -> bool:
     )
 
 
+def _native_unit_coordinate(unit: float) -> float:
+    """Admit a finite native sample coordinate before clamping.
+
+    Args:
+        unit: Requested deterministic unit coordinate.
+
+    Returns:
+        Coordinate clamped to the half-open registered sampling interval.
+
+    Raises:
+        ValueError: Coordinate is coercive or outside finite binary64 bounds.
+    """
+    if not _finite_native_float64_number(unit):
+        raise ValueError("domain unit coordinate must be a finite native number")
+    return min(math.nextafter(1.0, 0.0), max(0.0, float(unit)))
+
+
+def _log_interpolated_value(lower: float, upper: float, unit: float) -> float:
+    """Interpolate admitted positive finite bounds without ratio overflow.
+
+    Args:
+        lower: Positive finite lower domain bound.
+        upper: Greater positive finite upper domain bound.
+        unit: Admitted clamped sampling coordinate.
+
+    Returns:
+        Interpolated finite floating value, bounded by the endpoints.
+    """
+    start = math.log(lower)
+    ratio = upper / lower
+    span = math.log(ratio) if math.isfinite(ratio) else math.log(upper) - start
+    exponent = start + unit * span
+    try:
+        result = math.exp(exponent)
+    except OverflowError:
+        result = float(upper)
+    return min(float(upper), max(float(lower), result))
+
+
 @dataclass(frozen=True)
 class FloatDomain:
     name: str
@@ -81,11 +120,29 @@ class FloatDomain:
 
         Returns:
             Linearly or logarithmically interpolated floating parameter value.
+
+        Raises:
+            ValueError: Coordinate is invalid or no representable value lies in the domain.
         """
-        value = min(math.nextafter(1.0, 0.0), max(0.0, float(unit)))
+        value = _native_unit_coordinate(unit)
         if self.scale == "log":
-            return math.exp(math.log(self.lower) + value * math.log(self.upper / self.lower))
-        return self.lower + value * (self.upper - self.lower)
+            result = _log_interpolated_value(self.lower, self.upper, value)
+        else:
+            width = self.upper - self.lower
+            if _finite_native_float64_number(width):
+                result = self.lower + value * width
+            else:
+                result = (1.0 - value) * self.lower + value * self.upper
+            result = min(float(self.upper), max(float(self.lower), result))
+        if result < self.lower:
+            result = math.nextafter(result, math.inf)
+        elif result > self.upper:
+            result = math.nextafter(result, -math.inf)
+        if not self.accepts(result):
+            raise ValueError(
+                "floating parameter domain has no representable sampled value"
+            )
+        return result
 
     def accepts(self, value: Scalar) -> bool:
         """Evaluate membership in the finite continuous parameter domain.
@@ -117,8 +174,12 @@ class IntegerDomain:
             raise ValueError(f"{self.name} lower bound must be below its upper bound")
         if type(self.scale) is not str or self.scale not in {"linear", "log"}:
             raise ValueError(f"{self.name} scale must be linear or log")
-        if self.scale == "log" and self.lower <= 0:
-            raise ValueError(f"{self.name} log-scale bounds must be positive")
+        if self.scale == "log" and (
+            self.lower <= 0 or not _finite_native_float64_number(self.upper)
+        ):
+            raise ValueError(
+                f"{self.name} log-scale bounds must be positive and finite"
+            )
 
     def decode(self, unit: float) -> int:
         """Map a clamped unit coordinate into a discrete integer domain.
@@ -128,16 +189,23 @@ class IntegerDomain:
 
         Returns:
             Bounded integer from the linear grid or rounded logarithmic grid.
+
+        Raises:
+            ValueError: Coordinate is not a finite native number.
         """
-        value = min(math.nextafter(1.0, 0.0), max(0.0, float(unit)))
+        value = _native_unit_coordinate(unit)
         if self.scale == "log":
-            continuous = math.exp(
-                math.log(float(self.lower))
-                + value * math.log(float(self.upper) / float(self.lower))
+            continuous = _log_interpolated_value(
+                float(self.lower), float(self.upper), value
             )
             return min(self.upper, max(self.lower, int(round(continuous))))
         width = self.upper - self.lower + 1
-        return min(self.upper, self.lower + int(value * width))
+        if _finite_native_float64_number(width):
+            offset = int(value * width)
+        else:
+            numerator, denominator = value.as_integer_ratio()
+            offset = numerator * width // denominator
+        return min(self.upper, self.lower + offset)
 
     def accepts(self, value: Scalar) -> bool:
         """Evaluate membership in the inclusive discrete domain.
@@ -175,8 +243,11 @@ class ChoiceDomain:
 
         Returns:
             Registered scalar choice in the corresponding equal-width stratum.
+
+        Raises:
+            ValueError: Coordinate is not a finite native number.
         """
-        value = min(math.nextafter(1.0, 0.0), max(0.0, float(unit)))
+        value = _native_unit_coordinate(unit)
         return self.choices[min(len(self.choices) - 1, int(value * len(self.choices)))]
 
     def accepts(self, value: Scalar) -> bool:
