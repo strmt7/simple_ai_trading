@@ -2408,3 +2408,86 @@ def test_native_listing_dataclass_and_mapping_retain_identical_snapshot(tmp_path
             symbol="BTCUSDT", data_type="trades", items=[item], full_history=True
         )
     assert first == second
+
+
+def test_reuse_exact_version_is_read_only_and_does_not_promote_missing_source_metadata(
+    tmp_path,
+):
+    path = tmp_path / "generated.duckdb"
+    period = "2026-07-09"
+    item = dict(
+        _generated_native_listing(period), checksum_last_modified=f"{period}T00:00:00Z"
+    )
+    with MicrostructureWarehouse(path, threads=1, memory_limit="256MB") as warehouse:
+        _insert_certified_manifest(
+            warehouse,
+            symbol="BTCUSDT",
+            data_type="trades",
+            period=period,
+            size_bytes=item["size_bytes"],
+            hash_character="a",
+        )
+    before = path.stat().st_mtime_ns
+    with MicrostructureWarehouse(
+        path, threads=1, memory_limit="256MB", read_only=True
+    ) as warehouse:
+        reused = warehouse.reusable_official_archives(
+            symbol="BTCUSDT", data_type="trades", items=[item]
+        )
+        assert reused[period].status == "skipped_verified_unchanged"
+    assert path.stat().st_mtime_ns == before
+    with MicrostructureWarehouse(path, threads=1, memory_limit="256MB") as warehouse:
+        warehouse.connect().execute(
+            "UPDATE archive_manifest SET official_etag = '', checksum_object_size_bytes = 0"
+        )
+        assert (
+            warehouse.reusable_official_archives(
+                symbol="BTCUSDT", data_type="trades", items=[item]
+            )
+            == {}
+        )
+        assert warehouse.connect().execute(
+            "SELECT official_etag,checksum_object_size_bytes FROM archive_manifest"
+        ).fetchone() == ("", 0)
+
+
+def test_reuse_exact_version_rejects_ambiguous_current_and_noncanonical_source_hash(
+    tmp_path,
+):
+    period = "2026-07-09"
+    item = dict(
+        _generated_native_listing(period), checksum_last_modified=f"{period}T00:00:00Z"
+    )
+    with MicrostructureWarehouse(
+        tmp_path / "generated.duckdb", threads=1, memory_limit="256MB"
+    ) as warehouse:
+        _insert_certified_manifest(
+            warehouse,
+            symbol="BTCUSDT",
+            data_type="trades",
+            period=period,
+            size_bytes=item["size_bytes"],
+            hash_character="a",
+        )
+        conn = warehouse.connect()
+        conn.execute(
+            "UPDATE archive_manifest SET source_sha256 = upper(source_sha256), expected_sha256 = upper(expected_sha256)"
+        )
+        assert (
+            warehouse.reusable_official_archives(
+                symbol="BTCUSDT", data_type="trades", items=[item]
+            )
+            == {}
+        )
+        conn.execute(
+            "UPDATE archive_manifest SET source_sha256 = lower(source_sha256), expected_sha256 = lower(expected_sha256)"
+        )
+        conn.execute(
+            "INSERT INTO archive_manifest SELECT * REPLACE ('generated-second' AS archive_id) FROM archive_manifest"
+        )
+        assert (
+            warehouse.reusable_official_archives(
+                symbol="BTCUSDT", data_type="trades", items=[item]
+            )
+            == {}
+        )

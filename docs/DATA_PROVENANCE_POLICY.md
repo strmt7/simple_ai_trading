@@ -1250,6 +1250,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit all native tick listing metadata before warehouse work.** Share complete native listing admission across inventory recording and reusable archive selection. Reject coercive sizes, invalid canonical URLs or dates, malformed timestamps, duplicate days and nonnative scope before retained warehouse work. Preserve exact ordinary listing identity. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 13f655a3ff68963c89722d248e3ff797bb5d205fe78d0bee915e03ab7a56ef12.
 
+**Require exact immutable version metadata for read-only tick archive reuse.** Reuse only native exact persisted checksum and ZIP object-version fields, canonical lowercase source hashes and a unique current manifest. Remove implicit legacy metadata promotion and all writes from the reuse path. Preserve the retained database on read-only reuse or failed qualification. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity daffd71060aad7a6585a38f953bfb6ff54f054120c3572a9a4d1404ea0dfc729.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -1466,7 +1466,8 @@ class MicrostructureWarehouse:
             or not normalized_checksum_etag
         ):
             return None
-        row = self.connect().execute(
+        conn = self.connect()
+        rows = conn.execute(
             """
             SELECT * FROM archive_manifest
             WHERE symbol = ? AND data_type = ? AND period = ? AND url = ?
@@ -1474,13 +1475,21 @@ class MicrostructureWarehouse:
               AND schema_version = ?
               AND expected_bytes = ? AND compressed_bytes = ?
               AND checksum_status = 'verified'
-              AND length(source_sha256) = 64
-              AND lower(source_sha256) = lower(expected_sha256)
-              AND coalesce(official_etag, '') IN ('', ?)
-              AND coalesce(checksum_object_size_bytes, 0) IN (0, ?)
-              AND coalesce(checksum_last_modified, '') IN ('', ?)
-              AND coalesce(checksum_etag, '') IN ('', ?)
+              AND regexp_full_match(source_sha256, '[0-9a-f]{64}')
+              AND source_sha256 = expected_sha256
+              AND official_etag = ?
+              AND checksum_object_size_bytes = ?
+              AND checksum_last_modified = ?
+              AND checksum_etag = ?
               AND ingested_at_ms >= ?
+              AND NOT EXISTS (
+                  SELECT 1 FROM archive_manifest other
+                  WHERE other.symbol = archive_manifest.symbol
+                    AND other.data_type = archive_manifest.data_type
+                    AND other.period = archive_manifest.period
+                    AND other.status = 'complete' AND other.is_current
+                    AND other.archive_id != archive_manifest.archive_id
+              )
             """,
             [
                 symbol,
@@ -1496,11 +1505,11 @@ class MicrostructureWarehouse:
                 normalized_checksum_etag,
                 max(modified_ms, checksum_modified_ms),
             ],
-        ).fetchone()
-        if row is None:
+        ).fetchall()
+        if len(rows) != 1:
             return None
-        columns = [item[0] for item in self.connect().description]
-        return dict(zip(columns, row, strict=True))
+        columns = [item[0] for item in conn.description]
+        return dict(zip(columns, rows[0], strict=True))
 
     def _physical_archive_stats(
         self,
@@ -1774,10 +1783,7 @@ class MicrostructureWarehouse:
             "2000-01-01",
         )
         output: dict[str, TickArchiveIngestResult] = {}
-        metadata_bindings: list[tuple[str, int, str, str, str]] = []
-        candidates: list[
-            tuple[str, str, int, str, str, Mapping[str, object]]
-        ] = []
+        candidates: list[tuple[str, Mapping[str, object]]] = []
         normalized_items = _normalize_listing_population(
             items,
             symbol=normalized_symbol,
@@ -1819,23 +1825,14 @@ class MicrostructureWarehouse:
                 and int(manifest.get("out_of_order_rows") or 0) != 0
             ):
                 continue
-            candidates.append(
-                (
-                    normalized_period,
-                    etag,
-                    checksum_size_bytes,
-                    checksum_last_modified,
-                    checksum_etag,
-                    manifest,
-                )
-            )
+            candidates.append((normalized_period, manifest))
         if not candidates:
             return output
 
         physical: dict[str, dict[str, int]] = {}
         if len(candidates) <= 16:
             for candidate in candidates:
-                archive_id = str(candidate[5].get("archive_id") or "")
+                archive_id = str(candidate[1].get("archive_id") or "")
                 physical.update(
                     self._physical_archive_stats(
                         symbol=normalized_symbol,
@@ -1849,49 +1846,14 @@ class MicrostructureWarehouse:
                 data_type=normalized_type,
             )
 
-        for (
-            normalized_period,
-            etag,
-            checksum_size_bytes,
-            checksum_last_modified,
-            checksum_etag,
-            manifest,
-        ) in candidates:
+        for normalized_period, manifest in candidates:
             stats = physical.get(str(manifest.get("archive_id") or ""), {})
             if not self._manifest_matches_physical_rows(normalized_type, manifest, stats):
                 continue
-            metadata_bindings.append(
-                (
-                    _normalize_s3_etag(etag),
-                    checksum_size_bytes,
-                    checksum_last_modified,
-                    _normalize_s3_etag(checksum_etag),
-                    str(manifest.get("archive_id") or ""),
-                )
-            )
             output[normalized_period] = self._result_from_manifest(
                 manifest,
                 status="skipped_verified_unchanged",
             )
-        if metadata_bindings:
-            lock_path = self.path.with_suffix(self.path.suffix + ".writer.lock")
-            with _exclusive_operation_lock(lock_path):
-                conn = self.connect()
-                conn.execute("BEGIN TRANSACTION")
-                try:
-                    conn.executemany(
-                        """
-                        UPDATE archive_manifest
-                        SET official_etag = ?, checksum_object_size_bytes = ?,
-                            checksum_last_modified = ?, checksum_etag = ?
-                        WHERE archive_id = ? AND status = 'complete' AND is_current
-                        """,
-                        metadata_bindings,
-                    )
-                    conn.execute("COMMIT")
-                except Exception:
-                    conn.execute("ROLLBACK")
-                    raise
         return output
 
     def record_official_archive_inventory(
