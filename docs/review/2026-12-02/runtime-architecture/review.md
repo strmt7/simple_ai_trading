@@ -14171,3 +14171,24 @@ All 6 changed executable source lines had coverage, and all
 | Source distribution | `598e6c9821fff50469c21d5c223124fd850596ca2c8303ddfb8b1e7f7a44cf86` |
 | Wheel built from source distribution | `db7bb5b8f42f16aa121bdc0caa1ece8ac1a09efcfc27a373b046e6515c481adc` |
 | Synthetic software-only parity receipt | `55168fd625b15409bfa46d09e90cfd3f9049a3e11cf03a6540222526c86c4ae7` |
+
+## Centralize native warehouse resource and read-mode controls
+
+Reject coercive or out-of-range memory, thread and read-mode controls before opening storage. Share this native boundary with the spot/perpetual corpus store instead of duplicating resource admission. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 1843b43131808def581a95ec6f8076c35d13445b3c63a45aa40cf53f22d5faab.
+
+The prior source failed 8 of 11 selected regressions. Source passed
+all 1290 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 680 supported cases without failures, skips or errors.
+All 9 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `15cd49e156a4f555bc9c7d2b9d2b24e3e51c693f70fe27bd841b99ed871e873c` |
+| Locked base JUnit | `70ebc748444a14f8017ed52e03ff157156288dcee62fb606cc20aeffcdc27a75` |
+| Installed base wheel JUnit | `7863a133347e37e8508759884c5c0105093279c59bc5f97a24a762008cada60a` |
+| Prior-source regression JUnit | `a54761f5ed8fd21702ec647a570978c871c7eb38d3163119cf6e01997b4ab281` |
+| Source distribution | `136adc6ec961b7d7007d878e62f8a812828314adaa97d9144131e9dcbddcc3de` |
+| Wheel built from source distribution | `f65896edf516c36e143f94d2f540f662a6fc249c7625fa44f02c7c57d356808b` |
+| Synthetic software-only parity receipt | `1ed7c51cc109122c0bb0f8a580511a1507945e259b0d0d90a15ad6a25d023f81` |

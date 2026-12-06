@@ -1263,3 +1263,6 @@ The `c9fd4b54` exact selected CPU checkpoint completed 17,540 cases with
 17,452 passing, 80 skipped, eight original-input failures and zero
 errors. The unchanged failure identity matches the previous source scope.
 [Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-btc-history-inventory-and-certified-ingestion)
+
+**Centralize native warehouse resource and read-mode controls.** Reject coercive or out-of-range memory, thread and read-mode controls before opening storage. Share this native boundary with the spot/perpetual corpus store instead of duplicating resource admission. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 1843b43131808def581a95ec6f8076c35d13445b3c63a45aa40cf53f22d5faab.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#centralize-native-warehouse-resource-and-read-mode-controls)

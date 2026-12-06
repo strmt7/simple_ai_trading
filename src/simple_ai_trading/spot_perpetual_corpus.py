@@ -975,20 +975,10 @@ class SpotPerpetualCorpusStore:
         normalized_symbols = _validated_symbols(symbols)
         if type(research_round) is not int or not 1 <= research_round <= 1_000_000:
             raise ValueError("spot/perpetual corpus research round is invalid")
-        if type(threads) is not int or not 1 <= threads <= 32:
-            raise ValueError(
-                "spot/perpetual corpus threads must be a native integer in 1..32"
-            )
-        if type(read_only) is not bool:
-            raise ValueError("spot/perpetual corpus read_only must be a native boolean")
-        if type(memory_limit) is not str or not re.fullmatch(
-            r"[1-9][0-9]*(?:MB|GB)", memory_limit.strip(), re.IGNORECASE
-        ):
-            raise ValueError("spot/perpetual corpus memory limit is invalid")
         self._warehouse = MicrostructureWarehouse(
             path,
             cache_root=cache_root,
-            memory_limit=memory_limit.strip().upper(),
+            memory_limit=memory_limit,
             threads=threads,
             read_only=read_only,
         )

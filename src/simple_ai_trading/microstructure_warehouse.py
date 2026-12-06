@@ -530,13 +530,21 @@ class MicrostructureWarehouse:
         threads: int = 8,
         read_only: bool = False,
     ) -> None:
-        if not _MEMORY_LIMIT_PATTERN.fullmatch(str(memory_limit).strip()):
-            raise ValueError("memory_limit must be a positive integer followed by MB or GB")
+        if type(memory_limit) is not str or not _MEMORY_LIMIT_PATTERN.fullmatch(
+            memory_limit.strip()
+        ):
+            raise ValueError(
+                "memory_limit must be a native positive integer followed by MB or GB"
+            )
+        if type(threads) is not int or not 1 <= threads <= 32:
+            raise ValueError("warehouse threads must be a native integer in 1..32")
+        if type(read_only) is not bool:
+            raise ValueError("warehouse read_only must be a native boolean")
         self.path = Path(path)
         self.cache_root = Path(cache_root)
-        self.memory_limit = str(memory_limit).upper()
-        self.threads = max(1, min(32, int(threads)))
-        self.read_only = bool(read_only)
+        self.memory_limit = memory_limit.strip().upper()
+        self.threads = threads
+        self.read_only = read_only
         self._conn: duckdb.DuckDBPyConnection | None = None
         self._reconciled = False
 

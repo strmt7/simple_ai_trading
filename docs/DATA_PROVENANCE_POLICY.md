@@ -1220,6 +1220,8 @@ non-finite selected labels and empty eligible populations.
 
 **Keep exact BTC history certification observable with the shared bounded heartbeat.** Reuse the shared bounded synchronous progress heartbeat during potentially long exact source and fact certification without altering completed status evidence or ordinary fast-path events. Test only synthetic status and owned context stubs. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
 
+**Centralize native warehouse resource and read-mode controls.** Reject coercive or out-of-range memory, thread and read-mode controls before opening storage. Share this native boundary with the spot/perpetual corpus store instead of duplicating resource admission. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 1843b43131808def581a95ec6f8076c35d13445b3c63a45aa40cf53f22d5faab.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

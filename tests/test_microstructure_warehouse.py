@@ -1389,3 +1389,44 @@ def test_tick_archive_exact_calendar_boundary_and_maximum_day(tmp_path):
             == "9999-12-31"
         )
         assert certificate["required_data_types"] == ["bookTicker"]
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("memory_limit", 4),
+        ("memory_limit", "0GB"),
+        ("memory_limit", None),
+        ("threads", True),
+        ("threads", 1.5),
+        ("threads", "2"),
+        ("threads", 0),
+        ("threads", 33),
+        ("read_only", "false"),
+        ("read_only", 0),
+    ],
+)
+def test_warehouse_native_controls_fail_before_connection_or_directory(
+    tmp_path, monkeypatch, field, value
+):
+    monkeypatch.setattr(
+        warehouse_module.duckdb,
+        "connect",
+        lambda *args, **kwargs: pytest.fail("opened database"),
+    )
+    with pytest.raises(ValueError):
+        MicrostructureWarehouse(
+            tmp_path / "unopened" / "ticks.duckdb", **{field: value}
+        )
+    assert not list(tmp_path.iterdir())
+
+
+def test_warehouse_native_controls_normalize_memory_and_preserve_exact_read_mode(
+    tmp_path,
+):
+    warehouse = MicrostructureWarehouse(
+        tmp_path / "unused.duckdb", memory_limit=" 4gb ", threads=2, read_only=True
+    )
+    assert warehouse.memory_limit == "4GB"
+    assert warehouse.threads == 2 and warehouse.read_only is True
+    assert not list(tmp_path.iterdir())
