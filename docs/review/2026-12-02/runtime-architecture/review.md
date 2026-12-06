@@ -12874,3 +12874,24 @@ All 5 changed executable application lines had coverage, and all
 | Source distribution | `b57f9e229487efa2125ab382d1dfa4ff43b9d3d1285966bc4f81f65d818b963d` |
 | Wheel built from source distribution | `fb75f3983dbd88942e8f3bfceea8daad21431c6000ef8e5921f06b0cced4fec7` |
 | Synthetic software-only parity receipt | `7028573690514321dc03f526f86ecc7660e2660000ad891731d90df563864218` |
+
+## Stream exact depth stress threshold fit evidence and admit finite derived quantiles
+
+Reuse bounded little-endian payload writing for the original shape-prefixed threshold fingerprint and admit finite quantiles before digesting. Preserve exact training-only generated threshold and model identities. The generated threshold fitting and CPU report evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 812 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 394 supported cases without failures, skips or errors.
+All 6 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d663f72eb60d61f31c5eb9a9117fc103e81560f5eebd9973b264d1cf02dd3092` |
+| Locked base JUnit | `5649eaa691cf0504e00a896ef706954d75f587862750dba45a13c0424af2364e` |
+| Installed base wheel JUnit | `affebae76eaba6657cc0d1bf73f87f5993218bc0d691d217d4cb3ef08c7848ae` |
+| Prior-source regression JUnit | `7b00e9d9452c98662e9df5b527120513ab763434b308eebe792487c7affe9d28` |
+| Source distribution | `db3da3c67dadb834b4084bbbc8caea8428878e835b4682e5dc03f6122e3effdf` |
+| Wheel built from source distribution | `0e06f62040b1c90356cab2a0a6d34aa765fad3649b8b9e003c3b0a2f61fb9af1` |
+| Synthetic software-only parity receipt | `be940e75ab842d2be0b2e19090daa1f1a4ec568b38db6f3b0c0f927eb1d34f73` |

@@ -19,6 +19,8 @@ from .array_contract import (
     _finite_native_float64_number,
     _native_nonnegative_integer_population as _integer_sequence,
     _real_numeric_array,
+    _require_finite_values,
+    _write_little_endian_values,
 )
 from .json_contract import _is_native_sha256 as _is_lowercase_sha256
 from .lightgbm_backend import (
@@ -380,12 +382,15 @@ def fit_depth_stress_thresholds(
         minimum=30,
     )
     selected = np.ascontiguousarray(matrix[indexes], dtype="<f8")
-    thresholds = np.quantile(selected, 2.0 / 3.0, axis=0, method="linear")
+    with np.errstate(over="ignore", invalid="ignore"):
+        thresholds = np.quantile(selected, 2.0 / 3.0, axis=0, method="linear")
+    _require_finite_values(thresholds, "depth-stress derived thresholds are non-finite")
     digest = hashlib.sha256()
     digest.update(b"depth-stress-threshold-fit-v1\x00")
     digest.update(np.asarray(selected.shape, dtype="<i8").tobytes())
-    digest.update(selected.tobytes(order="C"))
-    digest.update(np.ascontiguousarray(thresholds, dtype="<f8").tobytes())
+    target = np.dtype("<f8")
+    _write_little_endian_values(digest, selected, target, normalize_nan=False)
+    _write_little_endian_values(digest, thresholds, target, normalize_nan=False)
     return DepthStressThresholds(
         descriptor_names=DEPTH_STRESS_DESCRIPTOR_NAMES,
         upper_tercile=tuple(float(value) for value in thresholds),

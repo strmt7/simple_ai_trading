@@ -1108,6 +1108,8 @@ non-finite selected labels and empty eligible populations.
 
 **Use exact binary-search spans for chronological depth stress monthly folds.** Use ordered source and eligible month bounds to generate exactly the retained training, tuning and test row indexes without repeatedly scanning complete panel masks. Preserve ordinary CPU model, report and comparison evidence. Generated generated chronological month row index and CPU report evidence retains exact digest dd24a8282e99b7a3533a77d5ce6584313dbb36771c730ab9aff96e0b5babe32e. Three software-only samples per implementation on 1,200,000 generated rows: ordered_spans median 20.329 to 3.835 ms, traced peak 31,202,264 to 20,161,928 bytes.
 
+**Stream exact depth stress threshold fit evidence and admit finite derived quantiles.** Reuse bounded little-endian payload writing for the original shape-prefixed threshold fingerprint and admit finite quantiles before digesting. Preserve exact training-only generated threshold and model identities. The generated threshold fitting and CPU report evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -485,3 +485,41 @@ def test_depth_metrics_admit_multiclass_probabilities_only_once(monkeypatch):
     result = model.depth_stress_metrics([0, 1], probabilities)
     assert result.accuracy == 1.0
     assert calls == [1]
+
+
+def test_depth_threshold_fit_streams_exact_retained_shape_and_payload(monkeypatch):
+    import hashlib
+    from simple_ai_trading import depth_stress_model as model
+    from simple_ai_trading.array_contract import _write_little_endian_values
+
+    descriptors = _descriptors(120)
+    rows = np.arange(90)
+    selected = np.ascontiguousarray(descriptors[rows], dtype="<f8")
+    expected = hashlib.sha256(b"depth-stress-threshold-fit-v1\x00")
+    expected.update(np.asarray(selected.shape, dtype="<i8").tobytes())
+    expected.update(selected.tobytes())
+    expected.update(
+        np.quantile(selected, 2.0 / 3.0, axis=0, method="linear")
+        .astype("<f8")
+        .tobytes()
+    )
+    sizes = []
+
+    def recording(digest, array, target, *, normalize_nan):
+        sizes.append(array.shape)
+        return _write_little_endian_values(
+            digest, array, target, normalize_nan=normalize_nan
+        )
+
+    monkeypatch.setattr(model, "_write_little_endian_values", recording, raising=False)
+    result = model.fit_depth_stress_thresholds(descriptors, rows)
+    assert result.fit_fingerprint == expected.hexdigest()
+    assert sizes == [(90, 3), (3,)]
+
+
+def test_depth_threshold_fit_rejects_nonfinite_derived_quantile(monkeypatch):
+    from simple_ai_trading import depth_stress_model as model
+
+    monkeypatch.setattr(np, "quantile", lambda *args, **kwargs: np.full(3, np.inf))
+    with pytest.raises(ValueError, match="derived thresholds are non-finite"):
+        model.fit_depth_stress_thresholds(_descriptors(), np.arange(90))
