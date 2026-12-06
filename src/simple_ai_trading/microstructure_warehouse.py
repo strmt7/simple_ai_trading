@@ -1544,15 +1544,35 @@ class MicrostructureWarehouse:
         archive_id: str | None = None,
         archive_ids: Sequence[str] | None = None,
     ) -> dict[str, dict[str, int]]:
+        """Read grouped physical evidence for the exact admitted archive scope."""
+        if type(symbol) is not str or not is_supported_major_symbol(symbol):
+            raise ValueError("physical archive symbol is invalid")
+        if type(data_type) is not str or data_type not in SUPPORTED_TICK_ARCHIVES:
+            raise ValueError("physical archive product is invalid")
         if archive_id is not None and archive_ids is not None:
             raise ValueError("archive_id and archive_ids are mutually exclusive")
+        if archive_id is not None and (
+            type(archive_id) is not str
+            or not archive_id
+            or archive_id.strip() != archive_id
+        ):
+            raise ValueError("archive_id must be a non-empty native identifier")
         selected_archive_ids: tuple[str, ...] | None = None
         if archive_ids is not None:
-            selected_archive_ids = tuple(
-                dict.fromkeys(str(value).strip() for value in archive_ids)
-            )
-            if any(not value for value in selected_archive_ids):
-                raise ValueError("archive_ids must contain non-empty identifiers")
+            if (
+                not isinstance(archive_ids, Sequence)
+                or isinstance(archive_ids, (str, bytes, bytearray))
+                or any(
+                    type(value) is not str or not value or value.strip() != value
+                    for value in archive_ids
+                )
+            ):
+                raise ValueError(
+                    "archive_ids must contain non-empty native identifiers"
+                )
+            selected_archive_ids = tuple(archive_ids)
+            if len(set(selected_archive_ids)) != len(selected_archive_ids):
+                raise ValueError("archive_ids must not contain duplicate identifiers")
             if not selected_archive_ids:
                 return {}
         table_contract = {
@@ -1613,9 +1633,8 @@ class MicrostructureWarehouse:
             archive_clause = " AND r.archive_id = ?"
             archive_parameters.append(archive_id)
         elif selected_archive_ids is not None:
-            placeholders = ",".join("?" for _ in selected_archive_ids)
-            archive_clause = f" AND r.archive_id IN ({placeholders})"
-            archive_parameters.extend(selected_archive_ids)
+            archive_clause = " AND r.archive_id IN (SELECT unnest(?::VARCHAR[]))"
+            archive_parameters.append(list(selected_archive_ids))
         else:
             archive_clause = ""
         parameters: list[object] = [symbol, data_type]
@@ -1737,46 +1756,81 @@ class MicrostructureWarehouse:
         manifest: Mapping[str, object],
         physical: Mapping[str, int],
     ) -> bool:
-        first_ms = manifest.get("first_exchange_time_ms")
-        last_ms = manifest.get("last_exchange_time_ms")
-        if first_ms is None or last_ms is None:
+        """Require native complete counters, clocks and physical row evidence."""
+        if data_type not in SUPPORTED_TICK_ARCHIVES:
             return False
+        manifest_fields = (
+            "first_exchange_time_ms",
+            "last_exchange_time_ms",
+            "rows_read",
+            "derived_rows",
+            "invalid_rows",
+            "duplicate_ids",
+            "crossed_books",
+            "out_of_order_rows",
+        )
+        physical_fields = (
+            "raw_rows",
+            "derived_rows",
+            "raw_first_ms",
+            "raw_last_ms",
+            "physical_invalid_rows",
+            "physical_duplicate_ids",
+            "physical_crossed_books",
+            "derived_invalid_groups",
+            "derived_first_ms",
+            "derived_last_ms",
+        )
+        if data_type == "bookTicker":
+            physical_fields += (
+                "auxiliary_rows",
+                "auxiliary_first_ms",
+                "auxiliary_last_ms",
+            )
         if any(
-            int(manifest.get(name) or 0) != 0
-            for name in ("invalid_rows", "duplicate_ids", "crossed_books")
-        ) or (
-            data_type != "bookTicker"
-            and int(manifest.get("out_of_order_rows") or 0) != 0
+            type(manifest.get(name)) is not int or manifest[name] < 0
+            for name in manifest_fields
         ):
             return False
-        first_value = int(first_ms)
-        last_value = int(last_ms)
+        if any(
+            type(physical.get(name)) is not int or physical[name] < 0
+            for name in physical_fields
+        ):
+            return False
+        first_value = manifest["first_exchange_time_ms"]
+        last_value = manifest["last_exchange_time_ms"]
         if (
-            int(physical.get("raw_rows", 0)) != int(manifest.get("rows_read") or 0)
-            or int(physical.get("derived_rows", 0))
-            != int(manifest.get("derived_rows") or 0)
-            or int(physical.get("raw_first_ms", 0)) != first_value
-            or int(physical.get("raw_last_ms", 0)) != last_value
-            or int(physical.get("physical_invalid_rows", 0)) != 0
-            or int(physical.get("physical_duplicate_ids", 0)) != 0
-            or int(physical.get("physical_crossed_books", 0)) != 0
-            or int(physical.get("derived_invalid_groups", 0)) != 0
+            first_value > last_value
+            or manifest["rows_read"] <= 0
+            or manifest["derived_rows"] <= 0
+        ):
+            return False
+        if any(
+            manifest[name] != 0
+            for name in ("invalid_rows", "duplicate_ids", "crossed_books")
+        ) or (data_type != "bookTicker" and manifest["out_of_order_rows"] != 0):
+            return False
+        if (
+            physical["raw_rows"] != manifest["rows_read"]
+            or physical["derived_rows"] != manifest["derived_rows"]
+            or physical["raw_first_ms"] != first_value
+            or physical["raw_last_ms"] != last_value
+            or physical["physical_invalid_rows"] != 0
+            or physical["physical_duplicate_ids"] != 0
+            or physical["physical_crossed_books"] != 0
+            or physical["derived_invalid_groups"] != 0
         ):
             return False
         quantum = 1 if data_type == "bookDepth" else 1_000
         if (
-            int(physical.get("derived_first_ms", 0))
-            != (first_value // quantum) * quantum
-            or int(physical.get("derived_last_ms", 0))
-            != (last_value // quantum) * quantum
+            physical["derived_first_ms"] != (first_value // quantum) * quantum
+            or physical["derived_last_ms"] != (last_value // quantum) * quantum
         ):
             return False
         return data_type != "bookTicker" or (
-            int(physical.get("auxiliary_rows", 0)) > 0
-            and int(physical.get("auxiliary_first_ms", 0))
-            == (first_value // 100) * 100
-            and int(physical.get("auxiliary_last_ms", 0))
-            == (last_value // 100) * 100
+            physical["auxiliary_rows"] > 0
+            and physical["auxiliary_first_ms"] == (first_value // 100) * 100
+            and physical["auxiliary_last_ms"] == (last_value // 100) * 100
         )
 
     def reusable_official_archives(

@@ -2672,3 +2672,112 @@ def test_certificate_native_request_rejects_coercion_and_oversized_selection(
         for selection in ([TextSubclass("trades")], ["trades"] * 36_601):
             with pytest.raises(ValueError, match=field):
                 warehouse.corpus_certificate("BTCUSDT", **{field: selection})
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"symbol": True},
+        {"data_type": "wrong"},
+        {"archive_id": 1},
+        {"archive_id": " "},
+        {"archive_ids": "one"},
+        {"archive_ids": [1]},
+        {"archive_ids": [" one"]},
+        {"archive_ids": ["one", "one"]},
+        {"archive_id": "one", "archive_ids": ["one"]},
+    ],
+)
+def test_native_physical_stats_refuse_ambiguous_scope_before_connection(
+    tmp_path, monkeypatch, changes
+):
+    warehouse = MicrostructureWarehouse(tmp_path / "generated.duckdb")
+    monkeypatch.setattr(
+        warehouse, "connect", lambda: pytest.fail("invalid scope opened database")
+    )
+    options = {"symbol": "BTCUSDT", "data_type": "trades", **changes}
+    with pytest.raises(ValueError):
+        warehouse._physical_archive_stats(**options)
+    assert (
+        warehouse._physical_archive_stats(
+            symbol="BTCUSDT", data_type="trades", archive_ids=[]
+        )
+        == {}
+    )
+
+
+def test_native_physical_stats_require_exact_counters_and_clocks():
+    manifest = {
+        "first_exchange_time_ms": 1001,
+        "last_exchange_time_ms": 2099,
+        "rows_read": 2,
+        "derived_rows": 2,
+        "invalid_rows": 0,
+        "duplicate_ids": 0,
+        "out_of_order_rows": 0,
+        "crossed_books": 0,
+    }
+    physical = {
+        "raw_rows": 2,
+        "derived_rows": 2,
+        "raw_first_ms": 1001,
+        "raw_last_ms": 2099,
+        "physical_invalid_rows": 0,
+        "physical_duplicate_ids": 0,
+        "physical_crossed_books": 0,
+        "derived_invalid_groups": 0,
+        "derived_first_ms": 1000,
+        "derived_last_ms": 2000,
+    }
+    matches = MicrostructureWarehouse._manifest_matches_physical_rows
+    assert matches("trades", manifest, physical)
+    for field, value in manifest.items():
+        for malformed in (str(value), float(value), True, None, -1):
+            assert not matches("trades", {**manifest, field: malformed}, physical)
+    for field, value in physical.items():
+        for malformed in (str(value), float(value), True, None, -1):
+            assert not matches("trades", manifest, {**physical, field: malformed})
+    assert not matches("wrong", manifest, physical)
+    assert not matches("trades", dict(manifest, first_exchange_time_ms=3000), physical)
+    assert not matches("trades", dict(manifest, rows_read=0), physical)
+    assert not matches("trades", dict(manifest, derived_rows=0), physical)
+
+
+def test_native_physical_stats_distinguish_product_clock_quantum_and_quality():
+    manifest = {
+        "first_exchange_time_ms": 1001,
+        "last_exchange_time_ms": 2099,
+        "rows_read": 2,
+        "derived_rows": 2,
+        "invalid_rows": 0,
+        "duplicate_ids": 0,
+        "out_of_order_rows": 1,
+        "crossed_books": 0,
+    }
+    physical = {
+        "raw_rows": 2,
+        "derived_rows": 2,
+        "raw_first_ms": 1001,
+        "raw_last_ms": 2099,
+        "physical_invalid_rows": 0,
+        "physical_duplicate_ids": 0,
+        "physical_crossed_books": 0,
+        "derived_invalid_groups": 0,
+        "derived_first_ms": 1000,
+        "derived_last_ms": 2000,
+        "auxiliary_rows": 2,
+        "auxiliary_first_ms": 1000,
+        "auxiliary_last_ms": 2000,
+    }
+    matches = MicrostructureWarehouse._manifest_matches_physical_rows
+    assert matches("bookTicker", manifest, physical)
+    assert not matches("trades", manifest, physical)
+    assert not matches("bookTicker", dict(manifest, invalid_rows=1), physical)
+    assert not matches("bookTicker", manifest, dict(physical, auxiliary_rows=0))
+    assert not matches("bookTicker", manifest, dict(physical, auxiliary_first_ms=100))
+    assert not matches("bookTicker", manifest, dict(physical, auxiliary_last_ms=100))
+    assert matches(
+        "bookDepth",
+        dict(manifest, out_of_order_rows=0),
+        dict(physical, derived_first_ms=1001, derived_last_ms=2099),
+    )

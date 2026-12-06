@@ -1258,6 +1258,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native bounded certificate selectors before retained source access.** Reject coercive symbol and product selection objects and oversized product lists before connecting. Preserve first-occurrence ordering and existing native string deduplication. Document the compatibility contract. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 5e0ae0463ac1700be79752532624b4ae89e02008be9e9435508d585146dbbcfa.
 
+**Admit exact native physical archive scopes and row evidence.** Require explicit native archive identifiers with no whitespace or duplicates before grouped database work. Use one typed list parameter rather than variable-width SQL placeholders. Require complete nonnegative native counters and clocks, positive raw and derived rows and ordered clock bounds before accepting reuse. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 0fbc9890cfabd1494233790d168a20757df24af494846f2673473a2c4942675e.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
