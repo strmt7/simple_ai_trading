@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 import math
 from pathlib import Path
-from typing import Callable, Mapping
+from typing import Callable, Iterator, Mapping
 
 import numpy as np
 
@@ -218,31 +218,89 @@ def _spearman_rank_correlation_admitted(
 
 
 def _confusion_counts(target: np.ndarray, positive: np.ndarray) -> tuple[int, int, int, int]:
+    """Count the complete binary confusion population with one intersection.
+
+    Args:
+        target: Admitted binary outcomes.
+        positive: Aligned thresholded positive-class decisions.
+
+    Returns:
+        True positive, true negative, false positive and false negative counts.
+    """
     truth = np.asarray(target, dtype=np.float64) == 1.0
     predicted = np.asarray(positive, dtype=bool)
-    return (
-        int(np.count_nonzero(truth & predicted)),
-        int(np.count_nonzero(~truth & ~predicted)),
-        int(np.count_nonzero(~truth & predicted)),
-        int(np.count_nonzero(truth & ~predicted)),
-    )
+    true_positive = int(np.count_nonzero(truth & predicted))
+    false_negative = int(np.count_nonzero(truth)) - true_positive
+    false_positive = int(np.count_nonzero(predicted)) - true_positive
+    true_negative = len(truth) - true_positive - false_negative - false_positive
+    return true_positive, true_negative, false_positive, false_negative
 
 
-def _balanced_accuracy(target: np.ndarray, positive: np.ndarray) -> float:
-    tp, tn, fp, fn = _confusion_counts(target, positive)
+def _balanced_from_counts(counts: tuple[int, int, int, int]) -> float:
+    """Calculate balanced accuracy without repeating confusion classification.
+
+    Args:
+        counts: True positive, true negative, false positive and false negative counts.
+
+    Returns:
+        Mean positive and negative recall, or NaN if either class is absent.
+    """
+    tp, tn, fp, fn = counts
     if tp + fn == 0 or tn + fp == 0:
         return float("nan")
     return 0.5 * (tp / (tp + fn) + tn / (tn + fp))
 
 
-def _matthews(target: np.ndarray, positive: np.ndarray, *, undefined_nan: bool) -> float:
-    tp, tn, fp, fn = _confusion_counts(target, positive)
+def _balanced_accuracy(target: np.ndarray, positive: np.ndarray) -> float:
+    """Compute balanced accuracy for one admitted binary population.
+
+    Args:
+        target: Aligned binary outcomes.
+        positive: Thresholded positive-class decisions.
+
+    Returns:
+        Mean class recall, or NaN when a class is absent.
+    """
+    return _balanced_from_counts(_confusion_counts(target, positive))
+
+
+def _matthews_from_counts(
+    counts: tuple[int, int, int, int], *, undefined_nan: bool
+) -> float:
+    """Calculate Matthews correlation from the same binary confusion counts.
+
+    Args:
+        counts: True positive, true negative, false positive and false negative counts.
+        undefined_nan: Whether a zero denominator is undefined rather than zero.
+
+    Returns:
+        Matthews coefficient, or the registered undefined-population result.
+    """
+    tp, tn, fp, fn = counts
     denominator = math.sqrt(
         float((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
     )
     if denominator == 0.0:
         return float("nan") if undefined_nan else 0.0
     return (tp * tn - fp * fn) / denominator
+
+
+def _matthews(
+    target: np.ndarray, positive: np.ndarray, *, undefined_nan: bool
+) -> float:
+    """Compute Matthews correlation for one admitted binary population.
+
+    Args:
+        target: Aligned binary outcomes.
+        positive: Thresholded positive-class decisions.
+        undefined_nan: Return NaN rather than zero for a zero denominator.
+
+    Returns:
+        Registered Matthews coefficient or undefined-population result.
+    """
+    return _matthews_from_counts(
+        _confusion_counts(target, positive), undefined_nan=undefined_nan
+    )
 
 
 def _roc_auc(target: np.ndarray, probability: np.ndarray) -> float:
@@ -341,16 +399,18 @@ def _binary_metrics_admitted(
         Pooled metrics and undefined-value diagnostics.
     """
     positive = prediction >= 0.5
-    prevalence = float(np.mean(truth))
-    balanced = _balanced_accuracy(truth, positive)
+    counts = _confusion_counts(truth, positive)
+    tp, tn, _, fn = counts
+    prevalence = (tp + fn) / len(truth)
+    balanced = _balanced_from_counts(counts)
     return {
         "rows": len(truth),
         "log_loss": float(np.mean(losses["log_loss"])),
         "brier_score": float(np.mean(losses["brier_score"])),
-        "accuracy": float(np.mean(positive == (truth == 1.0))),
+        "accuracy": (tp + tn) / len(truth),
         "majority_accuracy": max(prevalence, 1.0 - prevalence),
         "balanced_accuracy": _finite_or_none(balanced),
-        "MCC": float(_matthews(truth, positive, undefined_nan=False)),
+        "MCC": float(_matthews_from_counts(counts, undefined_nan=False)),
         "ROC_AUC": _finite_or_none(_roc_auc(truth, prediction)),
         "precision_recall_AUC": _finite_or_none(
             _average_precision(truth, prediction)
@@ -461,17 +521,8 @@ def day_metric_values(
     days = _nonnegative_integer_vector(utc_day, label)
     if truth.shape != days.shape:
         raise ValueError(label)
-    # Chronological inputs need no sorting or per-day full-population masks.
-    order = None
-    if np.any(days[1:] < days[:-1]):
-        order = np.argsort(days, kind="stable")
-        days = days[order]
-    boundaries = np.flatnonzero(days[1:] != days[:-1]) + 1
-    starts = np.concatenate(([0], boundaries))
-    ends = np.concatenate((boundaries, [len(days)]))
     output: list[float] = []
-    for start, end in zip(starts, ends, strict=True):
-        selected = slice(start, end) if order is None else order[start:end]
+    for selected in _day_segments(days):
         day_truth, day_forecast = truth[selected], forecast[selected]
         if metric == "balanced_accuracy":
             value = _balanced_accuracy(day_truth, day_forecast >= 0.5)
@@ -484,6 +535,62 @@ def day_metric_values(
         if math.isfinite(value):
             output.append(float(value))
     return np.asarray(output, dtype=np.float64)
+
+
+def _day_segments(days: np.ndarray) -> Iterator[slice | np.ndarray]:
+    """Yield the exact stable UTC-day selections for admitted day identifiers.
+
+    Args:
+        days: Aligned nonnegative native UTC-day vector.
+
+    Yields:
+        Slice for chronological inputs, or stable row indexes for unsorted inputs.
+    """
+    # Chronological inputs need no sorting or per-day full-population masks.
+    order = None
+    if np.any(days[1:] < days[:-1]):
+        order = np.argsort(days, kind="stable")
+        days = days[order]
+    boundaries = np.flatnonzero(days[1:] != days[:-1]) + 1
+    starts = np.concatenate(([0], boundaries))
+    ends = np.concatenate((boundaries, [len(days)]))
+    for start, end in zip(starts, ends, strict=True):
+        yield slice(start, end) if order is None else order[start:end]
+
+
+def _binary_day_metrics_admitted(
+    truth: np.ndarray, forecast: np.ndarray, utc_day: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute both binary day metric populations in one grouped traversal.
+
+    Args:
+        truth: Admitted aligned binary outcomes.
+        forecast: Admitted aligned positive-class probabilities.
+        utc_day: Aligned native nonnegative UTC-day identifiers.
+
+    Returns:
+        Separate finite balanced-accuracy and Matthews vectors in UTC-day order.
+
+    Raises:
+        ValueError: Day identifiers or population alignment differs.
+    """
+    label = "Round 72 UTC-day metric inputs are invalid"
+    days = _nonnegative_integer_vector(utc_day, label)
+    if truth.shape != days.shape:
+        raise ValueError(label)
+    balanced_values: list[float] = []
+    mcc_values: list[float] = []
+    for selected in _day_segments(days):
+        counts = _confusion_counts(truth[selected], forecast[selected] >= 0.5)
+        balanced = _balanced_from_counts(counts)
+        mcc = _matthews_from_counts(counts, undefined_nan=True)
+        if math.isfinite(balanced):
+            balanced_values.append(float(balanced))
+        if math.isfinite(mcc):
+            mcc_values.append(float(mcc))
+    return np.asarray(balanced_values, dtype=np.float64), np.asarray(
+        mcc_values, dtype=np.float64
+    )
 
 
 def day_block_bootstrap_lower(
@@ -627,10 +734,7 @@ def _binary_layer_report(
             "relative_improvement": (baseline_mean - model_mean) / baseline_mean,
             "positive_folds": positive_folds[metric],
         }
-    balanced_values = day_metric_values(
-        target, prediction, days, metric="balanced_accuracy"
-    )
-    mcc_values = day_metric_values(target, prediction, days, metric="MCC")
+    balanced_values, mcc_values = _binary_day_metrics_admitted(target, prediction, days)
     stress_target = _concatenate(blocks, "stress_target")
     stress_prediction = _concatenate(blocks, "stress_prediction")
     stress_baseline = np.concatenate(

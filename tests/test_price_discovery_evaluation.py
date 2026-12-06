@@ -495,3 +495,34 @@ def test_price_discovery_layer_reports_score_each_admitted_population_once(monke
         assert len(report["folds"]) == 6
         assert arrays["target"].shape == (240,)
     assert calls == {"binary": 4, "continuous": 3}
+
+
+def test_price_discovery_binary_day_pair_preserves_independent_undefined_populations(
+    monkeypatch,
+):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    truth = np.array([0, 1, 0, 0, 1, 1, 0, 1], dtype=np.float64)
+    probability = np.array([0.3, 0.8, 0.2, 0.3, 0.8, 0.9, 0.9, 0.9])
+    days = np.array([2, 2, 1, 1, 3, 3, 4, 4], dtype=np.int64)
+    expected = tuple(
+        evaluation.day_metric_values(truth, probability, days, metric=metric)
+        for metric in ("balanced_accuracy", "MCC")
+    )
+    calls = 0
+    original = evaluation._confusion_counts
+
+    def count(*args):
+        nonlocal calls
+        calls += 1
+        return original(*args)
+
+    monkeypatch.setattr(evaluation, "_confusion_counts", count)
+    got = evaluation._binary_day_metrics_admitted(truth, probability, days)
+    assert calls == 4
+    for actual, reference in zip(got, expected, strict=True):
+        np.testing.assert_array_equal(actual, reference)
+    assert len(got[0]) == 2
+    assert len(got[1]) == 1
+    with pytest.raises(ValueError, match="UTC-day metric inputs"):
+        evaluation._binary_day_metrics_admitted(truth, probability, days[:1])

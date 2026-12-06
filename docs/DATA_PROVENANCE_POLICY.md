@@ -1072,6 +1072,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reuse admitted price discovery loss populations for pooled and fold reports.** Reuse admitted binary and continuous primary loss vectors across pooled metrics and exact chronological fold slices without changing baseline or stress populations. Generated pooled and fold report evidence retains exact digest 1ea0667893346d1b918d4a2ba2d47caf3f47563fa8bcc9000805356aab551b4e. Three software-only samples per implementation on 8,640 generated rows: report median 451.357 to 377.154 ms, traced peak 1,209,994 to 1,210,270 bytes.
 
+**Share binary UTC-day confusion populations in one traversal.** Derive exact binary confusion counts from one intersection and native population counts. Reuse chronological day segments across balanced accuracy and Matthews reports while preserving separate undefined populations. Generated binary UTC-day metric evidence retains exact digest 7464f4f68e1fab10cf3393900ee71ad41d24d675b2ec3abfdc718ea818a40c5f. Three software-only samples per implementation on 500,000 generated rows: day_pair median 73.915 to 33.698 ms, traced peak 6,506,431 to 6,502,527 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
