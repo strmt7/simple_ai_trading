@@ -325,3 +325,33 @@ def test_round72_certificate_endpoints_match_exact_frozen_source_calendar():
             certificate | {"last_period": "2026-06-01"},
             inventory_sha256=contract.inventory_sha256,
         )
+
+
+def test_frozen_round72_inventory_hash_and_parse_use_one_exact_file_read(monkeypatch):
+    original = Path.open
+    reads = []
+
+    def recording(path, *args, **kwargs):
+        if path == INVENTORY_PATH:
+            reads.append(path)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", recording)
+    contract = load_frozen_round72_contract(DESIGN_PATH, INVENTORY_PATH)
+    assert contract.expected_files == 414
+    assert reads == [INVENTORY_PATH]
+
+
+@pytest.mark.parametrize(
+    "document",
+    [b'{"x":1,"x":2}', b'{"x":NaN}', b'{"x":1e309}', b"[]", b"\xff", b" " * 1_048_577],
+)
+def test_frozen_round72_contract_rejects_noncanonical_or_oversized_json(
+    tmp_path, document
+):
+    from simple_ai_trading import spot_perpetual_corpus as corpus
+
+    path = tmp_path / "contract.json"
+    path.write_bytes(document)
+    with pytest.raises(ValueError, match="canonical JSON|JSON object"):
+        corpus._read_object(path, "synthetic")

@@ -1164,3 +1164,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Document Round 72 ingestion progress and standalone CLI interfaces.** Standardize the ingestion runner, parser, terminal report, retained progress and CLI exit/error contracts. Preserve executable ASTs and enforce documented public signatures with source tests.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-round-72-ingestion-progress-and-standalone-cli-interfaces)
+
+**Decode each frozen Round 72 contract once with bounded strict canonical JSON.** Read each static design or inventory into one bounded byte snapshot, reject duplicate or nonfinite JSON, and bind inventory file identity to those exact parsed bytes. Reuse canonical SHA-256 serialization and preserve the original static contract identity. The generated fully stubbed ingestion and static contract evidence retains exact identity a170977c798f3de420ee98c5f5a11c0e903e58ea52f921bfdcd79b012309d25f.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#decode-each-frozen-round-72-contract-once-with-bounded-strict-canonical-json)

@@ -7,7 +7,6 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 import hashlib
-import json
 from pathlib import Path
 import re
 import time
@@ -17,7 +16,11 @@ import numpy as np
 import requests
 
 from .binance_archive import archive_file_url
-from .json_contract import _is_native_sha256
+from .json_contract import (
+    _is_native_sha256,
+    canonical_json_sha256 as _canonical_sha256,
+    decode_strict_json,
+)
 from .microstructure_warehouse import (
     MicrostructureWarehouse,
     _download_verified_archive,
@@ -40,20 +43,6 @@ SPOT_PERPETUAL_RESEARCH_ROUND = 72
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _CHECKSUM_LINE_RE = re.compile(r"^([0-9a-fA-F]{64})\s+\*?([^\r\n]+)$")
 _ProgressCallback = Callable[[str, int, int | None], None]
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=True,
-        separators=(",", ":"),
-        sort_keys=True,
-        allow_nan=False,
-    )
-
-
-def _canonical_sha256(value: object) -> str:
-    return hashlib.sha256(_canonical_json(value).encode("ascii")).hexdigest()
 
 
 def validate_frozen_round72_certificate(
@@ -110,14 +99,46 @@ def validate_frozen_round72_certificate(
     return value, digest
 
 
-def _read_object(path: Path, label: str) -> dict[str, object]:
+def _read_object_bytes(path: Path, label: str) -> tuple[dict[str, object], bytes]:
+    """Read and strictly decode one bounded immutable local contract snapshot.
+
+    Args:
+        path: Frozen local JSON contract path.
+        label: Caller-specific validation diagnostic label.
+
+    Returns:
+        Parsed native JSON object and the exact same bytes for file identity.
+
+    Raises:
+        ValueError: File is unreadable, oversized, malformed or not a JSON object.
+    """
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        with path.open("rb") as handle:
+            raw = handle.read(1_048_577)
+        if len(raw) > 1_048_576:
+            raise ValueError("contract document exceeds the frozen byte budget")
+        value = decode_strict_json(raw.decode("utf-8"))
+    except (OSError, UnicodeError, ValueError) as exc:
         raise ValueError(f"{label} is not readable canonical JSON") from exc
     if not isinstance(value, dict):
         raise ValueError(f"{label} must be a JSON object")
-    return value
+    return value, raw
+
+
+def _read_object(path: Path, label: str) -> dict[str, object]:
+    """Load a strict bounded local JSON object.
+
+    Args:
+        path: Frozen local JSON contract path.
+        label: Caller-specific validation diagnostic label.
+
+    Returns:
+        Parsed native JSON object.
+
+    Raises:
+        ValueError: File is unreadable, malformed or oversized.
+    """
+    return _read_object_bytes(path, label)[0]
 
 
 def _canonical_utc(value: object, label: str) -> str:
@@ -336,8 +357,9 @@ def load_frozen_round72_contract(
     design_file = Path(design_path)
     inventory_file = Path(inventory_path)
     design = _read_object(design_file, "Round 72 design")
-    inventory_bytes = inventory_file.read_bytes()
-    inventory = _read_object(inventory_file, "Round 72 inventory")
+    inventory, inventory_bytes = _read_object_bytes(
+        inventory_file, "Round 72 inventory"
+    )
 
     canonical_design = dict(design)
     design_sha256 = _require_sha256(
