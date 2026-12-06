@@ -1161,3 +1161,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Admit native source progress populations and preserve first and completed events.** Validate source-day and phase identities, native bounded counts and throttle interval. Always emit the first and completed events, skip intermediate events only within the admitted interval and advance throttle state only after successful publication. The generated fully stubbed ingestion and static contract evidence retains exact identity d897fc7982d631245a7d3dc97f7246e5bf590aac1ec4f0ed0a66c9254014ad99.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-native-source-progress-populations-and-preserve-first-and-completed-events)
+
+**Document Round 72 ingestion progress and standalone CLI interfaces.** Standardize the ingestion runner, parser, terminal report, retained progress and CLI exit/error contracts. Preserve executable ASTs and enforce documented public signatures with source tests.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-round-72-ingestion-progress-and-standalone-cli-interfaces)

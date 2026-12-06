@@ -13567,3 +13567,23 @@ All 14 changed executable source lines had coverage, and all
 | Source distribution | `f12b9c9c2133e84b541c58d5842f5dfc35b75674d85f2c764b75d35e06a989b1` |
 | Wheel built from source distribution | `de8007ab5c6e46ae8791d42ffbdda1cb0026cfb563ea9a8b8cc3c00d22999205` |
 | Synthetic software-only parity receipt | `a25ad8a660f65d298ac87f3796edd409b33da18e154118cb35ab25fe7a600ee3` |
+
+## Document Round 72 ingestion progress and standalone CLI interfaces
+
+Standardize the ingestion runner, parser, terminal report, retained progress and CLI exit/error contracts. Preserve executable ASTs and enforce documented public signatures with source tests.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 1027 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 446 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel. The source AST comparison verifies this documentation-only change.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `d675582844824b4c647c5734198371fe8bf2df41935c1a91ff05e718bb1d4a9d` |
+| Locked base JUnit | `47bd375d6dafc259d343a19d61211638e0a97f23774d4031427d0c6a72169027` |
+| Installed base wheel JUnit | `aca8f70144dca62df2272937dd131e5e85e745e2b99d9c971728417b1f3812d0` |
+| Prior-source regression JUnit | `42b9477234856c9f00054e0b5b118ab45e8e849980a217ca26eb83ec19642a1d` |
+| Source distribution | `08341fdcac6d8c431bffde8ce214bfde049e31c447e3554b3d2a905777302030` |
+| Wheel built from source distribution | `56af91d24fdb6465ca1e31116942fd5f84a03c8255f8d4ce53f9a06ce23edeba` |

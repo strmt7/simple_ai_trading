@@ -161,6 +161,17 @@ def _terminal_report(
     error: str,
     started_at_utc: str,
 ) -> dict[str, object]:
+    """Build a non-authoritative failed or interrupted ingestion receipt.
+
+    Args:
+        status: Retained terminal status.
+        event: Registered terminal progress event name.
+        error: Diagnostic text from the originating operation.
+        started_at_utc: UTC ISO-8601 invocation start time.
+
+    Returns:
+        Canonical hash-bound terminal report.
+    """
     without_hash: dict[str, object] = {
         "schema_version": _REPORT_SCHEMA,
         "round": 72,
@@ -299,6 +310,20 @@ def _admit_day_result(
 
 
 def run(arguments: argparse.Namespace) -> dict[str, object]:
+    """Ingest only the registered frozen corpus after explicit operator approval.
+
+    Args:
+        arguments: Parsed distinct source, warehouse, cache and unused
+            destination paths plus bounded native resource and retry controls.
+
+    Returns:
+        Complete hash-bound source corpus report with no trading authority.
+
+    Raises:
+        ValueError: A frozen source, runtime, result or certificate contract differs.
+        OSError: Local evidence or warehouse operations fail.
+        requests.RequestException: The bounded source retry policy is exhausted.
+    """
     started_at_utc = datetime.now(UTC).isoformat()
     paths = _ingestion_paths(arguments)
     if any(
@@ -521,6 +546,11 @@ def run(arguments: argparse.Namespace) -> dict[str, object]:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Construct the registered standalone corpus ingestion CLI.
+
+    Returns:
+        Parser with distinct local paths and bounded native resource controls.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--design", default=str(DESIGN_DEFAULT))
     parser.add_argument("--inventory", default=str(INVENTORY_DEFAULT))
@@ -541,6 +571,15 @@ def _write_terminal_artifacts(
     arguments: argparse.Namespace,
     report: dict[str, object],
 ) -> None:
+    """Publish terminal evidence only at independently admitted unused names.
+
+    Args:
+        arguments: Parsed original file and cache role paths.
+        report: Strict hash-bound failed or interrupted report.
+
+    Raises:
+        OSError: An admitted local destination cannot be safely published.
+    """
     paths = _ingestion_paths(arguments)
     output_path, progress_path = paths["output"], paths["progress"]
     protected = tuple(
@@ -573,6 +612,15 @@ def _write_terminal_artifacts(
 
 
 def main() -> int:
+    """Run the explicit standalone ingestion CLI and preserve primary failures.
+
+    Returns:
+        Exit code 0 on completion or 130 on interruption.
+
+    Raises:
+        Exception: The original ingestion failure, with receipt failure notes
+            when secondary local publication could not complete.
+    """
     arguments = build_parser().parse_args()
     started_at_utc = datetime.now(UTC).isoformat()
     try:

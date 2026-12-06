@@ -536,6 +536,30 @@ def test_round72_ingestion_throttle_retains_retry_after_failed_publication(monke
     assert calls == [1, 1]
 
 
+def test_round72_ingestion_public_interfaces_have_named_contracts():
+    import inspect
+    import re
+    from tools import ingest_round72_spot_perpetual_corpus as runner
+
+    for function in (
+        runner.run,
+        runner.build_parser,
+        runner.main,
+        runner.ProgressWriter.__init__,
+        runner.ProgressWriter.__call__,
+        runner.ProgressThrottle.__init__,
+        runner.ProgressThrottle.__call__,
+    ):
+        signature = inspect.signature(function)
+        doc = inspect.getdoc(function)
+        assert doc
+        for name in signature.parameters:
+            if name != "self":
+                assert re.search(rf"^\s+\*{{0,2}}{name}:", doc, re.M)
+        if signature.return_annotation not in (None, "None", inspect.Signature.empty):
+            assert "Returns:" in doc.splitlines()
+
+
 def test_round72_ingestion_distinct_paths_reach_source_admission(tmp_path, monkeypatch):
     from tools import ingest_round72_spot_perpetual_corpus as runner
 
