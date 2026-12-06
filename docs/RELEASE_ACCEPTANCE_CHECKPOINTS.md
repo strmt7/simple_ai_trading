@@ -1117,3 +1117,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Document Round 72 standalone runner progress and CLI interfaces.** Standardize the standalone runner, parser, progress constructor/call and CLI exit-code contracts with named arguments, output semantics and applicable errors. Preserve executable ASTs and enforce documented signatures in source tests.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-round-72-standalone-runner-progress-and-cli-interfaces)
+
+**Validate Round 72 progress payload before atomic publication and sequence advancement.** Require native nonempty event names and strict canonical JSON diagnostics before any write. Advance the local sequence only when the atomic document is published; retain the previous valid receipt on invalid details or failed writes. Preserve ordinary progress file and stderr bytes. The generated ordinary progress and final report artifacts evidence retains exact identity be87f14925bb3a0d20e76ca96429713b04550b9df68a291e968c66f602b39cec.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#validate-round-72-progress-payload-before-atomic-publication-and-sequence-advancement)

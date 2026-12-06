@@ -407,6 +407,47 @@ def test_round72_runner_public_interfaces_have_named_contracts():
     assert ast.get_docstring(ast.parse(inspect.getsource(runner)))
 
 
+def test_round72_runner_progress_rejects_invalid_event_or_nonfinite_details_before_write(
+    tmp_path,
+):
+    from tools import run_round72_price_discovery_screen as runner
+
+    path = tmp_path / "progress.json"
+    progress = runner.ProgressWriter(path)
+    progress("first", value=1)
+    first = path.read_bytes()
+    for event, value in ((True, 1), ("", 1), ("invalid", float("nan"))):
+        with pytest.raises(ValueError):
+            progress(event, value=value)
+        assert progress.sequence == 1
+        assert path.read_bytes() == first
+    progress("second", value=2)
+    assert json.loads(path.read_text(encoding="utf-8"))["sequence"] == 2
+
+
+def test_round72_runner_progress_does_not_advance_on_failed_atomic_write(
+    tmp_path, monkeypatch
+):
+    from tools import run_round72_price_discovery_screen as runner
+
+    path = tmp_path / "progress.json"
+    progress = runner.ProgressWriter(path)
+    progress("first")
+    first = path.read_bytes()
+
+    def fail(*args, **kwargs):
+        raise OSError("synthetic write failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runner, "write_json_atomic", fail)
+        with pytest.raises(OSError, match="synthetic write failure"):
+            progress("failed")
+    assert progress.sequence == 1
+    assert path.read_bytes() == first
+    progress("second")
+    assert json.loads(path.read_text(encoding="utf-8"))["sequence"] == 2
+
+
 def test_round72_runner_executes_only_admitted_controls_in_stubbed_local_flow(
     tmp_path, monkeypatch
 ):

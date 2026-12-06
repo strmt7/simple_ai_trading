@@ -83,19 +83,25 @@ class ProgressWriter:
             OSError: Local receipt or stderr publication fails.
             ValueError: Diagnostics are not finite canonical JSON.
         """
+        if type(event) is not str or not event.strip():
+            raise ValueError("Round 72 progress event is invalid")
         with self._lock:
-            self.sequence += 1
+            sequence = self.sequence + 1
             payload = {
                 "schema_version": "round-072-price-discovery-progress-v1",
                 "round": 72,
-                "sequence": self.sequence,
+                "sequence": sequence,
                 "event": event,
                 "updated_at_utc": datetime.now(UTC).isoformat(),
                 "total_elapsed_seconds": round(time.monotonic() - self.started, 3),
                 "details": details,
             }
-            write_json_atomic(self.path, payload, indent=2, sort_keys=True)
-            print(_canonical_json(payload), file=sys.stderr, flush=True)
+            text = _canonical_json(payload)
+            write_json_atomic(
+                self.path, payload, indent=2, sort_keys=True, allow_nan=False
+            )
+            self.sequence = sequence
+            print(text, file=sys.stderr, flush=True)
 
 
 def _load_corpus_report(

@@ -1146,6 +1146,8 @@ non-finite selected labels and empty eligible populations.
 
 **Publish Round 72 metrics and final report without replacing retained evidence.** Reuse the shared exact byte writer for ordered UTF-8 metrics CSV and strict JSON no-clobber publication. Publish metrics first and the complete evaluation report as the final evidence marker; never remove retained or competing files on partial publication. Verify exact generated local bytes. The generated exact local metrics and report output evidence retains exact identity b93b747381f73302870d122ef8ba0ed2ae58288b7137472aa6a25c7d9d4c04d9.
 
+**Validate Round 72 progress payload before atomic publication and sequence advancement.** Require native nonempty event names and strict canonical JSON diagnostics before any write. Advance the local sequence only when the atomic document is published; retain the previous valid receipt on invalid details or failed writes. Preserve ordinary progress file and stderr bytes. The generated ordinary progress and final report artifacts evidence retains exact identity be87f14925bb3a0d20e76ca96429713b04550b9df68a291e968c66f602b39cec.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

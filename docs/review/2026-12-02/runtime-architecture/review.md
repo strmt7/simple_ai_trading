@@ -13294,3 +13294,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `912ae34fdedb032f20ed70c6806d6635a4e9a6bd65edda419676a0ee011850c0` |
 | Source distribution | `362fd09de10759056e64b29e8b765e243d0f00b7fc15a221dc8c92421edde3cd` |
 | Wheel built from source distribution | `1ad74941f19f069098be3bfbc3b0d72effefa69b2242250135fcf726310f1812` |
+
+## Validate Round 72 progress payload before atomic publication and sequence advancement
+
+Require native nonempty event names and strict canonical JSON diagnostics before any write. Advance the local sequence only when the atomic document is published; retain the previous valid receipt on invalid details or failed writes. Preserve ordinary progress file and stderr bytes. The generated ordinary progress and final report artifacts evidence retains exact identity be87f14925bb3a0d20e76ca96429713b04550b9df68a291e968c66f602b39cec.
+
+The prior source failed 2 of 2 selected regressions. Source passed
+all 942 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 417 supported cases without failures, skips or errors.
+All 7 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Standalone tool source was checked by source execution and exact staged-byte parity; it is not part of the base wheel.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `aa65016e7f78b8af5fd5615b8f5fcfd6368f860a329e43256816498b26b5f1f3` |
+| Locked base JUnit | `89182006a383b1b84b6b1fdeea1e55054b0525201fb29d552fc1353793b58f91` |
+| Installed base wheel JUnit | `596db78e0e9508a94fdfe330dfda793b33c8f9c41e6b28c665345c6e82cdf109` |
+| Prior-source regression JUnit | `cae915ce0cb003ed06021baac00352e8662d235dcd39e0ccd18801faaab018fa` |
+| Source distribution | `c3235210055e32064424c1b41eab7071f480253abed738097619522eba2af6bd` |
+| Wheel built from source distribution | `48072dac8f71e2a7686d9e61a74d19d078d346d2be212af5e14ca223f7e6331a` |
+| Synthetic software-only parity receipt | `023870ae4a3f8e95fb27d0dff0c5f7bb2de5dcdbd9788b945b0b80ccbe0b6783` |
