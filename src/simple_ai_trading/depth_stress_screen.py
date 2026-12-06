@@ -13,9 +13,12 @@ import numpy as np
 
 from .array_contract import (
     _exact_float64_population,
+    _exact_float64_vector,
     _native_nonnegative_integer_population,
+    _real_numeric_array,
     _require_finite_values,
 )
+from .json_contract import _is_native_sha256
 from .depth_stress_model import DEPTH_STRESS_DESCRIPTOR_NAMES
 
 
@@ -34,6 +37,7 @@ DEPTH_STRESS_FEATURE_NAMES = (
 )
 _BASE_FEATURE_COUNT = len(DEPTH_STRESS_FEATURE_NAMES) - 1
 _MILLISECONDS_PER_DAY = 86_400_000
+_MAX_UTC_MILLISECONDS = 253_402_300_799_999
 
 
 def _canonical_json(payload: object) -> bytes:
@@ -77,11 +81,41 @@ def utc_month_label(month_ordinal: int) -> str:
     Raises:
         ValueError: The ordinal cannot be represented as a calendar month.
     """
-    value = int(month_ordinal)
+    if type(month_ordinal) is not int or not -23_628 <= month_ordinal <= 96_359:
+        raise ValueError("UTC month ordinal must be a native calendar integer")
     try:
-        return str(np.datetime64("1970-01", "M") + np.timedelta64(value, "M"))
+        return str(np.datetime64("1970-01", "M") + np.timedelta64(month_ordinal, "M"))
     except (OverflowError, ValueError) as exc:
         raise ValueError("UTC month ordinal is invalid") from exc
+
+
+def _admit_depth_stress_timing(
+    horizon_seconds: int, maximum_snapshot_age_seconds: int, maximum_gap_seconds: int
+) -> None:
+    """Admit the registered native example timing controls.
+
+    Args:
+        horizon_seconds: Registered forecast horizon in seconds.
+        maximum_snapshot_age_seconds: Maximum accepted snapshot age in seconds.
+        maximum_gap_seconds: Maximum contiguous source gap in seconds.
+
+    Raises:
+        ValueError: A clock control is not a registered native integer.
+    """
+    if (
+        any(
+            type(value) is not int
+            for value in (
+                horizon_seconds,
+                maximum_snapshot_age_seconds,
+                maximum_gap_seconds,
+            )
+        )
+        or horizon_seconds not in DEPTH_STRESS_HORIZONS_SECONDS
+        or not 1 <= maximum_snapshot_age_seconds <= 45
+        or not maximum_snapshot_age_seconds < maximum_gap_seconds <= 90
+    ):
+        raise ValueError("depth-stress example timing contract is invalid")
 
 
 @dataclass(frozen=True)
@@ -92,26 +126,35 @@ class DepthStressPanel:
     source_fingerprint: str
 
     def __post_init__(self) -> None:
-        symbol = str(self.symbol).strip().upper()
-        timestamps = _readonly_array(self.timestamp_ms, dtype="<i8")
-        descriptors = _readonly_array(self.descriptors, dtype="<f8")
+        label = "depth-stress panel contract is invalid"
+        if type(self.symbol) is not str or not _is_native_sha256(
+            self.source_fingerprint
+        ):
+            raise ValueError(label)
+        symbol = self.symbol.strip().upper()
+        timestamps = _readonly_array(
+            _native_nonnegative_integer_population(
+                self.timestamp_ms, label, maximum=_MAX_UTC_MILLISECONDS
+            ),
+            dtype="<i8",
+        )
+        native_descriptors = _real_numeric_array(self.descriptors, 2, label)
+        descriptors = _readonly_array(
+            _exact_float64_vector(native_descriptors.reshape(-1), label).reshape(
+                native_descriptors.shape
+            ),
+            dtype="<f8",
+        )
         if (
             not symbol
             or not symbol.isalnum()
-            or timestamps.ndim != 1
             or len(timestamps) < 30
             or np.any(timestamps <= 0)
             or np.any(np.diff(timestamps) <= 0)
             or descriptors.shape
             != (len(timestamps), len(DEPTH_STRESS_DESCRIPTOR_NAMES))
-            or not np.all(np.isfinite(descriptors))
-            or len(self.source_fingerprint) != 64
-            or any(
-                character not in "0123456789abcdef"
-                for character in self.source_fingerprint
-            )
         ):
-            raise ValueError("depth-stress panel contract is invalid")
+            raise ValueError(label)
         object.__setattr__(self, "symbol", symbol)
         object.__setattr__(self, "timestamp_ms", timestamps)
         object.__setattr__(self, "descriptors", descriptors)
@@ -162,35 +205,56 @@ class DepthStressExamples:
     examples_sha256: str
 
     def __post_init__(self) -> None:
-        anchors = _readonly_array(self.anchor_time_ms, dtype="<i8")
-        pre = _readonly_array(self.pre_index, dtype="<i8")
-        post = _readonly_array(self.post_index, dtype="<i8")
-        months = _readonly_array(self.month_ordinal, dtype="<i8")
-        days = _readonly_array(self.utc_day, dtype="<i8")
+        _admit_depth_stress_timing(
+            self.horizon_seconds,
+            self.maximum_snapshot_age_seconds,
+            self.maximum_gap_seconds,
+        )
+        label = "depth-stress examples contract is invalid"
+        if (
+            type(self.symbol) is not str
+            or not self.symbol.isalnum()
+            or self.symbol != self.symbol.strip().upper()
+            or not _is_native_sha256(self.panel_sha256)
+            or not _is_native_sha256(self.examples_sha256)
+            or not isinstance(self.base_features, np.ndarray)
+            or self.base_features.dtype.kind != "f"
+            or self.base_features.dtype.itemsize != 4
+            or np.ma.is_masked(self.base_features)
+        ):
+            raise ValueError(label)
+        anchors = _readonly_array(
+            _native_nonnegative_integer_population(
+                self.anchor_time_ms, label, maximum=_MAX_UTC_MILLISECONDS
+            ),
+            dtype="<i8",
+        )
+        pre, post, months, days = (
+            _readonly_array(
+                _native_nonnegative_integer_population(values, label), dtype="<i8"
+            )
+            for values in (
+                self.pre_index,
+                self.post_index,
+                self.month_ordinal,
+                self.utc_day,
+            )
+        )
         features = _readonly_array(self.base_features, dtype="<f4")
         rows = len(anchors)
         if (
-            self.horizon_seconds not in DEPTH_STRESS_HORIZONS_SECONDS
-            or not 1 <= self.maximum_snapshot_age_seconds <= 45
-            or not self.maximum_snapshot_age_seconds < self.maximum_gap_seconds <= 90
-            or rows < 1
+            rows < 1
             or any(len(values) != rows for values in (pre, post, months, days))
             or features.shape != (rows, _BASE_FEATURE_COUNT)
             or not np.all(np.isfinite(features))
+            or np.any(anchors <= 0)
             or np.any(np.diff(anchors) <= 0)
-            or np.any(pre < 0)
+            or np.any(anchors % (self.horizon_seconds * 1_000))
             or np.any(post <= pre)
-            or len(self.panel_sha256) != 64
-            or any(
-                character not in "0123456789abcdef" for character in self.panel_sha256
-            )
-            or len(self.examples_sha256) != 64
-            or any(
-                character not in "0123456789abcdef"
-                for character in self.examples_sha256
-            )
+            or not np.array_equal(months, _month_ordinals(anchors))
+            or not np.array_equal(days, anchors // _MILLISECONDS_PER_DAY)
         ):
-            raise ValueError("depth-stress examples contract is invalid")
+            raise ValueError(label)
         object.__setattr__(self, "anchor_time_ms", anchors)
         object.__setattr__(self, "pre_index", pre)
         object.__setattr__(self, "post_index", post)
@@ -231,26 +295,22 @@ class DepthStressExamples:
         Raises:
             ValueError: State or row index population is invalid.
         """
-        states = np.asarray(pre_states, dtype=np.int8)
-        if states.shape != (len(self.anchor_time_ms),) or np.any(
-            (states < 0) | (states > 2)
-        ):
-            raise ValueError("depth-stress pre-state feature is invalid")
-        indexes = (
-            np.arange(len(states), dtype=np.int64)
-            if rows is None
-            else np.asarray(rows, dtype=np.int64)
-        )
-        if (
-            indexes.ndim != 1
-            or not len(indexes)
-            or np.any(indexes < 0)
-            or np.any(indexes >= len(states))
-        ):
-            raise ValueError("depth-stress feature row indexes are invalid")
-        selected = self.base_features[indexes]
+        label = "depth-stress pre-state feature is invalid"
+        states = _native_nonnegative_integer_population(pre_states, label, maximum=2)
+        if states.shape != (len(self.anchor_time_ms),):
+            raise ValueError(label)
+        if rows is None:
+            selected, selected_states = self.base_features, states
+        else:
+            label = "depth-stress feature row indexes are invalid"
+            indexes = np.asarray(
+                _native_nonnegative_integer_population(rows, label), dtype=np.int64
+            )
+            if not len(indexes) or np.any(indexes >= len(states)):
+                raise ValueError(label)
+            selected, selected_states = self.base_features[indexes], states[indexes]
         return np.column_stack(
-            (selected[:, :3], states[indexes].astype(np.float32), selected[:, 3:])
+            (selected[:, :3], selected_states.astype(np.float32), selected[:, 3:])
         ).astype(np.float32, copy=False)
 
 
@@ -326,15 +386,16 @@ def build_depth_stress_examples(
         ValueError: Timing contract or complete causal example population is invalid.
     """
 
-    horizon = int(horizon_seconds)
-    maximum_age = int(maximum_snapshot_age_seconds)
-    maximum_gap = int(maximum_gap_seconds)
-    if (
-        horizon not in DEPTH_STRESS_HORIZONS_SECONDS
-        or not 1 <= maximum_age <= 45
-        or not maximum_age < maximum_gap <= 90
-    ):
-        raise ValueError("depth-stress example timing contract is invalid")
+    _admit_depth_stress_timing(
+        horizon_seconds, maximum_snapshot_age_seconds, maximum_gap_seconds
+    )
+    if not isinstance(panel, DepthStressPanel):
+        raise ValueError("depth-stress examples require a registered panel")
+    horizon, maximum_age, maximum_gap = (
+        horizon_seconds,
+        maximum_snapshot_age_seconds,
+        maximum_gap_seconds,
+    )
     timestamps = panel.timestamp_ms
     months = panel.month_ordinals
     gap_ms = maximum_gap * 1_000

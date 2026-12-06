@@ -1005,3 +1005,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Document depth stress example and statistical screen interfaces.** Standardize seven distinct depth stress public interfaces including the two revised statistical boundaries, five newly documented in this documentation-only batch. The maintained public contract inventory covers 646 distinct interfaces across 74 modules. Preserve executable ASTs.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-depth-stress-example-and-statistical-screen-interfaces)
+
+**Admit exact native depth stress panel examples and state selections.** Admit exact native source digest, clock, descriptor and example arrays before narrowing, require UTC day and month alignment, and reject coercive states and row indexes. Reuse the full matrix population without unnecessary advanced indexing while retaining exact selected order. The generated depth panel and examples evidence retains exact identity 8240e020ac0946899ba3767763b37d4589f2c47f26165cfaad90a81995dfc993.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-exact-native-depth-stress-panel-examples-and-state-selections)

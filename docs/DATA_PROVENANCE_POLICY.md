@@ -1082,6 +1082,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native resampling populations and reject nonfinite derived statistics.** Share native nonnegative integer and finite float64 population admission. Verify paired loss, block sums, permutation and bootstrap arithmetic before accepting derived statistics. Preserve ordinary random draws and exact output identities. The generated paired loss, bootstrap and report evidence retains exact identity bd1c7ab29b95a54c43e26f2945c8eb43529385f17cce12415f12657652b4a98f.
 
+**Admit exact native depth stress panel examples and state selections.** Admit exact native source digest, clock, descriptor and example arrays before narrowing, require UTC day and month alignment, and reject coercive states and row indexes. Reuse the full matrix population without unnecessary advanced indexing while retaining exact selected order. The generated depth panel and examples evidence retains exact identity 8240e020ac0946899ba3767763b37d4589f2c47f26165cfaad90a81995dfc993.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

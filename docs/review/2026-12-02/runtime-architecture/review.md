@@ -12581,3 +12581,24 @@ Only documentation and its static test changed; no application executable lines 
 | Prior-source regression JUnit | `92a0645f0cb5ee3c1feeb580c5645b89701a3ee3a2f09d78c2f741b766ac6d1d` |
 | Source distribution | `2612745fbe07594e747871da6445285780b6796648cc68f2ea96231481609541` |
 | Wheel built from source distribution | `2ac636a0042a788656378bdaf61e6454b87b122d6d796e9c34147c5e10539a50` |
+
+## Admit exact native depth stress panel examples and state selections
+
+Admit exact native source digest, clock, descriptor and example arrays before narrowing, require UTC day and month alignment, and reject coercive states and row indexes. Reuse the full matrix population without unnecessary advanced indexing while retaining exact selected order. The generated depth panel and examples evidence retains exact identity 8240e020ac0946899ba3767763b37d4589f2c47f26165cfaad90a81995dfc993.
+
+The prior source failed 33 of 39 selected regressions. Source passed
+all 745 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 393 supported cases without failures, skips or errors.
+All 38 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `478284665532de32eab9050cf3eb0d3eab8ddd61ed0b0a84013e6ab26633e7c9` |
+| Locked base JUnit | `c57043f7a3a33efc4f06ccd19254e9b733872429be9ea8bb9f5668f039e8bb5b` |
+| Installed base wheel JUnit | `166a4f6cb547acaab27d44b6d5cefe7f5ebbe689987a25380a16ce1f0e1fd26e` |
+| Prior-source regression JUnit | `fd82737f7ec6f25e8b3ecb7c4ba9e7fece5f7fbb4d3904ae8c1c2b99c31d2449` |
+| Source distribution | `4eb05f360ec1ec134abeb9e8f3095d376eaf3f7611d320caffea09122dbdcdd4` |
+| Wheel built from source distribution | `771cc1c079afd56f266baca230861d051607f8421cf18ebde09b31f00ab76a62` |
+| Synthetic software-only parity receipt | `dcd69b9d2287e5acffba062d8e19b17d06c62b144f840a0b4a813e6761e8f4bc` |

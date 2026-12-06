@@ -217,3 +217,111 @@ def test_paired_resampling_rejects_invalid_derived_block_evidence(monkeypatch):
     monkeypatch.setattr(np, "sum", lambda *a, **k: np.inf)
     with pytest.raises(ValueError, match="observed loss difference is non-finite"):
         paired_blocked_permutation_test(baseline, challenger, blocks, draws=100)
+
+
+@pytest.mark.parametrize(
+    "field, mutate",
+    [
+        ("symbol", lambda x: True),
+        ("timestamp_ms", lambda x: x.astype(np.float64)),
+        ("timestamp_ms", lambda x: np.ma.array(x, mask=np.arange(x.size) == 0)),
+        ("timestamp_ms", lambda x: np.full(x.size, 253402300800000, dtype=np.int64)),
+        ("descriptors", lambda x: x.astype(str)),
+        ("descriptors", lambda x: np.full(x.shape, 2**60 + 1, dtype=np.int64)),
+        ("descriptors", lambda x: np.ma.array(x, mask=np.ones(x.shape, dtype=bool))),
+        ("source_fingerprint", lambda x: x.upper()),
+        ("source_fingerprint", lambda x: True),
+    ],
+)
+def test_depth_stress_panel_requires_native_clocks_descriptors_and_digest(
+    field, mutate
+):
+    panel = _panel()
+    with pytest.raises(ValueError, match="panel contract"):
+        replace(panel, **{field: mutate(getattr(panel, field))})
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"horizon_seconds": 60.0},
+        {"horizon_seconds": "60"},
+        {"maximum_snapshot_age_seconds": True},
+        {"maximum_gap_seconds": 90.0},
+    ],
+)
+def test_depth_stress_examples_reject_coercive_native_timing(change):
+    options = {"horizon_seconds": 60}
+    with pytest.raises(ValueError, match="timing contract"):
+        build_depth_stress_examples(_panel(), **(options | change))
+
+
+def test_depth_stress_examples_require_registered_panel():
+    with pytest.raises(ValueError, match="registered panel"):
+        build_depth_stress_examples(None, horizon_seconds=60)
+
+
+@pytest.mark.parametrize(
+    "field, mutate",
+    [
+        ("horizon_seconds", lambda x: float(x)),
+        ("symbol", lambda x: x.lower()),
+        ("anchor_time_ms", lambda x: x.astype(float)),
+        ("anchor_time_ms", lambda x: x + 1),
+        ("pre_index", lambda x: x.astype(float)),
+        ("post_index", lambda x: x.astype(float)),
+        ("month_ordinal", lambda x: x + 1),
+        ("utc_day", lambda x: x + 1),
+        ("base_features", lambda x: x.astype(np.float64)),
+        ("panel_sha256", lambda x: x.upper()),
+    ],
+)
+def test_depth_stress_examples_admit_native_metadata_before_digest(field, mutate):
+    examples = build_depth_stress_examples(_panel(), horizon_seconds=60)
+    with pytest.raises(ValueError, match="timing contract|examples contract"):
+        replace(examples, **{field: mutate(getattr(examples, field))})
+
+
+@pytest.mark.parametrize("value", [256, 0.1, True, "1", -1])
+def test_depth_stress_feature_state_admission_precedes_int8_narrowing(value):
+    examples = build_depth_stress_examples(_panel(), horizon_seconds=60)
+    states = [0] * len(examples.anchor_time_ms)
+    states[0] = value
+    with pytest.raises(ValueError, match="pre-state"):
+        examples.feature_matrix(states)
+
+
+@pytest.mark.parametrize("rows", [[0.5], [True], [2**63], [], [-1]])
+def test_depth_stress_feature_row_admission_preserves_native_indexes(rows):
+    examples = build_depth_stress_examples(_panel(), horizon_seconds=60)
+    states = np.zeros(len(examples.anchor_time_ms), dtype=np.int8)
+    with pytest.raises(ValueError, match="row indexes"):
+        examples.feature_matrix(states, rows=rows)
+
+
+def test_depth_stress_feature_rows_reuse_complete_population_and_order():
+    examples = build_depth_stress_examples(_panel(), horizon_seconds=60)
+    states = np.arange(len(examples.anchor_time_ms), dtype=np.int32) % 3
+    full = examples.feature_matrix(states)
+    np.testing.assert_array_equal(
+        examples.feature_matrix(states, rows=[2, 0, 2]), full[[2, 0, 2]]
+    )
+    with pytest.raises(ValueError, match="row indexes"):
+        examples.feature_matrix(states, rows=[len(states)])
+
+
+@pytest.mark.parametrize("value", [True, 0.5, "0", -23629, 96360])
+def test_depth_stress_month_label_requires_native_calendar_ordinal(value):
+    with pytest.raises(ValueError, match="native calendar integer"):
+        utc_month_label(value)
+
+
+def test_depth_stress_panel_and_feature_states_reject_population_mismatch():
+    panel = _panel()
+    with pytest.raises(ValueError, match="panel contract"):
+        replace(panel, descriptors=panel.descriptors[:-1])
+    examples = build_depth_stress_examples(panel, horizon_seconds=60)
+    with pytest.raises(ValueError, match="pre-state"):
+        examples.feature_matrix(
+            np.zeros(len(examples.anchor_time_ms) - 1, dtype=np.int8)
+        )
