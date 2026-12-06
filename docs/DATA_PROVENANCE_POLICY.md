@@ -1228,6 +1228,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind archive response declared lengths to exact streamed source populations.** Validate native HTTP Content-Length, observed body sizes and exact expected inventory bounds; reject invalid native chunks and reconcile every declared length before publication. All HTTP responses are generated local stubs. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 30a6eb3d495c4e0acc6d605003945179957c7d42da59ccb4b53557c0f2a00446.
 
+**Publish verified archive bytes through owned atomic unused-name storage.** Reuse same-directory atomic no-clobber descriptors for streamed archives. Preserve unrelated partial files and competing destinations, and clean only the owned temporary evidence after interruption or failed verification. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 046e0b8c522c0a65117aeb1d63d0ea90ae3a4380002a4a8c0ec2ed7df043dc52.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

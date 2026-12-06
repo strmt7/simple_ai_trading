@@ -26,6 +26,7 @@ from .assets import is_supported_major_symbol, normalize_symbol
 from .binance_archive import archive_file_url
 from .json_contract import _is_native_sha256
 from .microstructure_validation import nonnegative_native_integer
+from .storage import _atomic_file_descriptor
 
 
 TICK_WAREHOUSE_SCHEMA_VERSION = "binance-usdm-tick-v6"
@@ -378,14 +379,14 @@ def _download_verified_archive(
         return size, existing_hash
     if not callable(getattr(session, "get", None)):
         raise ValueError("archive request session must support requests")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary = destination.with_suffix(destination.suffix + ".part")
-    if temporary.exists():
-        temporary.unlink()
     digest = hashlib.sha256()
     downloaded = 0
-    try:
-        with session.get(url, stream=True, timeout=max(1.0, timeout_seconds)) as response:
+    with _atomic_file_descriptor(
+        destination, None, replace_existing=False
+    ) as descriptor:
+        with session.get(
+            url, stream=True, timeout=max(1.0, timeout_seconds)
+        ) as response:
             response.raise_for_status()
             response_length = _response_content_length(response, maximum=byte_limit)
             if (
@@ -396,7 +397,7 @@ def _download_verified_archive(
                 raise ValueError(
                     "archive response Content-Length differs from frozen inventory"
                 )
-            with temporary.open("xb") as handle:
+            with os.fdopen(descriptor, "wb", closefd=False) as handle:
                 for chunk in response.iter_content(chunk_size=8 * 1024 * 1024):
                     if type(chunk) is not bytes:
                         raise ValueError("archive response chunk must be native bytes")
@@ -424,14 +425,7 @@ def _download_verified_archive(
             raise ValueError(
                 f"archive checksum mismatch expected={expected_sha256} actual={actual_sha256}"
             )
-        temporary.replace(destination)
-        return downloaded, actual_sha256
-    except Exception:
-        try:
-            temporary.unlink()
-        except OSError:
-            pass
-        raise
+    return downloaded, actual_sha256
 
 
 def _expected_header(data_type: str) -> tuple[str, ...]:

@@ -1716,3 +1716,74 @@ def test_archive_response_identity_reconciles_exact_declared_and_streamed_popula
         **options,
     ) == (len(payload), digest)
     assert target.read_bytes() == payload
+
+
+@pytest.mark.parametrize("race", [False, True])
+def test_archive_owned_publication_preserves_unowned_partial_and_competing_destination(
+    tmp_path, race
+):
+    payload = b"generated archive"
+    target = tmp_path / "archive.zip"
+    partial = target.with_suffix(".zip.part")
+    partial.write_bytes(b"unowned prior partial")
+
+    class Response(_ArchiveResponse):
+        def iter_content(self, chunk_size):
+            yield payload[:4]
+            if race:
+                target.write_bytes(b"competing evidence")
+            yield payload[4:]
+
+    response = Response([])
+    options = dict(
+        expected_sha256=hashlib.sha256(payload).hexdigest(),
+        timeout_seconds=10,
+        expected_bytes=len(payload),
+        max_download_bytes=100,
+    )
+    if race:
+        with pytest.raises(FileExistsError):
+            warehouse_module._download_verified_archive(
+                _ArchiveSession(response),
+                "https://example.invalid/archive.zip",
+                target,
+                **options,
+            )
+        assert target.read_bytes() == b"competing evidence"
+    else:
+        warehouse_module._download_verified_archive(
+            _ArchiveSession(response),
+            "https://example.invalid/archive.zip",
+            target,
+            **options,
+        )
+        assert target.read_bytes() == payload
+    assert partial.read_bytes() == b"unowned prior partial"
+    assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_archive_owned_publication_cleans_only_owned_temporary_after_interruption(
+    tmp_path,
+):
+    target = tmp_path / "archive.zip"
+    partial = target.with_suffix(".zip.part")
+    partial.write_bytes(b"unowned evidence")
+
+    class Response(_ArchiveResponse):
+        def iter_content(self, chunk_size):
+            yield b"generated"
+            raise KeyboardInterrupt
+
+    response = Response([])
+    with pytest.raises(KeyboardInterrupt):
+        warehouse_module._download_verified_archive(
+            _ArchiveSession(response),
+            "https://example.invalid/archive.zip",
+            target,
+            expected_sha256="a" * 64,
+            timeout_seconds=10,
+            max_download_bytes=100,
+        )
+    assert response.closed and not target.exists()
+    assert partial.read_bytes() == b"unowned evidence"
+    assert not list(tmp_path.glob(".*.tmp"))

@@ -14255,3 +14255,24 @@ All 18 changed executable source lines had coverage, and all
 | Source distribution | `3064eba7a49b85f3d8d50439a699486ecf6ee8e7cc0c6d2bcd9760da61045d6d` |
 | Wheel built from source distribution | `31ca15bf0910c578fed8944f9a4d731750158d2712315f3c6ee7fdcb93e94450` |
 | Synthetic software-only parity receipt | `f522a32bab2a7767b9766aa53a05f35639c4a8442afee887d5e4c4c78b36a45b` |
+
+## Publish verified archive bytes through owned atomic unused-name storage
+
+Reuse same-directory atomic no-clobber descriptors for streamed archives. Preserve unrelated partial files and competing destinations, and clean only the owned temporary evidence after interruption or failed verification. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 046e0b8c522c0a65117aeb1d63d0ea90ae3a4380002a4a8c0ec2ed7df043dc52.
+
+The prior source failed 3 of 3 selected regressions. Source passed
+all 1312 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 702 supported cases without failures, skips or errors.
+All 5 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `b41ca35783b822b6e1310999450045517cd3a6040313d06208ab7bd8c96f1e33` |
+| Locked base JUnit | `da170c86b7bf90e8ba5649bb1a1731c3a4e40f9109a148a56ef14f816c6a1661` |
+| Installed base wheel JUnit | `18557f71435e0e2e212a4f45aec88aa19c9c1388616f99da8fee61ffcc580386` |
+| Prior-source regression JUnit | `d85a9a4a72e42635606215cb737aaa070f4a6cea03b45f008d764df3e73a5349` |
+| Source distribution | `add2cdddb07db2d9c1fb171f1957879360c1f9d78fcf6c6801ed13db25b35e74` |
+| Wheel built from source distribution | `90b4fb9a074aadaf15940a79358fb54711e70af8e67eb8611f0eaec8404c2acb` |
+| Synthetic software-only parity receipt | `27fcfbb2d810ecd74bf4b0aa3afd12aeaf9f5d61be22f7111fc2a1cc9ebe2956` |
