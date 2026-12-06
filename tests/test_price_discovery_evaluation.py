@@ -774,6 +774,19 @@ def test_price_discovery_report_requires_native_object_and_exact_fingerprint(
         )
 
 
+def test_price_discovery_bootstrap_rejects_nonfinite_derived_means_and_endpoint(
+    monkeypatch,
+):
+    with pytest.raises(ValueError, match="bootstrap mean is non-finite"):
+        day_block_bootstrap_lower(np.full(2, 1e308), draws=100)
+    values = np.tile([1e308, -1e308], 5)
+    with pytest.raises(ValueError, match="bootstrap means are non-finite"):
+        day_block_bootstrap_lower(values, draws=100, seed=1)
+    monkeypatch.setattr(np, "quantile", lambda *a, **k: np.inf)
+    with pytest.raises(ValueError, match="bootstrap endpoint is non-finite"):
+        day_block_bootstrap_lower(np.arange(10, dtype=np.float64), draws=100)
+
+
 @pytest.mark.parametrize("invalid_certificate", [True, False])
 def test_price_discovery_corpus_certificate_requires_native_mapping_and_inventory(
     invalid_certificate,

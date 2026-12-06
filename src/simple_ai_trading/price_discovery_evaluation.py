@@ -629,12 +629,16 @@ def day_block_bootstrap_lower(
     ):
         raise ValueError(label)
     draw_count = draws
+    with np.errstate(over="ignore", invalid="ignore"):
+        day_mean = float(np.mean(data)) if len(data) else None
+    if day_mean is not None and not math.isfinite(day_mean):
+        raise ValueError("Round 72 day bootstrap mean is non-finite")
     if len(data) < 10:
         return {
             "finite_days": len(data),
             "draws": draw_count,
             "seed": seed,
-            "day_mean": float(np.mean(data)) if len(data) else None,
+            "day_mean": day_mean,
             "lower_95": None,
         }
     generator = np.random.default_rng(seed)
@@ -643,14 +647,23 @@ def day_block_bootstrap_lower(
     while completed < draw_count:
         batch = min(1_024, draw_count - completed)
         indexes = generator.integers(0, len(data), size=(batch, len(data)))
-        means[completed : completed + batch] = np.mean(data[indexes], axis=1)
+        with np.errstate(over="ignore", invalid="ignore"):
+            means[completed : completed + batch] = np.mean(data[indexes], axis=1)
+        _require_finite_values(
+            means[completed : completed + batch],
+            "Round 72 bootstrap means are non-finite",
+        )
         completed += batch
+    with np.errstate(over="ignore", invalid="ignore"):
+        lower = float(np.quantile(means, 0.025, method="linear"))
+    if not math.isfinite(lower):
+        raise ValueError("Round 72 bootstrap endpoint is non-finite")
     return {
         "finite_days": len(data),
         "draws": draw_count,
         "seed": seed,
-        "day_mean": float(np.mean(data)),
-        "lower_95": float(np.quantile(means, 0.025, method="linear")),
+        "day_mean": day_mean,
+        "lower_95": lower,
     }
 
 

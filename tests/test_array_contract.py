@@ -412,3 +412,43 @@ def test_sized_little_endian_stream_matches_frozen_flow_and_dataset_identity():
             )
             for node in tree.body
         ), module
+
+
+def test_native_resampling_populations_preserve_lossless_scalar_sequences_and_arrays():
+    from simple_ai_trading.array_contract import (
+        _exact_float64_population,
+        _native_nonnegative_integer_population,
+    )
+    from importlib.util import find_spec
+    from pathlib import Path
+    import ast
+
+    np.testing.assert_array_equal(
+        _exact_float64_population([1, 2.5], "invalid"), np.array([1.0, 2.5])
+    )
+    native = np.array([0, 1, 2], dtype=np.uint16)
+    assert (
+        _native_nonnegative_integer_population(native, "invalid", maximum=2) is native
+    )
+    assert (
+        _native_nonnegative_integer_population([0, 1, 2], "invalid").dtype == np.int64
+    )
+    for value in ([True], ["1"], [2**60 + 1], [10**400], [[1]], np.array([True])):
+        with pytest.raises(ValueError, match="invalid"):
+            _exact_float64_population(value, "invalid")
+    for value in ([True], [1.0], [3], [2**63], np.array([-1], dtype=np.int64)):
+        with pytest.raises(ValueError, match="invalid"):
+            _native_nonnegative_integer_population(value, "invalid", maximum=2)
+    spec = find_spec("simple_ai_trading.depth_stress_model")
+    assert spec is not None and spec.origin is not None
+    tree = ast.parse(Path(spec.origin).read_bytes())
+    assert any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "array_contract"
+        and any(
+            alias.name == "_native_nonnegative_integer_population"
+            and alias.asname == "_integer_sequence"
+            for alias in node.names
+        )
+        for node in tree.body
+    )

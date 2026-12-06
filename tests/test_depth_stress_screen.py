@@ -116,3 +116,104 @@ def test_benjamini_hochberg_correction_and_month_labels() -> None:
     assert q_values == pytest.approx([0.04, 0.0533333333333, 0.0533333333333, 0.20])
     january_2026 = int(np.datetime64("2026-01", "M").astype(np.int64))
     assert utc_month_label(january_2026) == "2026-01"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"draws": 100.0},
+        {"draws": True},
+        {"seed": -1},
+        {"seed": 1.0},
+        {"block_ids": np.repeat(np.arange(10), 3).astype(np.float64)},
+        {"block_ids": np.repeat(np.arange(-1, 9), 3)},
+        {"block_ids": [True] * 30},
+        {"block_ids": [2**63] * 30},
+        {"baseline_loss": ["0.5"] * 30},
+        {"baseline_loss": [True] * 30},
+        {"baseline_loss": [2**60 + 1] * 30},
+        {"challenger_loss": np.ma.array(np.ones(30), mask=[True] + [False] * 29)},
+    ],
+)
+def test_paired_resampling_requires_native_loss_and_block_populations(change):
+    options = dict(
+        baseline_loss=np.full(30, 0.5),
+        challenger_loss=np.full(30, 0.4),
+        block_ids=np.repeat(np.arange(10), 3),
+        draws=100,
+        seed=1,
+    )
+    with pytest.raises(ValueError, match="loss evidence"):
+        paired_blocked_permutation_test(**(options | change))
+
+
+def test_paired_resampling_retains_exact_native_sequence_identity():
+    blocks = np.repeat(np.arange(10), 3)
+    baseline = np.full(30, 0.5)
+    challenger = np.full(30, 0.4)
+    expected = paired_blocked_permutation_test(
+        baseline, challenger, blocks, draws=100, seed=1
+    )
+    actual = paired_blocked_permutation_test(
+        baseline.tolist(), challenger.tolist(), blocks.tolist(), draws=100, seed=1
+    )
+    assert actual == expected
+    np.testing.assert_array_equal(
+        benjamini_hochberg_q_values([0.1, 0.2, 1]),
+        benjamini_hochberg_q_values(np.array([0.1, 0.2, 1.0])),
+    )
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        ["0.1", 0.2],
+        [True, False],
+        [2**60 + 1],
+        np.array([True, False]),
+        np.ma.array([0.1, 0.2], mask=[True, False]),
+        [],
+        [1.1],
+    ],
+)
+def test_bh_requires_native_exact_probability_population(values):
+    with pytest.raises(ValueError, match="p-values"):
+        benjamini_hochberg_q_values(values)
+
+
+def test_paired_resampling_rejects_nonfinite_means_and_relative_arithmetic():
+    blocks = np.repeat(np.arange(10), 3)
+    with pytest.raises(ValueError, match="means are non-finite"):
+        paired_blocked_permutation_test(
+            np.full(30, 1e308), np.ones(30), blocks, draws=100
+        )
+    with pytest.raises(ValueError, match="relative improvement is non-finite"):
+        paired_blocked_permutation_test(
+            np.full(30, 1e-308), np.full(30, 1e306), blocks, draws=100
+        )
+    with pytest.raises(ValueError, match="baseline mean loss"):
+        paired_blocked_permutation_test(np.zeros(30), np.ones(30), blocks, draws=100)
+
+
+def test_paired_resampling_rejects_nonfinite_permuted_values():
+    blocks = np.repeat(np.arange(10), 3)
+    baseline = np.zeros(30)
+    challenger = np.zeros(30)
+    baseline[0] = 1.7e308
+    challenger[3] = 1.7e308
+    with pytest.raises(ValueError, match="permutation values are non-finite"):
+        paired_blocked_permutation_test(baseline, challenger, blocks, draws=100, seed=1)
+
+
+def test_paired_resampling_rejects_invalid_derived_block_evidence(monkeypatch):
+    blocks = np.repeat(np.arange(10), 3)
+    baseline = np.full(30, 0.5)
+    challenger = np.full(30, 0.4)
+    original = np.bincount
+    monkeypatch.setattr(np, "bincount", lambda *a, **k: np.full(10, np.inf))
+    with pytest.raises(ValueError, match="loss sums are non-finite"):
+        paired_blocked_permutation_test(baseline, challenger, blocks, draws=100)
+    monkeypatch.setattr(np, "bincount", original)
+    monkeypatch.setattr(np, "sum", lambda *a, **k: np.inf)
+    with pytest.raises(ValueError, match="observed loss difference is non-finite"):
+        paired_blocked_permutation_test(baseline, challenger, blocks, draws=100)

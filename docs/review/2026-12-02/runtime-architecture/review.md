@@ -12540,3 +12540,24 @@ All 130 changed executable application lines had coverage, and all
 | Source distribution | `44ccb93457fc71e71a65cf7af25c120a444512ef0836392b3002526edb3897e9` |
 | Wheel built from source distribution | `388a301037b4f006c452fdfafb3a8e3b13d03e928f39860c97ed6162bc3dacbb` |
 | Synthetic software-only parity receipt | `8df700cf41a5fa538b4bc9cca720ca056326943fe1195a78fff701c0c7c66f35` |
+
+## Admit native resampling populations and reject nonfinite derived statistics
+
+Share native nonnegative integer and finite float64 population admission. Verify paired loss, block sums, permutation and bootstrap arithmetic before accepting derived statistics. Preserve ordinary random draws and exact output identities. The generated paired loss, bootstrap and report evidence retains exact identity bd1c7ab29b95a54c43e26f2945c8eb43529385f17cce12415f12657652b4a98f.
+
+The prior source failed 17 of 22 selected regressions. Source passed
+all 703 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 392 supported cases without failures, skips or errors.
+All 52 changed executable application lines had coverage, and all
+639 source and wheel application modules matched. Changed optional model modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by the source tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `18723fdf984b2a38479e3d8f50105788e54fa198709fa2d201f6b1444f857f08` |
+| Locked base JUnit | `71b885a71763c72801a1d6e5c441a848cd39812273e613d2e5912cf3b553650c` |
+| Installed base wheel JUnit | `eae7d670b4c41784c1c92b80211f0b165b443df13c75371f5addbe87483dbd39` |
+| Prior-source regression JUnit | `1f3d7085def26d324bcbf261e80304c5b225de09716934a9b392797a25eba5cc` |
+| Source distribution | `ce575382f2c4c625cb5a2b4b0fec8a70b7c030ce1a8b74c01ee269f8db63507a` |
+| Wheel built from source distribution | `1ad15dd67e6dce33ef3cfbc519a3ae99a38716ded9a3e7c1078811799365db2c` |
+| Synthetic software-only parity receipt | `a0a9ffcc02a59bec876f986c70b225a0b6f644e218dd7ce3c88f35e5161e5bab` |

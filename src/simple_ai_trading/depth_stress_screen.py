@@ -4,12 +4,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import math
 import hmac
 import json
 from typing import Sequence
 
 import numpy as np
 
+from .array_contract import (
+    _exact_float64_population,
+    _native_nonnegative_integer_population,
+    _require_finite_values,
+)
 from .depth_stress_model import DEPTH_STRESS_DESCRIPTOR_NAMES
 
 
@@ -399,32 +405,63 @@ def paired_blocked_permutation_test(
     draws: int = 10_000,
     seed: int = 20260717,
 ) -> PairedLossComparison:
-    """Test whether challenger loss is lower while preserving UTC-day blocks."""
+    """Compare paired losses using the frozen UTC-day sign-permutation test.
 
-    baseline = np.asarray(baseline_loss, dtype=np.float64)
-    challenger = np.asarray(challenger_loss, dtype=np.float64)
-    blocks = np.asarray(block_ids, dtype=np.int64)
-    draw_count = int(draws)
+    Args:
+        baseline_loss: Finite nonnegative rowwise baseline losses.
+        challenger_loss: Aligned finite nonnegative challenger losses.
+        block_ids: Aligned native nonnegative UTC-day block identifiers.
+        draws: Native integer permutation count from 100 through 1000000.
+        seed: Native nonnegative deterministic random seed.
+
+    Returns:
+        Exact population counts, pooled losses, relative improvement and
+        one-sided blocked permutation p-value.
+
+    Raises:
+        ValueError: Populations, controls or derived arithmetic are invalid.
+    """
+    label = "paired blocked loss evidence is invalid"
+    baseline = _exact_float64_population(baseline_loss, label)
+    challenger = _exact_float64_population(challenger_loss, label)
+    blocks = np.asarray(
+        _native_nonnegative_integer_population(block_ids, label), dtype=np.int64
+    )
     if (
-        baseline.ndim != 1
-        or baseline.shape != challenger.shape
+        baseline.shape != challenger.shape
         or baseline.shape != blocks.shape
         or len(baseline) < 30
-        or not np.all(np.isfinite(baseline))
-        or not np.all(np.isfinite(challenger))
         or np.any(baseline < 0.0)
         or np.any(challenger < 0.0)
-        or not 100 <= draw_count <= 1_000_000
-        or isinstance(seed, bool)
-        or not isinstance(seed, int)
+        or type(draws) is not int
+        or not 100 <= draws <= 1_000_000
+        or type(seed) is not int
+        or seed < 0
     ):
-        raise ValueError("paired blocked loss evidence is invalid")
+        raise ValueError(label)
+    draw_count = draws
+    with np.errstate(over="ignore", invalid="ignore"):
+        baseline_mean = float(np.mean(baseline))
+        challenger_mean = float(np.mean(challenger))
+    if not all(math.isfinite(value) for value in (baseline_mean, challenger_mean)):
+        raise ValueError("paired blocked loss means are non-finite")
+    if not baseline_mean > 0.0:
+        raise ValueError("baseline mean loss must be positive")
+    relative = (baseline_mean - challenger_mean) / baseline_mean
+    if not math.isfinite(relative):
+        raise ValueError("paired blocked relative improvement is non-finite")
     unique_blocks, inverse = np.unique(blocks, return_inverse=True)
     if len(unique_blocks) < 10:
         raise ValueError("paired blocked test requires at least ten blocks")
     difference = challenger - baseline
-    block_sums = np.bincount(inverse, weights=difference, minlength=len(unique_blocks))
-    observed = float(np.sum(block_sums) / len(difference))
+    with np.errstate(over="ignore", invalid="ignore"):
+        block_sums = np.bincount(
+            inverse, weights=difference, minlength=len(unique_blocks)
+        )
+        observed = float(np.sum(block_sums) / len(difference))
+    _require_finite_values(block_sums, "paired blocked loss sums are non-finite")
+    if not math.isfinite(observed):
+        raise ValueError("paired blocked observed loss difference is non-finite")
     rng = np.random.default_rng(seed)
     lower_or_equal = 0
     completed = 0
@@ -432,20 +469,20 @@ def paired_blocked_permutation_test(
         batch = min(512, draw_count - completed)
         signs = rng.integers(0, 2, size=(batch, len(block_sums)), dtype=np.int8)
         signs = signs.astype(np.float64) * 2.0 - 1.0
-        permuted = signs @ block_sums / len(difference)
+        with np.errstate(over="ignore", invalid="ignore"):
+            permuted = signs @ block_sums / len(difference)
+        _require_finite_values(
+            permuted, "paired blocked permutation values are non-finite"
+        )
         lower_or_equal += int(np.count_nonzero(permuted <= observed))
         completed += batch
-    baseline_mean = float(np.mean(baseline))
-    challenger_mean = float(np.mean(challenger))
-    if not baseline_mean > 0.0:
-        raise ValueError("baseline mean loss must be positive")
     return PairedLossComparison(
         rows=len(difference),
         blocks=len(unique_blocks),
         baseline_mean_loss=baseline_mean,
         challenger_mean_loss=challenger_mean,
         mean_loss_difference=challenger_mean - baseline_mean,
-        relative_improvement=(baseline_mean - challenger_mean) / baseline_mean,
+        relative_improvement=relative,
         one_sided_p_value=(lower_or_equal + 1.0) / (draw_count + 1.0),
         permutation_draws=draw_count,
         seed=seed,
@@ -453,13 +490,19 @@ def paired_blocked_permutation_test(
 
 
 def benjamini_hochberg_q_values(p_values: Sequence[float] | np.ndarray) -> np.ndarray:
-    values = np.asarray(p_values, dtype=np.float64)
-    if (
-        values.ndim != 1
-        or not len(values)
-        or not np.all(np.isfinite(values))
-        or np.any((values < 0.0) | (values > 1.0))
-    ):
+    """Adjust a native p-value population using Benjamini-Hochberg.
+
+    Args:
+        p_values: Nonempty native p-value vector or scalar sequence in [0, 1].
+
+    Returns:
+        Float64 adjusted q-values in the original population order.
+
+    Raises:
+        ValueError: The native finite probability population is invalid.
+    """
+    values = _exact_float64_population(p_values, "p-values are invalid")
+    if not len(values) or np.any((values < 0.0) | (values > 1.0)):
         raise ValueError("p-values are invalid")
     order = np.argsort(values, kind="stable")
     ranked = values[order]

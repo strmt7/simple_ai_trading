@@ -368,6 +368,65 @@ def _exact_float64_vector(value: np.ndarray, label: str) -> np.ndarray:
     return converted
 
 
+def _exact_float64_population(
+    value: Sequence[float] | np.ndarray, label: str
+) -> np.ndarray:
+    """Admit a native numeric array or exact native real scalar sequence.
+
+    Args:
+        value: One-dimensional native numerical array or real scalar sequence.
+        label: Caller-supplied validation error message.
+
+    Returns:
+        Float64 vector without nonfinite or lossy numeric conversion.
+
+    Raises:
+        ValueError: The population is coercive, nonfinite or inexact.
+    """
+    if isinstance(value, np.ndarray):
+        return _exact_float64_vector(value, label)
+    if (
+        not isinstance(value, Sequence)
+        or isinstance(value, (str, bytes, bytearray))
+        or any(
+            not _finite_native_float64_number(item) or float(item) != item
+            for item in value
+        )
+    ):
+        raise ValueError(label)
+    return np.asarray(value, dtype=np.float64)
+
+
+def _native_nonnegative_integer_population(
+    values: Sequence[int] | np.ndarray,
+    label: str,
+    *,
+    maximum: int = np.iinfo(np.int64).max,
+) -> np.ndarray:
+    """Admit a native nonnegative integer array or sequence without narrowing.
+
+    Args:
+        values: One-dimensional native integer array or integer scalar sequence.
+        label: Caller-supplied validation error message.
+        maximum: Inclusive upper bound for admitted native values.
+
+    Returns:
+        Exact native vector, preserving an existing array dtype; sequences use int64.
+
+    Raises:
+        ValueError: The population is coercive or outside the native storage range.
+    """
+    if isinstance(values, np.ndarray):
+        return _nonnegative_integer_vector(values, label, maximum=maximum)
+    if (
+        not isinstance(values, Sequence)
+        or isinstance(values, (str, bytes, bytearray))
+        or any(type(item) is not int or not 0 <= item <= maximum for item in values)
+    ):
+        raise ValueError(label)
+    return np.asarray(values, dtype=np.int64)
+
+
 def _symbol_major_millisecond_grid(
     clocks: np.ndarray,
     symbols: np.ndarray,

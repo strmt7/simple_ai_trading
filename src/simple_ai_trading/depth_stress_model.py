@@ -15,7 +15,7 @@ import numpy as np
 from .json_contract import canonical_json_text
 from .array_contract import (
     _finite_native_float64_number,
-    _nonnegative_integer_vector,
+    _native_nonnegative_integer_population as _integer_sequence,
     _real_numeric_array,
 )
 from .json_contract import _is_native_sha256 as _is_lowercase_sha256
@@ -48,36 +48,6 @@ def _canonical_json(payload: object) -> str:
         Compact canonical ASCII JSON text.
     """
     return canonical_json_text(payload)
-
-
-def _integer_sequence(
-    values: Sequence[int] | np.ndarray,
-    label: str,
-    *,
-    maximum: int = np.iinfo(np.int64).max,
-) -> np.ndarray:
-    """Admit native integer sequences before narrowing a state or row index.
-
-    Args:
-        values: One-dimensional integer ndarray or sequence of native integers.
-        label: Caller-supplied validation error message.
-        maximum: Inclusive upper bound for each integer.
-
-    Returns:
-        Exact native integer vector without narrowing an existing array.
-
-    Raises:
-        ValueError: The sequence or integer storage bounds are invalid.
-    """
-    if isinstance(values, np.ndarray):
-        return _nonnegative_integer_vector(values, label, maximum=maximum)
-    if (
-        not isinstance(values, Sequence)
-        or isinstance(values, (str, bytes, bytearray))
-        or any(type(value) is not int or not 0 <= value <= maximum for value in values)
-    ):
-        raise ValueError(label)
-    return np.asarray(values, dtype=np.int64)
 
 
 def _row_indexes(
