@@ -212,6 +212,17 @@ class FrozenFlowArchive:
 
     @classmethod
     def from_mapping(cls, value: Mapping[str, object]) -> "FrozenFlowArchive":
+        """Admit one exact native frozen archive and checksum object contract.
+
+        Args:
+            value: Complete registered archive metadata mapping.
+
+        Returns:
+            Immutable normalized official archive identity and object sizes.
+
+        Raises:
+            ValueError: Native fields, UTC metadata, sizes or official URL differ.
+        """
         expected_fields = {
             "market_type",
             "symbol",
@@ -287,10 +298,20 @@ class FrozenFlowArchive:
 
     @property
     def source_key(self) -> str:
+        """Identify the registered archive stream.
+
+        Returns:
+            Market type and symbol joined by a colon.
+        """
         return f"{self.market_type}:{self.symbol}"
 
     @property
     def contract_sha256(self) -> str:
+        """Fingerprint the complete retained archive contract.
+
+        Returns:
+            Lowercase canonical metadata SHA-256.
+        """
         return _canonical_sha256(asdict(self))
 
 
@@ -303,6 +324,14 @@ class FrozenFlowDay:
     archives: tuple[FrozenFlowArchive, ...]
 
     def contract_sha256(self, inventory_sha256: str) -> str:
+        """Bind the ordered selected source day to its inventory.
+
+        Args:
+            inventory_sha256: Exact retained source inventory identity.
+
+        Returns:
+            Lowercase canonical selected-day SHA-256.
+        """
         return _canonical_sha256(
             {
                 "contract": SPOT_PERPETUAL_CORPUS_SCHEMA,
@@ -352,10 +381,20 @@ class FrozenFlowContract:
 
     @property
     def expected_files(self) -> int:
+        """Count the registered selected archive objects.
+
+        Returns:
+            Total archive count across all selected UTC source days.
+        """
         return sum(len(day.archives) for day in self.days)
 
     @property
     def expected_rows(self) -> int:
+        """Count the complete retained one-second symbol grid.
+
+        Returns:
+            Expected derived observation rows across selected UTC days and symbols.
+        """
         return len(self.days) * len(self.symbols) * SECONDS_PER_DAY
 
 
@@ -384,7 +423,18 @@ def load_frozen_round72_contract(
     design_path: str | Path,
     inventory_path: str | Path,
 ) -> FrozenFlowContract:
-    """Load and cryptographically bind the frozen Round 72 source selection."""
+    """Load and cryptographically bind the original frozen source selection.
+
+    Args:
+        design_path: Original static design JSON contract.
+        inventory_path: Exact original static source inventory JSON.
+
+    Returns:
+        Immutable ordered selected days and registered stream/count identities.
+
+    Raises:
+        ValueError: JSON, native fields, calendar, source or original hash differs.
+    """
 
     design_file = Path(design_path)
     inventory_file = Path(inventory_path)
@@ -631,13 +681,31 @@ class SpotPerpetualCorpusStore:
 
     @property
     def path(self) -> Path:
+        """Identify the configured warehouse file.
+
+        Returns:
+            Local warehouse path.
+        """
         return self._warehouse.path
 
     @property
     def cache_root(self) -> Path:
+        """Identify the configured archive cache scope.
+
+        Returns:
+            Local cache root path.
+        """
         return self._warehouse.cache_root
 
     def connect(self):
+        """Open or reuse the owned corpus warehouse connection.
+
+        Returns:
+            Owned DuckDB connection with verified or initialized corpus schema.
+
+        Raises:
+            ValueError: A read-only warehouse lacks the registered schema.
+        """
         conn = self._warehouse.connect()
         if not self._schema_ready:
             if self.read_only:
@@ -658,6 +726,7 @@ class SpotPerpetualCorpusStore:
         return conn
 
     def close(self) -> None:
+        """Close the owned connection and reset its local schema admission."""
         self._warehouse.close()
         self._schema_ready = False
 
@@ -1063,7 +1132,19 @@ class SpotPerpetualCorpusStore:
         inventory_sha256: str,
         sources: Sequence[VerifiedFlowSource],
     ) -> FlowDayIngestResult:
-        """Commit six already verified sources as one indivisible UTC day."""
+        """Commit the complete verified stream population as one UTC day.
+
+        Args:
+            day: Registered selected day and ordered archive contract.
+            inventory_sha256: Bound lowercase inventory identity.
+            sources: Complete verified archive and one-second flow records.
+
+        Returns:
+            Native committed or retained day identity and population counts.
+
+        Raises:
+            ValueError: Source contract, verified population or retained evidence differs.
+        """
 
         lock_path = self.path.with_suffix(self.path.suffix + ".writer.lock")
         with _exclusive_operation_lock(lock_path):
@@ -1094,7 +1175,23 @@ class SpotPerpetualCorpusStore:
         session: requests.Session | None = None,
         progress: _ProgressCallback | None = None,
     ) -> FlowDayIngestResult:
-        """Download, verify, stream, and atomically commit one frozen day."""
+        """Download, verify, stream and commit one admitted selected day.
+
+        Args:
+            day: Registered selected day and complete stream archive contracts.
+            inventory_sha256: Bound lowercase inventory identity.
+            timeout_seconds: Per-request timeout in seconds.
+            maximum_uncompressed_bytes: Bound on each source member in bytes.
+            session: Optional caller-owned HTTP session; omission creates an owned session.
+            progress: Optional callback receiving phase and native completed/total units.
+
+        Returns:
+            Native committed or exactly reused day evidence and counts.
+
+        Raises:
+            ValueError: Source, resource or retained corpus contract differs.
+            requests.RequestException: A source request fails.
+        """
 
         if not 1.0 <= float(timeout_seconds) <= 900.0:
             raise ValueError("Round 72 archive timeout is outside 1..900 seconds")
@@ -1223,7 +1320,18 @@ class SpotPerpetualCorpusStore:
         *,
         inventory_sha256: str,
     ) -> dict[str, object]:
-        """Revalidate one persisted day against metadata and physical rows."""
+        """Verify one retained day against native metadata and physical rows.
+
+        Args:
+            day: Registered expected selected day and ordered archive contract.
+            inventory_sha256: Bound lowercase inventory identity.
+
+        Returns:
+            Retained source-bound day evidence and exact population counts.
+
+        Raises:
+            ValueError: Source identities, stored clocks, rows or metadata differ.
+        """
 
         inventory_sha256 = _require_sha256(inventory_sha256, "inventory SHA-256")
         day_id = day.contract_sha256(inventory_sha256)
@@ -1375,7 +1483,18 @@ class SpotPerpetualCorpusStore:
         }
 
     def certify_corpus(self, contract: FrozenFlowContract) -> dict[str, object]:
-        """Certify the complete frozen corpus with one fact-table scan."""
+        """Certify the complete expected corpus with one fact-table scan.
+
+        Args:
+            contract: Complete expected selected source and symbol population.
+
+        Returns:
+            Native corpus certificate with source and manifest fingerprints,
+            counts, byte totals, and actual selected UTC period bounds.
+
+        Raises:
+            ValueError: Registered source, metadata, clock or fact population differs.
+        """
 
         if contract.symbols != self.symbols:
             raise ValueError("corpus contract symbols differ from the store")

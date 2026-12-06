@@ -13671,3 +13671,23 @@ All 5 changed executable source lines had coverage, and all
 | Source distribution | `e0b943186db28cada55e0a8c7178ea4e93731bfbcfa33fcebcd3b330477046f9` |
 | Wheel built from source distribution | `36fb5784c6577b6f65b4af9b3a72287d5536b5cc5d3725ee1f8e14ed55910642` |
 | Synthetic software-only parity receipt | `a6af043f70ac7f4d46635694daa00bcad084869f6fb9a5953e9b3afd4f9def61` |
+
+## Document frozen corpus store and shared heartbeat public interface contracts
+
+Standardize the archive, selected-day, frozen source, verified store and certification input/output/error contracts. Add the documented corpus and heartbeat modules to the static public interface inventory: 665 distinct interfaces across 77 modules, plus the existing shared private/public numeric boundaries. Preserve executable ASTs.
+
+The prior source failed 1 of 2 selected regressions. Source passed
+all 1059 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 448 supported cases without failures, skips or errors.
+Only documentation and its static test changed; no application executable lines changed. All
+639 source and wheel application modules matched. Changed model modules were checked by exact installed bytes and location in the base wheel; the source AST comparison verifies this documentation-only change.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `32edfd87a109172e29d0605af849ef3e0e76ab9c93fc6be19fd5d86f0a84c809` |
+| Locked base JUnit | `6b930ea289f258d74b2712e38384acde9d77e3f83ceef8a76defcaf41c01b654` |
+| Installed base wheel JUnit | `e687e75e6c01591980d18a4d594d6bb6de5a9bc95e361bc247a05f1daa0e67e0` |
+| Prior-source regression JUnit | `1cadaeb7fc51a311283a6041f2fbd8448458b37ec616c0b74d96f5e455de11f0` |
+| Source distribution | `2b7a6f5abac4dae8602722174045234c359e88d0d3e9af90bdf7f139648c0466` |
+| Wheel built from source distribution | `7d5dad2d7b1bf974e45420519d4e6931aa0834a89078afecd762a72a94f11c5a` |

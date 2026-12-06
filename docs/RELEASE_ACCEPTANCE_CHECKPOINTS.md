@@ -1176,3 +1176,6 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Bind Round 72 source admission to original frozen design and inventory identities.** Require the exact original static design and inventory canonical identities after full native structural validation. Bind the shared corpus certificate to the same registered inventory. Reject structurally valid but rehashed alternate metadata without opening historical market data. The generated fully stubbed ingestion and static contract evidence retains exact identity 400199ff9caa3ec40ab3f2c4e689089aac687488eb58822ad82e1b061cede749.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-round-72-source-admission-to-original-frozen-design-and-inventory-identities)
+
+**Document frozen corpus store and shared heartbeat public interface contracts.** Standardize the archive, selected-day, frozen source, verified store and certification input/output/error contracts. Add the documented corpus and heartbeat modules to the static public interface inventory: 665 distinct interfaces across 77 modules, plus the existing shared private/public numeric boundaries. Preserve executable ASTs.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-frozen-corpus-store-and-shared-heartbeat-public-interface-contracts)
