@@ -1152,7 +1152,8 @@ def test_tick_archive_rejects_invalid_budgets_before_listing(
 
 
 @pytest.mark.parametrize(
-    "alias", ["warehouse", "hardlink", ".wal", ".writer.lock", ".tmp"]
+    "alias",
+    ["warehouse", "hardlink", ".wal", ".writer.lock", ".writer.lock.recovery", ".tmp"],
 )
 def test_tick_archive_plan_output_preserves_warehouse_and_companions(
     tmp_path: Path,
@@ -1700,7 +1701,8 @@ def test_tick_corpus_audit_reads_existing_warehouse_without_mutation(
 
 
 @pytest.mark.parametrize(
-    "alias", ["warehouse", "hardlink", ".wal", ".writer.lock", ".tmp"]
+    "alias",
+    ["warehouse", "hardlink", ".wal", ".writer.lock", ".writer.lock.recovery", ".tmp"],
 )
 def test_tick_corpus_audit_rejects_output_aliases_before_opening_warehouse(
     tmp_path: Path,

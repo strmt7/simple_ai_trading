@@ -283,3 +283,39 @@ def test_atomic_new_publication_syncs_completed_bytes_before_link(
     monkeypatch.setattr(storage.os, "link", published)
     write_new_candidate(target)
     assert events == ["sync", "link"]
+
+
+def test_duckdb_companion_paths_protect_resolved_and_requested_storage_roles(tmp_path):
+    from simple_ai_trading.storage import (
+        duckdb_companion_paths,
+        path_overlaps_duckdb_storage,
+    )
+
+    warehouse = tmp_path / "warehouse.duckdb"
+    warehouse.write_bytes(b"generated warehouse evidence")
+    expected = tuple(
+        warehouse.with_name(warehouse.name + suffix)
+        for suffix in (".wal", ".writer.lock", ".writer.lock.recovery", ".tmp")
+    )
+    assert duckdb_companion_paths(warehouse) == expected
+    for candidate in (warehouse, *expected, expected[-1] / "spill.json"):
+        assert path_overlaps_duckdb_storage(candidate, warehouse)
+    assert not path_overlaps_duckdb_storage(tmp_path / "independent.json", warehouse)
+    alias = tmp_path / "warehouse-alias.duckdb"
+    try:
+        alias.hardlink_to(warehouse)
+    except OSError as exc:
+        pytest.skip(f"hard links unavailable: {exc}")
+    assert path_overlaps_duckdb_storage(alias, warehouse)
+    link = tmp_path / "warehouse-link.duckdb"
+    try:
+        link.symlink_to(warehouse)
+    except OSError as exc:
+        pytest.skip(f"symlink creation unavailable: {exc}")
+    assert len(duckdb_companion_paths(link)) == 8
+    for candidate in (
+        warehouse.with_name(warehouse.name + ".writer.lock.recovery"),
+        link.with_name(link.name + ".writer.lock.recovery"),
+        warehouse.with_name(warehouse.name + ".tmp") / "spill.json",
+    ):
+        assert path_overlaps_duckdb_storage(candidate, link)

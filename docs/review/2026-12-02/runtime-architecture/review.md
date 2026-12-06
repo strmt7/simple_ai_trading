@@ -14360,3 +14360,24 @@ All 74 changed executable source lines had coverage, and all
 | Source distribution | `e8236bc8e4bce3cdbc297cbf0182e229fadd577a382e11f4a30a0ea25378f3d7` |
 | Wheel built from source distribution | `30f7353113614232d7afb5bfc4d0da3b310fcbe8764228d526e8f01afa1f9d9d` |
 | Synthetic software-only parity receipt | `fc552f10a65b6a344a6d4f68846c8f84f428f6baed9369a10787d484d6a33421` |
+
+## Share all requested and resolved DuckDB storage companion roles
+
+Protect database aliases, WAL, writer lock, stale-recovery guard and spill-directory descendants through one common path boundary. Apply it to both tick operator reports and direct storage checks. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 644247e1e8d7808dbf1040e78ffb4c51e76cb2f8458aaebf8e79d631bb6d45ac.
+
+The prior source failed 1 of 1 selected regressions. Source passed
+all 1338 selected cases;
+Locked Python 3.11 and installed Python 3.14
+base passed all 716 supported cases without failures, skips or errors.
+All 10 changed executable source lines had coverage, and all
+639 source and wheel application modules matched. Changed application modules were checked by exact installed bytes and location in the base wheel; CPU execution is evidenced by source and supported installed tests.
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Source JUnit | `812c2171dadbb293a2381b5985611b44ef6a04906d1c2dcb73fdcdb484c055a0` |
+| Locked base JUnit | `c2e9ea47525c325767162588e746b3bf1be2ea9e9102cf521e3adacb7e414db0` |
+| Installed base wheel JUnit | `eaff388c48b3ae345f8a6a960dfcdb19186bbe03b022270bed3db6758e5acf0b` |
+| Prior-source regression JUnit | `4f6ebe45e776f8602be25ff967831c83b262559f36a0d02f4ff243adf0f58354` |
+| Source distribution | `3ddd85f0399bc6b912743a0728aaa5c5bfd32811b2129e28bcca117a8f9d46be` |
+| Wheel built from source distribution | `25b99e7bd28c618cde29ccb1ca22e4205d2022b89f8750e336b197f82c80da26` |
+| Synthetic software-only parity receipt | `d8635a5126c900a2a384dae35773f392b7324b243255b99024e6a730cb582219` |

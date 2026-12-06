@@ -51,6 +51,49 @@ def sqlite_companion_paths(database: Path) -> tuple[Path, ...]:
     )
 
 
+def duckdb_companion_paths(database: Path) -> tuple[Path, ...]:
+    """Identify all owned DuckDB storage and writer-recovery companions.
+
+    Args:
+        database: Requested persistent DuckDB database path.
+
+    Returns:
+        Unique WAL, writer lock, recovery guard and temporary directory names
+        for both the requested path and its resolved file identity.
+    """
+    return tuple(
+        dict.fromkeys(
+            path.with_name(path.name + suffix)
+            for path in (database, Path(os.path.realpath(database)))
+            for suffix in (".wal", ".writer.lock", ".writer.lock.recovery", ".tmp")
+        )
+    )
+
+
+def path_overlaps_duckdb_storage(path: Path, database: Path) -> bool:
+    """Detect aliases to the warehouse, companions or spill-directory contents.
+
+    Args:
+        path: Requested external input or report destination.
+        database: Persistent DuckDB file whose owned names must be protected.
+
+    Returns:
+        True for a normalized or existing file alias, or a temporary descendant.
+
+    Raises:
+        OSError: An existing file identity cannot be safely determined.
+    """
+    companions = duckdb_companion_paths(database)
+    if any(paths_refer_to_same_file(path, owned) for owned in (database, *companions)):
+        return True
+    resolved = path.resolve()
+    return any(
+        resolved.is_relative_to(owned.resolve())
+        for owned in companions
+        if owned.name.endswith(".tmp")
+    )
+
+
 def _replace_with_transient_lock_retries(tmp_path: Path, target: Path) -> None:
     for attempt in range(len(_REPLACE_RETRY_DELAYS_SECONDS) + 1):
         try:

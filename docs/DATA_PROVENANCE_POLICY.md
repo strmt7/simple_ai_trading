@@ -1238,6 +1238,8 @@ non-finite selected labels and empty eligible populations.
 
 **Preserve native owned writer-lock and serialized stale-recovery identities.** Admit bounded strict native local writer receipts; preserve active, changed or unverified lock evidence. Serialize verified same-host stale recovery and release only an owned local name, keeping primary failures and cleanup diagnostics. Generated local lock states exercise all paths. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity af7f1909eddeb00f4602e2fac1572e3a992c990394c5fc3e8330ecd9e4f5347d.
 
+**Share all requested and resolved DuckDB storage companion roles.** Protect database aliases, WAL, writer lock, stale-recovery guard and spill-directory descendants through one common path boundary. Apply it to both tick operator reports and direct storage checks. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 644247e1e8d7808dbf1040e78ffb4c51e76cb2f8458aaebf8e79d631bb6d45ac.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

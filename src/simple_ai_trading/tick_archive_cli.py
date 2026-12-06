@@ -14,7 +14,7 @@ from .assets import is_supported_major_symbol, normalize_symbols
 from .binance_archive import ArchiveListingItem, list_archive_items
 from .config import load_runtime
 from .market_data import parse_market_amount, parse_market_integer
-from .storage import paths_refer_to_same_file, write_json_atomic
+from .storage import path_overlaps_duckdb_storage, write_json_atomic
 from .types import RuntimeConfig
 
 
@@ -46,19 +46,9 @@ def _validate_warehouse_output(warehouse: Path, output: Path | None) -> None:
 
     Raises:
         ValueError: The output overlaps the database, WAL, writer lock
-            or DuckDB temporary directory.
+            recovery guard or DuckDB temporary directory.
     """
-    if output is not None and (
-        output.resolve().is_relative_to(Path(str(warehouse) + ".tmp").resolve())
-        or any(
-            paths_refer_to_same_file(output, owned)
-            for owned in (
-                warehouse,
-                Path(str(warehouse) + ".wal"),
-                warehouse.with_suffix(warehouse.suffix + ".writer.lock"),
-            )
-        )
-    ):
+    if output is not None and path_overlaps_duckdb_storage(output, warehouse):
         raise ValueError(
             "output must not overwrite the warehouse or its companion files"
         )
