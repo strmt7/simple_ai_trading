@@ -308,43 +308,92 @@ def _matthews(
     )
 
 
-def _roc_auc(target: np.ndarray, probability: np.ndarray) -> float:
+def _score_groups(probability: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Identify stable ascending equal-score populations once.
+
+    Args:
+        probability: Admitted nonempty finite positive-class scores.
+
+    Returns:
+        Stable ascending row order and inclusive group starts.
+    """
+    order = np.argsort(probability, kind="stable")
+    ordered = probability[order]
+    starts = np.concatenate(([0], np.flatnonzero(ordered[1:] != ordered[:-1]) + 1))
+    return order, starts
+
+
+def _roc_auc(
+    target: np.ndarray,
+    probability: np.ndarray,
+    *,
+    groups: tuple[np.ndarray, np.ndarray] | None = None,
+) -> float:
+    """Compute the registered one-based average-rank ROC area.
+
+    Args:
+        target: Aligned admitted binary outcomes.
+        probability: Aligned admitted scores.
+        groups: Optional previously computed stable score populations.
+
+    Returns:
+        ROC area, or NaN when either outcome class is absent.
+    """
     truth = np.asarray(target, dtype=np.float64)
     positive = truth == 1.0
     positive_rows = int(np.count_nonzero(positive))
     negative_rows = len(truth) - positive_rows
     if positive_rows == 0 or negative_rows == 0:
         return float("nan")
-    ranks = _average_ranks(np.asarray(probability, dtype=np.float64))
+    order, starts = (
+        groups
+        if groups is not None
+        else _score_groups(np.asarray(probability, dtype=np.float64))
+    )
+    ranks = np.empty(len(truth), dtype=np.float64)
+    if len(starts) == len(truth):
+        ranks[order] = np.arange(1, len(truth) + 1, dtype=np.float64)
+    else:
+        ends = np.concatenate((starts[1:], [len(truth)]))
+        ranks[order] = np.repeat((starts + ends - 1) / 2.0 + 1.0, ends - starts)
+    # Preserve the earlier original-row-order floating reduction.
     rank_sum = float(np.sum(ranks[positive]))
     return (
         rank_sum - positive_rows * (positive_rows + 1) / 2.0
     ) / (positive_rows * negative_rows)
 
 
-def _average_precision(target: np.ndarray, probability: np.ndarray) -> float:
+def _average_precision(
+    target: np.ndarray,
+    probability: np.ndarray,
+    *,
+    groups: tuple[np.ndarray, np.ndarray] | None = None,
+) -> float:
     """Compute average precision by exact descending-score tie populations.
 
     Args:
         target: Admitted aligned binary outcomes.
         probability: Admitted positive-class probability scores.
+        groups: Optional previously computed stable ascending score populations.
 
     Returns:
         Average precision, or NaN when no positive outcome exists.
     """
     truth = np.asarray(target, dtype=np.float64)
-    score = np.asarray(probability, dtype=np.float64)
     positives = int(np.count_nonzero(truth == 1.0))
     if positives == 0:
         return float("nan")
-    order = np.argsort(-score, kind="stable")
-    ordered_truth = truth[order]
-    ordered_score = score[order]
-    starts = np.concatenate(
-        ([0], np.flatnonzero(ordered_score[1:] != ordered_score[:-1]) + 1)
+    order, starts = (
+        groups
+        if groups is not None
+        else _score_groups(np.asarray(probability, dtype=np.float64))
     )
-    ends = np.concatenate((starts[1:], [len(truth)]))
-    true_counts = np.cumsum(np.add.reduceat(ordered_truth, starts), dtype=np.float64)
+    # Within each tie group the outcomes are exact zero/one counts.
+    # Reverse the ascending groups, not the within-group floating arithmetic.
+    true_counts = np.cumsum(
+        np.add.reduceat(truth[order], starts)[::-1], dtype=np.float64
+    )
+    ends = len(truth) - starts[::-1]
     recall = true_counts / positives
     precision = true_counts / ends
     terms = np.diff(recall, prepend=0.0) * precision
@@ -410,6 +459,7 @@ def _binary_metrics_admitted(
     tp, tn, _, fn = counts
     prevalence = (tp + fn) / len(truth)
     balanced = _balanced_from_counts(counts)
+    groups = _score_groups(prediction) if tp + fn else None
     return {
         "rows": len(truth),
         "log_loss": float(np.mean(losses["log_loss"])),
@@ -418,9 +468,9 @@ def _binary_metrics_admitted(
         "majority_accuracy": max(prevalence, 1.0 - prevalence),
         "balanced_accuracy": _finite_or_none(balanced),
         "MCC": float(_matthews_from_counts(counts, undefined_nan=False)),
-        "ROC_AUC": _finite_or_none(_roc_auc(truth, prediction)),
+        "ROC_AUC": _finite_or_none(_roc_auc(truth, prediction, groups=groups)),
         "precision_recall_AUC": _finite_or_none(
-            _average_precision(truth, prediction)
+            _average_precision(truth, prediction, groups=groups)
         ),
         "expected_calibration_error": _expected_calibration_error(
             truth, prediction

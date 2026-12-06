@@ -1132,6 +1132,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bound day bootstrap sampled entries while preserving sequential random draws.** Bound the nominal sampled-index and gathered-value batch size rather than only the number of draw rows, retaining at least one draw and the original sequential native generator stream. Verify exact generated quantiles, counts and complete report identity. Generated bounded day bootstrap and complete report evidence retains exact digest 10f19c18a4b67565dc0e9a381aa0abb49e6d8849a9fde17e3d1b7d73d37836bf. Three software-only samples per implementation on 5,003 generated rows: bootstrap median 25.335 to 18.249 ms, traced peak 80,372,184 to 16,807,720 bytes.
 
+**Share stable score groups across binary ROC and average precision.** Reuse a single stable ascending score order and tie groups for ROC and average precision. Preserve the original one-based rank calculation, original-row-order rank reduction, descending tied precision terms and sequential cumulative arithmetic. Retain separate undefined class populations. Generated shared ranked binary metrics and complete report evidence retains exact digest 972e20a322184aca817cdc47246a4be07285e2a2bb657502bcc72a4d355608f2. Three software-only samples per implementation on 200,000 generated rows: unique median 64.704 to 43.797 ms, traced peak 19,402,855 to 16,202,631 bytes; tied median 40.487 to 29.675 ms, traced peak 10,205,371 to 8,405,148 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

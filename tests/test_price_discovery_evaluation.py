@@ -1254,3 +1254,37 @@ def test_price_day_bootstrap_bounds_sample_entries_and_preserves_exact_draw_stre
     assert result["lower_95"] == expected
     assert sum(size[0] for size in sizes) == draws
     assert all(size[0] * size[1] <= 1_048_576 for size in sizes)
+
+
+@pytest.mark.parametrize("tied", [False, True])
+def test_price_binary_rank_metrics_share_exact_stable_score_order(monkeypatch, tied):
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+
+    rng = np.random.default_rng(502)
+    truth = rng.integers(0, 2, 2_000).astype(np.float64)
+    scores = rng.random(2_000)
+    if tied:
+        scores = np.round(scores, 2)
+    expected_roc = evaluation._roc_auc(truth, scores)
+    expected_ap = evaluation._average_precision(truth, scores)
+    original = np.argsort
+    calls = []
+
+    def recording(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(np, "argsort", recording)
+    result = evaluation.binary_predictive_metrics(truth, scores)
+    assert result["ROC_AUC"] == expected_roc
+    assert result["precision_recall_AUC"] == expected_ap
+    assert calls == [1]
+
+
+def test_price_binary_rank_metrics_preserve_undefined_class_populations():
+    scores = np.asarray([0.2, 0.8, 0.8])
+    negative = binary_predictive_metrics(np.zeros(3), scores)
+    positive = binary_predictive_metrics(np.ones(3), scores)
+    assert negative["ROC_AUC"] is positive["ROC_AUC"] is None
+    assert negative["precision_recall_AUC"] is None
+    assert positive["precision_recall_AUC"] == 1.0
