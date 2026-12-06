@@ -1094,3 +1094,32 @@ def test_tape_cache_native_dataset_clocks_precede_warehouse_access() -> None:
     ):
         with pytest.raises(ValueError, match=match):
             save_tape_depth_dataset_cache(None, replace(dataset, **change))
+
+
+@pytest.mark.parametrize(
+    "coverage",
+    [
+        (10_000_000.0, 20_000_000),
+        (10_000_000, "20000000"),
+        (10_000_001, 20_000_000),
+        (20_000_000, 10_000_000),
+    ],
+)
+def test_tape_depth_build_requires_native_whole_second_source_coverage(coverage):
+    class Warehouse:
+        queries = 0
+
+        def connect(self):
+            return self
+
+        def execute(self, query, parameters):
+            self.queries += 1
+            return self
+
+        def fetchone(self):
+            return coverage
+
+    warehouse = Warehouse()
+    with pytest.raises(ValueError, match="native UTC millisecond|whole-second clocks"):
+        build_tape_depth_forecast_dataset(warehouse, symbol="BTCUSDT")
+    assert warehouse.queries == 1

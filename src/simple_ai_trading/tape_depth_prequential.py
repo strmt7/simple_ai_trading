@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 import gzip
 import hashlib
 import io
-import math
 import os
 from pathlib import Path
 import tempfile
@@ -38,10 +37,11 @@ from .tape_depth_features import (
     _admit_tape_depth_controls,
     _native_tape_symbol,
     _native_utc_milliseconds,
+    _tape_depth_entry_delay_seconds,
+    _tape_depth_interval_source_evidence,
     TapeDepthForecastDataset,
     build_tape_depth_forecast_dataset,
     slice_tape_depth_forecast_dataset,
-    tape_depth_dataset_source_evidence,
 )
 from .tape_depth_model import (
     _admit_tape_model_profiles,
@@ -296,7 +296,7 @@ def plan_tape_depth_folds(
     if first_second >= last_second:
         raise ValueError("trade source coverage is empty")
     cadence_ms = cadence * 1_000
-    entry_delay_seconds = max(1, int(math.ceil(latency / 1_000.0)))
+    entry_delay_seconds = _tape_depth_entry_delay_seconds(latency)
     target_offset_seconds = entry_delay_seconds + horizon
     first_eligible = _align_up(first_second + 901_000, cadence_ms)
     last_eligible = _align_down(
@@ -489,29 +489,35 @@ def _dataset_range_source_evidence(
     horizon_seconds: int,
     total_latency_ms: int,
 ) -> dict[str, object]:
-    entry_delay_seconds = max(
-        1,
-        int(math.ceil(int(total_latency_ms) / 1_000.0)),
+    """Bind a prefetch or fold slice to its verified causal source interval.
+
+    Args:
+        warehouse: Local verified trade/depth warehouse.
+        symbol: Supported market symbol.
+        start_ms: First inclusive decision in UTC milliseconds.
+        end_ms: Final inclusive decision in UTC milliseconds.
+        horizon_seconds: Native gross-return target horizon.
+        total_latency_ms: Native configured decision-to-entry latency.
+
+    Returns:
+        Verified target and peer source evidence for the exact interval.
+
+    Raises:
+        ValueError: The symbol, timing controls or source reference is invalid.
+    """
+    normalized = _admit_tape_symbols((symbol,))[0]
+    _admit_tape_depth_clock_controls(horizon_seconds, total_latency_ms, 1)
+    target_offset_seconds = (
+        _tape_depth_entry_delay_seconds(total_latency_ms) + horizon_seconds
     )
-    target_offset_seconds = entry_delay_seconds + int(horizon_seconds)
-    source_start_ms = int(start_ms) - 901_000
-    prior = warehouse.connect().execute(
-        "SELECT max(second_ms) FROM current_trade_1s "
-        "WHERE symbol = ? AND second_ms <= ?",
-        [symbol, source_start_ms],
-    ).fetchone()
-    if prior is None or prior[0] is None:
-        raise ValueError("tape/depth interval has no prior verified trade reference")
-    return tape_depth_dataset_source_evidence(
+    _, _, evidence = _tape_depth_interval_source_evidence(
         warehouse,
-        symbol,
-        required_start_ms=min(source_start_ms, int(prior[0])),
-        required_end_ms=(
-            int(end_ms) - 1_000 + target_offset_seconds * 1_000
-        ),
-        peer_feature_start_ms=int(start_ms) - 1_000,
-        peer_feature_end_ms=int(end_ms) - 1_000,
+        normalized,
+        start_ms=start_ms,
+        end_ms=end_ms,
+        target_offset_seconds=target_offset_seconds,
     )
+    return evidence
 
 
 def _admit_tape_fold_plan(

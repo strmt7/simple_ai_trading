@@ -444,8 +444,7 @@ def test_dataset_range_source_evidence_uses_exact_causal_boundaries(monkeypatch)
         return {"verified": True, "manifest_fingerprint": "a" * 64}
 
     monkeypatch.setattr(
-        prequential,
-        "tape_depth_dataset_source_evidence",
+        "simple_ai_trading.tape_depth_features.tape_depth_dataset_source_evidence",
         source_evidence,
     )
     warehouse = Warehouse()
@@ -1401,4 +1400,53 @@ def test_tape_depth_fold_rejects_non_dataset_prefetch():
     with pytest.raises(ValueError, match="forecast dataset"):
         prequential.evaluate_tape_depth_fold(
             None, prefetched_dataset={}, **_fold_admission_options()
+        )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"symbol": True},
+        {"symbol": "UNKNOWN"},
+        {"start_ms": 10_000_000.0},
+        {"end_ms": "20000000"},
+        {"start_ms": 900_000},
+        {"start_ms": 21_000_000},
+        {"end_ms": 253_402_300_799_000},
+        {"horizon_seconds": 60.5},
+        {"total_latency_ms": False},
+    ],
+)
+def test_tape_depth_range_admits_interval_before_prior_query(change):
+    options = {
+        "symbol": "BTCUSDT",
+        "start_ms": 10_000_000,
+        "end_ms": 20_000_000,
+        "horizon_seconds": 60,
+        "total_latency_ms": 750,
+    }
+    with pytest.raises(ValueError):
+        prequential._dataset_range_source_evidence(None, **(options | change))
+
+
+@pytest.mark.parametrize("reference", [9_098_000.0, True, 9_100_000, 9_098_001])
+def test_tape_depth_range_requires_native_prior_trade_reference(reference):
+    class Warehouse:
+        def connect(self):
+            return self
+
+        def execute(self, query, parameters):
+            return self
+
+        def fetchone(self):
+            return (reference,)
+
+    with pytest.raises(ValueError, match="prior trade reference"):
+        prequential._dataset_range_source_evidence(
+            Warehouse(),
+            symbol="BTCUSDT",
+            start_ms=10_000_000,
+            end_ms=20_000_000,
+            horizon_seconds=60,
+            total_latency_ms=750,
         )

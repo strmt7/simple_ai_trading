@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import hashlib
 import json
-import math
 from typing import Mapping
 
 import numpy as np
@@ -289,6 +288,18 @@ def _admit_tape_depth_clock_controls(
         raise ValueError("total_latency_ms must lie in [0, 60000]")
     if not 1 <= decision_cadence_seconds <= 60:
         raise ValueError("decision_cadence_seconds must lie in [1, 60]")
+
+
+def _tape_depth_entry_delay_seconds(total_latency_ms: int) -> int:
+    """Compute the exact whole-second delayed-entry offset.
+
+    Args:
+        total_latency_ms: Admitted native decision-to-entry latency.
+
+    Returns:
+        Positive whole-second ceiling, including a one-second minimum.
+    """
+    return max(1, (total_latency_ms + 999) // 1_000)
 
 
 def _admit_tape_depth_controls(
@@ -960,6 +971,62 @@ def _write_cross_asset_features(
         )
 
 
+def _tape_depth_interval_source_evidence(
+    warehouse: MicrostructureWarehouse,
+    symbol: str,
+    *,
+    start_ms: int,
+    end_ms: int,
+    target_offset_seconds: int,
+) -> tuple[int, int, dict[str, object]]:
+    """Bind both build and prefetched-slice requests to identical source clocks.
+
+    Args:
+        warehouse: Local verified one-second trade and depth warehouse.
+        symbol: Admitted canonical target symbol.
+        start_ms: Inclusive first decision in native UTC milliseconds.
+        end_ms: Inclusive final decision in native UTC milliseconds.
+        target_offset_seconds: Admitted positive entry-plus-target offset.
+
+    Returns:
+        Required SQL source start/end and verified target and peer archive evidence.
+
+    Raises:
+        ValueError: The interval or retained prior reference is invalid.
+    """
+    start = _native_utc_milliseconds(start_ms, "start_ms")
+    end = _native_utc_milliseconds(end_ms, "end_ms")
+    if start > end:
+        raise ValueError("requested tape/depth interval is empty")
+    source_start = _native_utc_milliseconds(start - 901_000, "source_start")
+    source_end = _native_utc_milliseconds(
+        end - 1_000 + target_offset_seconds * 1_000, "source_end"
+    )
+    prior = (
+        warehouse.connect()
+        .execute(
+            "SELECT max(second_ms) FROM current_trade_1s "
+            "WHERE symbol = ? AND second_ms <= ?",
+            [symbol, source_start],
+        )
+        .fetchone()
+    )
+    if prior is None or prior[0] is None:
+        raise ValueError("tape/depth interval has no prior verified trade reference")
+    reference = _native_utc_milliseconds(prior[0], "prior trade reference")
+    if reference > source_start or reference % 1_000:
+        raise ValueError("tape/depth prior trade reference is outside its source clock")
+    evidence = tape_depth_dataset_source_evidence(
+        warehouse,
+        symbol,
+        required_start_ms=reference,
+        required_end_ms=source_end,
+        peer_feature_start_ms=start - 1_000,
+        peer_feature_end_ms=end - 1_000,
+    )
+    return source_start, source_end, evidence
+
+
 def build_tape_depth_forecast_dataset(
     warehouse: MicrostructureWarehouse,
     *,
@@ -1029,10 +1096,14 @@ def build_tape_depth_forecast_dataset(
     ).fetchone()
     if available is None or available[0] is None or available[1] is None:
         raise ValueError(f"no current one-second trade rows exist for {normalized_symbol}")
-    entry_delay_seconds = max(1, int(math.ceil(latency / 1_000.0)))
+    entry_delay_seconds = _tape_depth_entry_delay_seconds(latency)
     target_offset_seconds = entry_delay_seconds + horizon
-    first_possible_decision = int(available[0]) + 901_000
-    last_possible_decision = int(available[1]) - target_offset_seconds * 1_000 + 1_000
+    first_second = _native_utc_milliseconds(available[0], "first trade second")
+    last_second = _native_utc_milliseconds(available[1], "last trade second")
+    if first_second % 1_000 or last_second % 1_000 or first_second > last_second:
+        raise ValueError("tape/depth source coverage has invalid whole-second clocks")
+    first_possible_decision = first_second + 901_000
+    last_possible_decision = last_second - target_offset_seconds * 1_000 + 1_000
     requested_start = first_possible_decision if start_ms is None else start_ms
     requested_end = last_possible_decision if end_ms is None else end_ms
     if requested_start < first_possible_decision or requested_end > last_possible_decision:
@@ -1045,23 +1116,12 @@ def build_tape_depth_forecast_dataset(
             f"requested tape/depth interval may emit {estimated_rows} rows; "
             f"maximum_rows={row_limit}"
         )
-    source_start = requested_start - 1_000 - 900_000
-    source_end = requested_end - 1_000 + target_offset_seconds * 1_000
-    prior_row = warehouse.connect().execute(
-        "SELECT max(second_ms) FROM current_trade_1s "
-        "WHERE symbol = ? AND second_ms <= ?",
-        [normalized_symbol, source_start],
-    ).fetchone()
-    if prior_row is None or prior_row[0] is None:
-        raise ValueError("tape/depth interval has no prior verified trade reference")
-    evidence_start = min(source_start, int(prior_row[0]))
-    source_evidence = tape_depth_dataset_source_evidence(
+    source_start, source_end, source_evidence = _tape_depth_interval_source_evidence(
         warehouse,
         normalized_symbol,
-        required_start_ms=evidence_start,
-        required_end_ms=source_end,
-        peer_feature_start_ms=requested_start - 1_000,
-        peer_feature_end_ms=requested_end - 1_000,
+        start_ms=requested_start,
+        end_ms=requested_end,
+        target_offset_seconds=target_offset_seconds,
     )
     features = _feature_sql(depth_age)
     select_features = ",\n                ".join(features)
