@@ -1872,3 +1872,113 @@ def test_checksum_sidecar_bound_rejects_generated_inconsistent_identity_and_limi
         )
         == digest
     )
+
+
+def test_warehouse_ingest_native_controls_reject_before_source_session_or_mutation(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        warehouse_module,
+        "create_archive_http_session",
+        lambda: pytest.fail("created session"),
+    )
+    monkeypatch.setattr(
+        warehouse_module,
+        "_fetch_checksum",
+        lambda *args, **kwargs: pytest.fail("unapproved request"),
+    )
+    options = dict(symbol="BTCUSDT", data_type="trades", period="2026-07-09")
+    warehouse = MicrostructureWarehouse(tmp_path / "unused" / "generated.duckdb")
+    for change in (
+        {"timeout_seconds": True},
+        {"expected_bytes": -1},
+        {"max_download_bytes": 1.0},
+        {"max_uncompressed_bytes": True},
+        {"retain_archive": "false"},
+        {"symbol": None},
+        {"data_type": 1},
+        {"url": ""},
+        {"official_etag": 1},
+        {"checksum_object_size_bytes": 4097},
+        {"official_last_modified": "invalid"},
+        {"progress": 1},
+    ):
+        with pytest.raises(ValueError):
+            warehouse.ingest_public_archive(**(options | change))
+    readonly = MicrostructureWarehouse(
+        tmp_path / "unused" / "generated.duckdb", read_only=True
+    )
+    with pytest.raises(ValueError, match="read-only"):
+        readonly.ingest_public_archive(**options)
+    assert not list(tmp_path.iterdir())
+
+
+def test_warehouse_ingest_native_controls_preserve_falsey_caller_session_and_metadata(
+    tmp_path, monkeypatch
+):
+    period = "2026-07-09"
+    cache = tmp_path / "cache"
+    archive = warehouse_module._safe_archive_path(
+        cache, symbol="BTCUSDT", data_type="trades", period=period
+    )
+    archive.parent.mkdir(parents=True)
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as handle:
+        handle.writestr(
+            archive.with_suffix(".csv").name,
+            "id,price,qty,quote_qty,time,is_buyer_maker\n1,100,1,100,1783555201000,false\n",
+        )
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+
+    class Session:
+        def __bool__(self):
+            return False
+
+    session = Session()
+    observed = []
+
+    def checksum(active, url, **kwargs):
+        assert active is session
+        observed.append(kwargs)
+        return digest
+
+    monkeypatch.setattr(
+        warehouse_module,
+        "create_archive_http_session",
+        lambda: pytest.fail("created session"),
+    )
+    monkeypatch.setattr(warehouse_module, "_fetch_checksum", checksum)
+    events = []
+
+    class Progress:
+        def __bool__(self):
+            return False
+
+        def __call__(self, *values):
+            events.append(values)
+
+    with MicrostructureWarehouse(
+        tmp_path / "generated.duckdb", cache_root=cache, memory_limit="256MB", threads=1
+    ) as warehouse:
+        result = warehouse.ingest_public_archive(
+            symbol="BTCUSDT",
+            data_type="trades",
+            period=period,
+            expected_bytes=archive.stat().st_size,
+            official_last_modified="2026-07-10T00:00:00Z",
+            official_etag=_ZIP_ETAG,
+            checksum_object_size_bytes=_CHECKSUM_BYTES,
+            checksum_last_modified="2026-07-10T00:00:00Z",
+            checksum_etag=_CHECKSUM_ETAG,
+            session=session,
+            progress=Progress(),
+        )
+    assert result.status == "complete"
+    assert observed == [
+        {
+            "timeout_seconds": 30.0,
+            "expected_bytes": _CHECKSUM_BYTES,
+            "expected_etag": _CHECKSUM_ETAG,
+            "expected_last_modified": "2026-07-10T00:00:00Z",
+        }
+    ]
+    assert any(event[0] == "archive-cache-hit" for event in events)

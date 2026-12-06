@@ -2532,6 +2532,39 @@ class MicrostructureWarehouse:
             ValueError: Official scope, object metadata, checksum, archive
                 format or retained evidence fails qualification.
         """
+        if self.read_only:
+            raise ValueError("read-only tick warehouse cannot ingest archives")
+        _validate_archive_transfer_controls(
+            timeout_seconds=timeout_seconds,
+            expected_bytes=expected_bytes,
+            max_download_bytes=max_download_bytes,
+            progress=progress,
+        )
+        if (
+            type(max_uncompressed_bytes) is not int
+            or not 0 < max_uncompressed_bytes < 2**63
+        ):
+            raise ValueError("archive native uncompressed byte bound differs")
+        if type(retain_archive) is not bool:
+            raise ValueError("retain_archive must be a native boolean")
+        if any(type(value) is not str for value in (symbol, data_type, period)):
+            raise ValueError("archive stream identifiers must be native text")
+        if url is not None and (type(url) is not str or not url):
+            raise ValueError("archive URL must be native nonempty text")
+        if (
+            any(
+                type(value) is not str
+                for value in (
+                    official_last_modified,
+                    official_etag,
+                    checksum_last_modified,
+                    checksum_etag,
+                )
+            )
+            or type(checksum_object_size_bytes) is not int
+            or not 0 <= checksum_object_size_bytes <= 4096
+        ):
+            raise ValueError("official archive native version metadata differs")
         symbol, data_type, period = _normalize_tick_request(symbol, data_type, period)
         source_url = url or official_tick_archive_url(
             symbol=symbol,
@@ -2544,24 +2577,31 @@ class MicrostructureWarehouse:
         version_metadata = (
             _listing_last_modified_ms(official_last_modified),
             normalized_official_etag,
-            int(checksum_object_size_bytes),
+            checksum_object_size_bytes,
             _listing_last_modified_ms(checksum_last_modified),
             normalized_checksum_etag,
         )
         has_version_metadata = any(
-            value not in (None, "", 0) for value in version_metadata
+            (
+                official_last_modified,
+                official_etag,
+                checksum_object_size_bytes,
+                checksum_last_modified,
+                checksum_etag,
+            )
         )
         complete_version_metadata = (
             version_metadata[0] is not None
             and bool(version_metadata[1])
-            and int(version_metadata[2]) > 0
+            and version_metadata[2] > 0
             and version_metadata[3] is not None
             and bool(version_metadata[4])
+            and expected_bytes > 0
         )
         if has_version_metadata and not complete_version_metadata:
             raise ValueError("official archive object-version metadata is incomplete")
-        active_session = session or create_archive_http_session()
         own_session = session is None
+        active_session = create_archive_http_session() if own_session else session
         csv_path: Path | None = None
         archive_path = _safe_archive_path(
             self.cache_root,
@@ -2574,7 +2614,7 @@ class MicrostructureWarehouse:
             with _exclusive_operation_lock(lock_path):
                 if not self._reconciled:
                     reconciled = self.reconcile_orphan_rows()
-                    if progress and any(reconciled.values()):
+                    if progress is not None and any(reconciled.values()):
                         progress("warehouse-reconcile", sum(reconciled.values()), sum(reconciled.values()))
                 expected_sha256 = _fetch_checksum(
                     active_session,
@@ -2594,10 +2634,10 @@ class MicrostructureWarehouse:
                             data_type=data_type,
                             period=period,
                             url=source_url,
-                            expected_bytes=max(0, int(expected_bytes)),
+                            expected_bytes=expected_bytes,
                             expected_last_modified=official_last_modified,
                             expected_etag=normalized_official_etag,
-                            checksum_expected_bytes=int(checksum_object_size_bytes),
+                            checksum_expected_bytes=checksum_object_size_bytes,
                             checksum_last_modified=checksum_last_modified,
                             checksum_etag=normalized_checksum_etag,
                         )
@@ -2622,7 +2662,7 @@ class MicrostructureWarehouse:
                     archive_path,
                     expected_sha256=expected_sha256,
                     timeout_seconds=timeout_seconds,
-                    expected_bytes=max(0, int(expected_bytes)),
+                    expected_bytes=expected_bytes,
                     max_download_bytes=max_download_bytes,
                     progress=progress,
                 )
@@ -2634,12 +2674,12 @@ class MicrostructureWarehouse:
                 csv_path = archive_path.with_suffix(".csv.ingest")
                 if csv_path.exists():
                     csv_path.unlink()
-                if progress:
+                if progress is not None:
                     progress("archive-extract", 0, member.file_size)
                 _extract_member(archive_path, member, csv_path)
                 if csv_path.stat().st_size != member.file_size:
                     raise ValueError("extracted CSV size does not match ZIP metadata")
-                if progress:
+                if progress is not None:
                     progress("archive-extract", member.file_size, member.file_size)
                 result = self._ingest_csv(
                     archive_id=archive_id,
@@ -2652,11 +2692,9 @@ class MicrostructureWarehouse:
                     has_header=has_header,
                     source_sha256=source_sha256,
                     expected_sha256=expected_sha256,
-                    expected_bytes=max(0, int(expected_bytes)),
+                    expected_bytes=expected_bytes,
                     official_etag=normalized_official_etag,
-                    checksum_object_size_bytes=max(
-                        0, int(checksum_object_size_bytes)
-                    ),
+                    checksum_object_size_bytes=checksum_object_size_bytes,
                     checksum_last_modified=checksum_last_modified,
                     checksum_etag=normalized_checksum_etag,
                     compressed_bytes=compressed_bytes,

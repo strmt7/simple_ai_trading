@@ -1232,6 +1232,8 @@ non-finite selected labels and empty eligible populations.
 
 **Share bounded checksummed sidecar admission and exact frozen response version.** Stream only the bounded checksum sidecar, reconcile declared and frozen byte identity, admit ASCII filename-bound digest and exact normalized ETag/Last-Modified metadata. Share the decoder across generic and spot/perpetual corpus paths. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 8d56753f9ee084e350d4684b281432cdde0a8101a860459c0412b57ce21d56c8.
 
+**Admit native tick archive ingestion controls and metadata before source work.** Reject read-only mutation and coercive native resource, source, retention and object metadata controls. Preserve falsey caller-owned sessions and callbacks and exact frozen source values. Tests use local generated archives and checksum stubs. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 0d2232e90142978eaffa805bfbb750b9a6d31b3dbdfe23b867b234283d320aa6.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
