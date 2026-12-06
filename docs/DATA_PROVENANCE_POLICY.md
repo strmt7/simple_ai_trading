@@ -1248,6 +1248,8 @@ non-finite selected labels and empty eligible populations.
 
 **Reuse the common owned warehouse storage boundary for BTC ingestion status.** Replace duplicated companion path construction with the shared requested and resolved WAL, lock, recovery and temporary directory boundary. Generated terminal status evidence remains exact. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
 
+**Admit all native tick listing metadata before warehouse work.** Share complete native listing admission across inventory recording and reusable archive selection. Reject coercive sizes, invalid canonical URLs or dates, malformed timestamps, duplicate days and nonnative scope before retained warehouse work. Preserve exact ordinary listing identity. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 13f655a3ff68963c89722d248e3ff797bb5d205fe78d0bee915e03ab7a56ef12.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -2276,3 +2276,135 @@ def test_warehouse_lock_native_recovery_cleanup_keeps_primary_diagnostics(
     else:
         assert "New writer lock cleanup failed" in caught.value.__cause__.__notes__[0]
         assert tuple(tmp_path.glob("*.stale-*"))[0].read_bytes() == payload
+
+
+def _generated_native_listing(period="2026-07-09"):
+    return {
+        "period": period,
+        "url": official_tick_archive_url(
+            symbol="BTCUSDT", data_type="trades", period=period
+        ),
+        "size_bytes": 101,
+        "last_modified": "2026-07-10T00:00:00Z",
+        "etag": _ZIP_ETAG,
+        "checksum_size_bytes": _CHECKSUM_BYTES,
+        "checksum_last_modified": "2026-07-10T00:00:00Z",
+        "checksum_etag": _CHECKSUM_ETAG,
+    }
+
+
+def test_native_listing_population_rejects_coercions_before_any_warehouse_work(
+    tmp_path, monkeypatch
+):
+    warehouse = MicrostructureWarehouse(tmp_path / "unused.duckdb")
+    monkeypatch.setattr(
+        warehouse, "connect", lambda: pytest.fail("invalid listing opened warehouse")
+    )
+    first = _generated_native_listing()
+    second = _generated_native_listing("2026-07-10")
+    for change in (
+        {"size_bytes": 101.0},
+        {"size_bytes": -1},
+        {"size_bytes": 2**63},
+        {"checksum_size_bytes": True},
+        {"checksum_size_bytes": 4097},
+        {"period": 20260710},
+        {"url": None},
+        {"etag": 1},
+        {"last_modified": "invalid"},
+        {"checksum_last_modified": "invalid"},
+        {"url": "https://example.invalid/not-the-source"},
+    ):
+        items = [first, second | change]
+        with pytest.raises(ValueError):
+            warehouse.record_official_archive_inventory(
+                symbol="BTCUSDT", data_type="trades", items=items, full_history=True
+            )
+        with pytest.raises(ValueError):
+            warehouse.reusable_official_archives(
+                symbol="BTCUSDT", data_type="trades", items=items
+            )
+    for items in ((first, first), "not records", (object(),), [first] * 36_601):
+        with pytest.raises(ValueError):
+            warehouse.record_official_archive_inventory(
+                symbol="BTCUSDT", data_type="trades", items=items, full_history=True
+            )
+        with pytest.raises(ValueError):
+            warehouse.reusable_official_archives(
+                symbol="BTCUSDT", data_type="trades", items=items
+            )
+    for change in (
+        {"full_history": 1},
+        {"scope_start_period": 20260709},
+        {"symbol": None},
+        {"scope_start_period": "2026-07-10", "scope_end_period": "2026-07-09"},
+        {"scope_start_period": "2026-07-10", "scope_end_period": "2026-07-11"},
+        {"scope_start_period": "2026-07-08"},
+    ):
+        with pytest.raises(ValueError):
+            warehouse.record_official_archive_inventory(
+                **(
+                    dict(
+                        symbol="BTCUSDT",
+                        data_type="trades",
+                        items=[first],
+                        full_history=True,
+                    )
+                    | change
+                )
+            )
+    with pytest.raises(ValueError, match="native text"):
+        warehouse.reusable_official_archives(
+            symbol=None, data_type="trades", items=[first]
+        )
+    incomplete = first | {
+        "size_bytes": 0,
+        "last_modified": "",
+        "etag": "",
+        "checksum_size_bytes": 0,
+        "checksum_last_modified": "",
+        "checksum_etag": "",
+    }
+    assert (
+        warehouse.reusable_official_archives(
+            symbol="BTCUSDT", data_type="trades", items=[incomplete]
+        )
+        == {}
+    )
+    with pytest.raises(ValueError, match="lacks ZIP"):
+        warehouse.record_official_archive_inventory(
+            symbol="BTCUSDT", data_type="trades", items=[incomplete], full_history=True
+        )
+    with pytest.raises(ValueError, match="empty"):
+        warehouse.record_official_archive_inventory(
+            symbol="BTCUSDT", data_type="trades", items=[], full_history=True
+        )
+    assert (
+        warehouse.reusable_official_archives(
+            symbol="BTCUSDT", data_type="trades", items=[]
+        )
+        == {}
+    )
+    readonly = MicrostructureWarehouse(tmp_path / "unused.duckdb", read_only=True)
+    with pytest.raises(ValueError, match="read-only"):
+        readonly.record_official_archive_inventory(
+            symbol="BTCUSDT", data_type="trades", items=[first], full_history=True
+        )
+    assert not list(tmp_path.iterdir())
+
+
+def test_native_listing_dataclass_and_mapping_retain_identical_snapshot(tmp_path):
+    from simple_ai_trading.binance_archive import ArchiveListingItem
+
+    item = _generated_native_listing()
+    listing = ArchiveListingItem(key="generated", **item)
+    with MicrostructureWarehouse(
+        tmp_path / "generated.duckdb", threads=1, memory_limit="256MB"
+    ) as warehouse:
+        first = warehouse.record_official_archive_inventory(
+            symbol="BTCUSDT", data_type="trades", items=[listing], full_history=True
+        )
+        second = warehouse.record_official_archive_inventory(
+            symbol="BTCUSDT", data_type="trades", items=[item], full_history=True
+        )
+    assert first == second

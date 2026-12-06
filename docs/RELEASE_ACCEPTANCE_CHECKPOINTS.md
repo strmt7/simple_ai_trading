@@ -1310,3 +1310,6 @@ The `9aa7cbe8` exact selected CPU checkpoint completed 17,604 cases with
 17,516 passing, 80 skipped, eight original-input failures and zero
 errors. The unchanged failure identity matches the previous source scope.
 [Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-shared-warehouse-and-archive-boundaries)
+
+**Admit all native tick listing metadata before warehouse work.** Share complete native listing admission across inventory recording and reusable archive selection. Reject coercive sizes, invalid canonical URLs or dates, malformed timestamps, duplicate days and nonnative scope before retained warehouse work. Preserve exact ordinary listing identity. The generated streamed tick and spot corpus, certified merge and exact progress evidence retains exact identity 13f655a3ff68963c89722d248e3ff797bb5d205fe78d0bee915e03ab7a56ef12.
+[Verification evidence](review/2026-12-02/runtime-architecture/review.md#admit-all-native-tick-listing-metadata-before-warehouse-work)

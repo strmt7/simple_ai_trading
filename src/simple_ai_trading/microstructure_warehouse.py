@@ -24,7 +24,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from .assets import is_supported_major_symbol, normalize_symbol
-from .binance_archive import archive_file_url
+from .binance_archive import ArchiveListingItem, archive_file_url
 from .json_contract import _is_native_sha256, decode_strict_json
 from .microstructure_validation import nonnegative_native_integer
 from .storage import _atomic_file_descriptor
@@ -376,6 +376,95 @@ def _fetch_checksum(
     return _parse_checksum(
         bytes(content), expected_filename=Path(urlparse(url).path).name
     )
+
+
+def _normalize_listing_population(
+    items: Sequence[object],
+    *,
+    symbol: str,
+    data_type: str,
+    require_complete: bool,
+) -> tuple[dict[str, object], ...]:
+    """Admit all native listing metadata before any retained warehouse work."""
+    if (
+        not isinstance(items, Sequence)
+        or isinstance(items, (str, bytes, bytearray))
+        or len(items) > _MAX_CERTIFICATE_CALENDAR_DAYS
+    ):
+        raise ValueError("official archive listing population is invalid")
+    output = []
+    seen_periods: set[str] = set()
+    for item in items:
+        if isinstance(item, Mapping):
+            value = item
+        elif type(item) is ArchiveListingItem:
+            value = item.asdict()
+        else:
+            raise ValueError("official archive listing item must be a native record")
+        period = value.get("period")
+        url = value.get("url")
+        size = value.get("size_bytes", 0)
+        last_modified = value.get("last_modified", "")
+        etag = value.get("etag", "")
+        checksum_size = value.get("checksum_size_bytes", 0)
+        checksum_last_modified = value.get("checksum_last_modified", "")
+        checksum_etag = value.get("checksum_etag", "")
+        if (
+            any(
+                type(text) is not str
+                for text in (
+                    period,
+                    url,
+                    last_modified,
+                    etag,
+                    checksum_last_modified,
+                    checksum_etag,
+                )
+            )
+            or type(size) is not int
+            or not 0 <= size < 2**63
+            or type(checksum_size) is not int
+            or not 0 <= checksum_size <= 4096
+        ):
+            raise ValueError("official archive listing native fields differ")
+        _period_bounds_ms(period)
+        _validate_official_url(url, symbol=symbol, data_type=data_type, period=period)
+        normalized_etag = _normalize_s3_etag(etag)
+        normalized_checksum_etag = _normalize_s3_etag(checksum_etag)
+        if (last_modified and _listing_last_modified_ms(last_modified) is None) or (
+            checksum_last_modified
+            and _listing_last_modified_ms(checksum_last_modified) is None
+        ):
+            raise ValueError("official archive listing timestamp metadata is invalid")
+        if require_complete and (
+            not size
+            or not checksum_size
+            or not last_modified
+            or not checksum_last_modified
+            or not normalized_etag
+            or not normalized_checksum_etag
+        ):
+            raise ValueError(
+                "official archive inventory lacks ZIP or CHECKSUM object metadata"
+            )
+        if period in seen_periods:
+            raise ValueError(
+                "official archive inventory contains duplicate periods or URLs"
+            )
+        seen_periods.add(period)
+        output.append(
+            {
+                "period": period,
+                "url": url,
+                "expected_bytes": size,
+                "last_modified": last_modified,
+                "etag": normalized_etag,
+                "checksum_expected_bytes": checksum_size,
+                "checksum_last_modified": checksum_last_modified,
+                "checksum_etag": normalized_checksum_etag,
+            }
+        )
+    return tuple(output)
 
 
 def _safe_archive_path(cache_root: Path, *, symbol: str, data_type: str, period: str) -> Path:
@@ -1675,6 +1764,10 @@ class MicrostructureWarehouse:
             Unqualified or changed listing objects are not returned.
         """
 
+        if type(symbol) is not str or type(data_type) is not str:
+            raise ValueError(
+                "official archive listing stream identifiers must be native text"
+            )
         normalized_symbol, normalized_type, _ = _normalize_tick_request(
             symbol,
             data_type,
@@ -1685,52 +1778,21 @@ class MicrostructureWarehouse:
         candidates: list[
             tuple[str, str, int, str, str, Mapping[str, object]]
         ] = []
-        for item in items:
-            period = str(
-                item.get("period") if isinstance(item, Mapping) else getattr(item, "period", "")
-            )
-            url = str(item.get("url") if isinstance(item, Mapping) else getattr(item, "url", ""))
-            expected_bytes = int(
-                item.get("size_bytes", 0)
-                if isinstance(item, Mapping)
-                else getattr(item, "size_bytes", 0)
-            )
-            last_modified = str(
-                item.get("last_modified", "")
-                if isinstance(item, Mapping)
-                else getattr(item, "last_modified", "")
-            )
-            etag = str(
-                item.get("etag", "")
-                if isinstance(item, Mapping)
-                else getattr(item, "etag", "")
-            )
-            checksum_size_bytes = int(
-                item.get("checksum_size_bytes", 0)
-                if isinstance(item, Mapping)
-                else getattr(item, "checksum_size_bytes", 0)
-            )
-            checksum_last_modified = str(
-                item.get("checksum_last_modified", "")
-                if isinstance(item, Mapping)
-                else getattr(item, "checksum_last_modified", "")
-            )
-            checksum_etag = str(
-                item.get("checksum_etag", "")
-                if isinstance(item, Mapping)
-                else getattr(item, "checksum_etag", "")
-            )
-            normalized_period = _normalize_tick_request(
-                normalized_symbol,
-                normalized_type,
-                period,
-            )[2]
-            _validate_official_url(
-                url,
-                symbol=normalized_symbol,
-                data_type=normalized_type,
-                period=normalized_period,
-            )
+        normalized_items = _normalize_listing_population(
+            items,
+            symbol=normalized_symbol,
+            data_type=normalized_type,
+            require_complete=False,
+        )
+        for item in normalized_items:
+            normalized_period = item["period"]
+            url = item["url"]
+            expected_bytes = item["expected_bytes"]
+            last_modified = item["last_modified"]
+            etag = item["etag"]
+            checksum_size_bytes = item["checksum_expected_bytes"]
+            checksum_last_modified = item["checksum_last_modified"]
+            checksum_etag = item["checksum_etag"]
             manifest = self._unchanged_listing_manifest(
                 symbol=normalized_symbol,
                 data_type=normalized_type,
@@ -1860,95 +1922,53 @@ class MicrostructureWarehouse:
                 snapshot differs from its evidence contract.
         """
 
+        if self.read_only:
+            raise ValueError("read-only warehouse cannot record an official inventory")
+        if type(symbol) is not str or type(data_type) is not str:
+            raise ValueError(
+                "official archive listing stream identifiers must be native text"
+            )
+        if type(full_history) is not bool or any(
+            value is not None and type(value) is not str
+            for value in (scope_start_period, scope_end_period)
+        ):
+            raise ValueError("official archive scope controls must be native")
         normalized_symbol, normalized_type, _ = _normalize_tick_request(
             symbol,
             data_type,
             "2000-01-01",
         )
-        normalized_items: list[dict[str, object]] = []
-        for item in items:
-            if isinstance(item, Mapping):
-                period = str(item.get("period") or "")
-                url = str(item.get("url") or "")
-                size_bytes = int(item.get("size_bytes") or 0)
-                last_modified = str(item.get("last_modified") or "")
-                etag = _normalize_s3_etag(item.get("etag"))
-                checksum_size_bytes = int(item.get("checksum_size_bytes") or 0)
-                checksum_last_modified = str(
-                    item.get("checksum_last_modified") or ""
-                )
-                checksum_etag = _normalize_s3_etag(item.get("checksum_etag"))
-            else:
-                period = str(getattr(item, "period", "") or "")
-                url = str(getattr(item, "url", "") or "")
-                size_bytes = int(getattr(item, "size_bytes", 0) or 0)
-                last_modified = str(getattr(item, "last_modified", "") or "")
-                etag = _normalize_s3_etag(getattr(item, "etag", ""))
-                checksum_size_bytes = int(
-                    getattr(item, "checksum_size_bytes", 0) or 0
-                )
-                checksum_last_modified = str(
-                    getattr(item, "checksum_last_modified", "") or ""
-                )
-                checksum_etag = _normalize_s3_etag(
-                    getattr(item, "checksum_etag", "")
-                )
-            _period_bounds_ms(period)
-            _validate_official_url(
-                url,
+        normalized_items = sorted(
+            _normalize_listing_population(
+                items,
                 symbol=normalized_symbol,
                 data_type=normalized_type,
-                period=period,
-            )
-            if (
-                size_bytes <= 0
-                or checksum_size_bytes <= 0
-                or _listing_last_modified_ms(last_modified) is None
-                or _listing_last_modified_ms(checksum_last_modified) is None
-                or not etag
-                or not checksum_etag
-            ):
-                raise ValueError(
-                    "official archive inventory lacks ZIP or CHECKSUM object metadata"
-                )
-            normalized_items.append(
-                {
-                    "period": period,
-                    "url": url,
-                    "expected_bytes": size_bytes,
-                    "last_modified": last_modified,
-                    "etag": etag,
-                    "checksum_expected_bytes": checksum_size_bytes,
-                    "checksum_last_modified": checksum_last_modified,
-                    "checksum_etag": checksum_etag,
-                }
-            )
-        normalized_items.sort(key=lambda value: (str(value["period"]), str(value["url"])))
+                require_complete=True,
+            ),
+            key=lambda value: (value["period"], value["url"]),
+        )
         if not normalized_items:
             raise ValueError(
                 f"official archive inventory is empty for {normalized_symbol} {normalized_type}"
             )
-        periods = [str(item["period"]) for item in normalized_items]
-        urls = [str(item["url"]) for item in normalized_items]
-        if len(periods) != len(set(periods)) or len(urls) != len(set(urls)):
-            raise ValueError("official archive inventory contains duplicate periods or URLs")
+        periods = [item["period"] for item in normalized_items]
         first_period = periods[0]
         last_period = periods[-1]
-        scope_start = str(scope_start_period or first_period)
-        scope_end = str(scope_end_period or last_period)
+        scope_start = first_period if scope_start_period is None else scope_start_period
+        scope_end = last_period if scope_end_period is None else scope_end_period
         _period_bounds_ms(scope_start)
         _period_bounds_ms(scope_end)
         if scope_start > scope_end:
             raise ValueError("official archive inventory scope is reversed")
         if any(period < scope_start or period > scope_end for period in periods):
             raise ValueError("official archive inventory item is outside its declared scope")
-        if bool(full_history) and (scope_start != first_period or scope_end != last_period):
+        if full_history and (scope_start != first_period or scope_end != last_period):
             raise ValueError("full-history inventory scope must equal its listed boundaries")
         listing_sha256 = _canonical_sha256(normalized_items)
         snapshot_id = _inventory_snapshot_id(
             symbol=normalized_symbol,
             data_type=normalized_type,
-            full_history=bool(full_history),
+            full_history=full_history,
             scope_start_period=scope_start,
             scope_end_period=scope_end,
             listing_sha256=listing_sha256,
@@ -1986,7 +2006,7 @@ class MicrostructureWarehouse:
                             TICK_WAREHOUSE_SCHEMA_VERSION,
                             normalized_symbol,
                             normalized_type,
-                            bool(full_history),
+                            full_history,
                             scope_start,
                             scope_end,
                             len(normalized_items),
@@ -2029,7 +2049,7 @@ class MicrostructureWarehouse:
                         "futures",
                         normalized_symbol,
                         normalized_type,
-                        bool(full_history),
+                        full_history,
                         scope_start,
                         scope_end,
                         len(normalized_items),
@@ -2078,7 +2098,7 @@ class MicrostructureWarehouse:
             "snapshot_id": snapshot_id,
             "symbol": normalized_symbol,
             "data_type": normalized_type,
-            "full_history": bool(full_history),
+            "full_history": full_history,
             "item_count": len(normalized_items),
             "first_period": first_period,
             "last_period": last_period,
