@@ -8,9 +8,12 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
+from .array_contract import _native_nonnegative_integer_population
+
 from .depth_stress_model import (
     DEPTH_STRESS_MODEL_SCHEMA_VERSION,
     DepthStressModelArtifact,
+    _admit_depth_stress_fit_controls,
     assign_depth_stress_states,
     depth_stress_loss_rows,
     depth_stress_metrics,
@@ -61,30 +64,45 @@ def _validate_inputs(
     panel: DepthStressPanel,
     examples_by_horizon: Mapping[int, DepthStressExamples],
     eligible_month_ordinals: Sequence[int] | np.ndarray,
-) -> np.ndarray:
-    months = np.asarray(eligible_month_ordinals, dtype=np.int64)
+) -> tuple[np.ndarray, np.ndarray, str]:
+    label = "depth-stress rolling evaluation contract is invalid"
+    months = np.asarray(
+        _native_nonnegative_integer_population(
+            eligible_month_ordinals, label, maximum=96_359
+        ),
+        dtype=np.int64,
+    )
     if (
-        months.ndim != 1
+        not isinstance(panel, DepthStressPanel)
+        or panel.symbol not in DEPTH_STRESS_EVALUATION_SYMBOLS
+        or not isinstance(examples_by_horizon, Mapping)
         or len(months) < 8
-        or len(np.unique(months)) != len(months)
         or np.any(np.diff(months) != 1)
+        or any(type(horizon) is not int for horizon in examples_by_horizon)
         or tuple(sorted(examples_by_horizon)) != DEPTH_STRESS_HORIZONS_SECONDS
+        or any(
+            not isinstance(examples, DepthStressExamples)
+            for examples in examples_by_horizon.values()
+        )
     ):
-        raise ValueError("depth-stress rolling evaluation contract is invalid")
-    available_months = set(int(value) for value in np.unique(panel.month_ordinals))
-    if not set(int(value) for value in months).issubset(available_months):
+        raise ValueError(label)
+    panel_months = panel.month_ordinals
+    available_months = set(map(int, np.unique(panel_months)))
+    eligible = set(map(int, months))
+    if not eligible.issubset(available_months):
         raise ValueError("depth-stress panel is missing an eligible month")
+    panel_sha256 = panel.panel_sha256
     for horizon, examples in examples_by_horizon.items():
         if (
             horizon != examples.horizon_seconds
             or examples.symbol != panel.symbol
-            or examples.panel_sha256 != panel.panel_sha256
+            or examples.panel_sha256 != panel_sha256
         ):
             raise ValueError("depth-stress examples do not match their panel")
-        example_months = set(int(value) for value in np.unique(examples.month_ordinal))
-        if not set(int(value) for value in months).issubset(example_months):
+        example_months = set(map(int, np.unique(examples.month_ordinal)))
+        if not eligible.issubset(example_months):
             raise ValueError(f"{horizon}s examples are missing an eligible month")
-    return months
+    return months, panel_months, panel_sha256
 
 
 def evaluate_depth_stress_symbol(
@@ -100,12 +118,20 @@ def evaluate_depth_stress_symbol(
 ) -> dict[str, object]:
     """Run expanding monthly folds for one symbol and both frozen horizons."""
 
-    eligible_months = _validate_inputs(
+    _admit_depth_stress_fit_controls(compute_backend, maximum_iterations, seed)
+    if (
+        seed < 0
+        or type(permutation_draws) is not int
+        or not 100 <= permutation_draws <= 1_000_000
+    ):
+        raise ValueError("depth-stress resampling controls are invalid")
+    if progress is not None and not callable(progress):
+        raise ValueError("depth-stress progress must be callable")
+    eligible_months, panel_months, panel_sha256 = _validate_inputs(
         panel,
         examples_by_horizon,
         eligible_month_ordinals,
     )
-    panel_months = panel.month_ordinals
     folds: list[dict[str, object]] = []
     aggregate: dict[int, dict[str, object]] = {
         horizon: {
@@ -293,7 +319,7 @@ def evaluate_depth_stress_symbol(
     return {
         "schema_version": DEPTH_STRESS_EVALUATION_SCHEMA_VERSION,
         "symbol": panel.symbol,
-        "panel_sha256": panel.panel_sha256,
+        "panel_sha256": panel_sha256,
         "eligible_first_month": utc_month_label(int(eligible_months[0])),
         "eligible_last_month": utc_month_label(int(eligible_months[-1])),
         "eligible_months": len(eligible_months),

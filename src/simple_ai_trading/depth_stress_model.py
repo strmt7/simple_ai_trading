@@ -23,6 +23,7 @@ from .array_contract import (
 from .json_contract import _is_native_sha256 as _is_lowercase_sha256
 from .lightgbm_backend import (
     SUPPORTED_LIGHTGBM_BACKEND_KINDS,
+    SUPPORTED_COMPUTE_BACKENDS,
     _MAXIMUM_LIGHTGBM_INT,
     _MINIMUM_LIGHTGBM_INT,
     lightgbm_backend_parameters,
@@ -572,6 +573,35 @@ def depth_stress_loss_rows(
     }
 
 
+def _admit_depth_stress_fit_controls(
+    compute_backend: str, maximum_iterations: int, seed: int
+) -> None:
+    """Validate native classifier controls without resolving a compute backend.
+
+    Args:
+        compute_backend: Nonempty registered native backend request.
+        maximum_iterations: Exact boosting-round limit from 32 through 2048.
+        seed: Signed 32-bit base seed with space for three derived seeds.
+
+    Raises:
+        ValueError: A backend, iteration or seed control is invalid.
+    """
+    if (
+        type(compute_backend) is not str
+        or compute_backend.strip().lower() not in SUPPORTED_COMPUTE_BACKENDS
+    ):
+        raise ValueError("depth-stress compute backend is invalid")
+    if type(maximum_iterations) is not int or not 32 <= maximum_iterations <= 2_048:
+        raise ValueError("maximum_iterations must be a native integer in [32, 2048]")
+    if (
+        type(seed) is not int
+        or not _MINIMUM_LIGHTGBM_INT <= seed <= _MAXIMUM_LIGHTGBM_INT - 3
+    ):
+        raise ValueError(
+            "depth-stress seed must be a native signed 32-bit seed with derived seed space"
+        )
+
+
 def train_depth_stress_challenger(
     features: np.ndarray,
     post_states: Sequence[int] | np.ndarray,
@@ -603,6 +633,7 @@ def train_depth_stress_challenger(
         ValueError: Training population, feature contract or reloaded model is invalid.
     """
 
+    _admit_depth_stress_fit_controls(compute_backend, maximum_iterations, seed)
     admitted = _real_numeric_array(features, 2, "depth-stress model matrix is invalid")
     with np.errstate(over="ignore", invalid="ignore"):
         matrix = np.asarray(admitted, dtype=np.float32)
@@ -630,15 +661,6 @@ def train_depth_stress_challenger(
         raise ValueError("depth-stress training and tuning rows overlap")
     if len(np.unique(labels[train])) != _STATE_COUNT:
         raise ValueError("depth-stress training requires all states")
-    if type(maximum_iterations) is not int or not 32 <= maximum_iterations <= 2_048:
-        raise ValueError("maximum_iterations must be a native integer in [32, 2048]")
-    if (
-        type(seed) is not int
-        or not _MINIMUM_LIGHTGBM_INT <= seed <= _MAXIMUM_LIGHTGBM_INT - 3
-    ):
-        raise ValueError(
-            "depth-stress seed must be a native signed 32-bit seed with derived seed space"
-        )
     iterations = maximum_iterations
     backend, backend_kind, backend_device = lightgbm_backend_parameters(
         compute_backend,

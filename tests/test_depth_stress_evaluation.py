@@ -145,3 +145,41 @@ def test_gate_rejects_authority_or_incomplete_comparison_family() -> None:
     reports[2]["comparisons"].pop()
     with pytest.raises(ValueError, match="incomplete"):
         finalize_depth_stress_gate(reports)
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"compute_backend": True}, "backend"),
+        ({"compute_backend": "unsupported"}, "backend"),
+        ({"maximum_iterations": 32.0}, "maximum_iterations"),
+        ({"seed": -1}, "resampling controls"),
+        ({"permutation_draws": "100"}, "resampling controls"),
+        ({"progress": False}, "progress"),
+    ],
+)
+def test_depth_evaluation_controls_are_admitted_before_source_access(change, message):
+    with pytest.raises(ValueError, match=message):
+        evaluate_depth_stress_symbol(None, None, eligible_month_ordinals=None, **change)
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["coercive_months", "non_native_horizon", "invalid_examples", "invalid_panel"],
+)
+def test_depth_evaluation_requires_registered_native_population(change):
+    panel, months = _monthly_panel()
+    examples = {
+        horizon: build_depth_stress_examples(panel, horizon_seconds=horizon)
+        for horizon in DEPTH_STRESS_HORIZONS_SECONDS
+    }
+    if change == "coercive_months":
+        months = months.astype(float)
+    elif change == "non_native_horizon":
+        examples = {float(key): value for key, value in examples.items()}
+    elif change == "invalid_examples":
+        examples[60] = None
+    else:
+        panel = None
+    with pytest.raises(ValueError, match="rolling evaluation contract"):
+        evaluate_depth_stress_symbol(panel, examples, eligible_month_ordinals=months)

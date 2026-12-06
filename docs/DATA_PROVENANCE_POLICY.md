@@ -1094,6 +1094,8 @@ non-finite selected labels and empty eligible populations.
 
 **Admit native depth threshold matrices while preserving explicit nonfinite state policy.** Share exact native descriptor matrix admission for threshold fitting and state assignment. Reject masked, coercive and inexact values before narrowing; preserve deliberate fail-closed classification of nonfinite rows and reject unregistered thresholds. The generated threshold fit and state encoder, CPU model and gate evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
 
+**Admit native rolling depth evaluation and model controls before source work.** Share native backend, iteration and seed admission between rolling evaluation and direct model training. Require exact contiguous native eligible months and registered panel/example records before computing source evidence. Reuse admitted panel clocks and digest within evaluation. The generated rolling monthly CPU evaluation evidence retains exact identity 8c3b08d70769405c4e54ec272714c9163278e21cf3c6174327d4f3098f010630.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
