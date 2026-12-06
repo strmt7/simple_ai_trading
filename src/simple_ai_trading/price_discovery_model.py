@@ -445,24 +445,68 @@ def _prediction_sha256(value: PriceDiscoveryFoldPrediction) -> str:
     return digest.hexdigest()
 
 
-def _run_sha256(value: PriceDiscoveryPredictionRun) -> str:
+def _run_fingerprint(
+    *,
+    schema_version: str,
+    implementation_sha256: str,
+    dataset_bundle_sha256: str,
+    feature_layers: tuple[str, ...],
+    backend_requested: str,
+    backend_kind: str,
+    backend_device: str,
+    lightgbm_version: str,
+    block_sha256: list[str],
+    claims: dict[str, bool],
+) -> str:
+    """Serialize the registered model-run identity from retained evidence.
+
+    Args:
+        schema_version: Registered prediction run schema.
+        implementation_sha256: Frozen implementation identity.
+        dataset_bundle_sha256: Bound dataset bundle identity.
+        feature_layers: Exact ordered feature layer tuple.
+        backend_requested: Requested model backend.
+        backend_kind: Resolved registered backend kind.
+        backend_device: Actual selected backend device.
+        lightgbm_version: Retained model library version.
+        block_sha256: Ordered prediction block identities.
+        claims: Retained non-authoritative run declarations.
+
+    Returns:
+        Canonical prediction-run SHA-256 fingerprint.
+    """
     return _canonical_sha256(
         {
-            "schema_version": value.schema_version,
-            "implementation_sha256": value.implementation_sha256,
-            "dataset_bundle_sha256": value.dataset_bundle_sha256,
-            "feature_layers": list(value.feature_layers),
-            "backend_requested": value.backend_requested,
-            "backend_kind": value.backend_kind,
-            "backend_device": value.backend_device,
-            "lightgbm_version": value.lightgbm_version,
-            "block_sha256": [block.prediction_sha256 for block in value.blocks],
-            "claims": {
-                "profitability": value.profitability_claim,
-                "execution_or_fill": value.execution_or_fill_claim,
-                "trading_authority": value.trading_authority,
-            },
+            "schema_version": schema_version,
+            "implementation_sha256": implementation_sha256,
+            "dataset_bundle_sha256": dataset_bundle_sha256,
+            "feature_layers": list(feature_layers),
+            "backend_requested": backend_requested,
+            "backend_kind": backend_kind,
+            "backend_device": backend_device,
+            "lightgbm_version": lightgbm_version,
+            "block_sha256": block_sha256,
+            "claims": claims,
         }
+    )
+
+
+def _run_sha256(value: PriceDiscoveryPredictionRun) -> str:
+    return _run_fingerprint(
+        schema_version=value.schema_version,
+        implementation_sha256=value.implementation_sha256,
+        dataset_bundle_sha256=value.dataset_bundle_sha256,
+        feature_layers=value.feature_layers,
+        backend_requested=value.backend_requested,
+        backend_kind=value.backend_kind,
+        backend_device=value.backend_device,
+        lightgbm_version=value.lightgbm_version,
+        block_sha256=[block.prediction_sha256 for block in value.blocks],
+        claims={
+            "profitability": value.profitability_claim,
+            "execution_or_fill": value.execution_or_fill_claim,
+            "trading_authority": value.trading_authority,
+        },
     )
 
 

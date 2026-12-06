@@ -1088,6 +1088,8 @@ non-finite selected labels and empty eligible populations.
 
 **Bind paired price discovery feature layers to exact primary and stress fold populations.** Verify exact primary and stress anchor and target populations by chronological fold before report metrics or resampling. Retain separately admitted prediction arrays and ordinary reports. The complete generated paired evaluation reports evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
 
+**Bind persisted price discovery evaluation to its ordered prediction run identity.** Share registered prediction-run fingerprint serialization with report validation. Cross-bind retained ordered prediction block identities, source, backend, implementation and authority declarations to the run fingerprint. This verifies report consistency, not raw prediction contents. The complete generated model run and evaluation reports evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

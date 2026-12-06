@@ -822,6 +822,36 @@ def test_price_discovery_paired_population_rejects_valid_rehashed_fold_drift(
         )
 
 
+@pytest.mark.parametrize(
+    "field",
+    [
+        "model_run_sha256",
+        "dataset_bundle_sha256",
+        "implementation_sha256",
+        "prediction_sha256",
+        "device",
+    ],
+)
+def test_price_discovery_report_binds_ordered_model_run_identity(
+    field, _synthetic_evaluation_report
+):
+    from copy import deepcopy
+    from simple_ai_trading import price_discovery_evaluation as evaluation
+    from simple_ai_trading.json_contract import canonical_json_sha256
+
+    report = deepcopy(_synthetic_evaluation_report)
+    if field == "device":
+        report["backend"][field] = "different-device"
+    elif field == "prediction_sha256":
+        report["models"][0][field] = "f" * 64
+    else:
+        report[field] = "f" * 64
+    report.pop("report_sha256")
+    report["report_sha256"] = canonical_json_sha256(report)
+    with pytest.raises(ValueError, match="model run fingerprint differs"):
+        evaluation.validate_price_discovery_evaluation(report)
+
+
 @pytest.mark.parametrize("invalid_certificate", [True, False])
 def test_price_discovery_corpus_certificate_requires_native_mapping_and_inventory(
     invalid_certificate,

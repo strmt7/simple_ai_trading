@@ -27,12 +27,14 @@ from .depth_stress_screen import (
 )
 from .price_discovery_model import (
     PRICE_DISCOVERY_HEADS,
+    PRICE_DISCOVERY_MODEL_RUN_SCHEMA,
     PRIMARY_FEATURE_LAYERS,
     ROUND72_SEED,
     PriceDiscoveryFoldPrediction,
     PriceDiscoveryPredictionRun,
     _admit_binary_forecasts,
     _admit_continuous_forecasts,
+    _run_fingerprint,
 )
 from .price_discovery_spec import (
     HORIZONS_SECONDS,
@@ -1507,6 +1509,24 @@ def validate_price_discovery_evaluation(report: dict[str, object]) -> None:
             )
         ):
             raise ValueError("Round 72 evaluation layer population differs")
+    expected_run = _run_fingerprint(
+        schema_version=PRICE_DISCOVERY_MODEL_RUN_SCHEMA,
+        implementation_sha256=report["implementation_sha256"],
+        dataset_bundle_sha256=report["dataset_bundle_sha256"],
+        feature_layers=PRIMARY_FEATURE_LAYERS,
+        backend_requested=backend["requested"],
+        backend_kind=backend["kind"],
+        backend_device=backend["device"],
+        lightgbm_version=backend["lightgbm_version"],
+        block_sha256=[model["prediction_sha256"] for model in models],
+        claims={
+            "profitability": report["profitability_claim"],
+            "execution_or_fill": report["execution_or_fill_claim"],
+            "trading_authority": report["trading_authority"],
+        },
+    )
+    if report["model_run_sha256"] != expected_run:
+        raise ValueError("Round 72 evaluation model run fingerprint differs")
     p_values = []
     for index, ((symbol, horizon, head, metric), comparison) in enumerate(
         zip(family, comparisons, strict=True)
