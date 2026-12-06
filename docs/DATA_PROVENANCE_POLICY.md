@@ -1210,6 +1210,8 @@ non-finite selected labels and empty eligible populations.
 
 **Protect BTC history source paths and publish synchronized status bytes atomically.** Protect inventory, database, cache, status destinations and warehouse WAL/writer lock identities including hardlinks and cache descendants. Bind the canonical original inventory identity and reuse shared synchronized atomic bytes while preserving ordinary status formatting. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
 
+**Admit native BTC history status timestamps counts and latest receipt arithmetic.** Reject coercive or inconsistent status and latest batch populations, exact native dates and timestamps, inventory and flow fingerprints, and compressed-byte arithmetic. Reject retained archives without scanning the remaining cache after the first retained file. The generated retained BTC day status and exact local publication bytes evidence retains exact identity a3a9de944193f77643164dc7c7cd7c804799f3d07bd12cd8671682bf7ec27fa2.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or

@@ -318,6 +318,7 @@ def test_ingestion_status_publisher_rejects_retained_archive(
                     "compressed_source_bytes": 10,
                     "first_completed_day": "2026-02-12",
                     "last_completed_day": "2026-02-12",
+                    "raw_archive_retained": False,
                 },
                 latest_batch=(
                     {
@@ -358,6 +359,7 @@ def test_ingestion_status_publisher_rejects_inconsistent_evidence(
         "compressed_source_bytes": 20,
         "first_completed_day": "2026-02-12",
         "last_completed_day": "2026-02-13",
+        "raw_archive_retained": False,
     }
     base_latest = (
         {
@@ -723,3 +725,89 @@ def test_history_atomic_writer_reuses_synced_shared_bytes_and_retains_prior_on_f
         runner._write_status_artifact(output, {"count": 1})
     assert observed == [(output, b'{\n  "count": 1\n}\n')]
     assert output.read_bytes() == b"prior"
+
+
+def test_native_status_rejects_coercion_timestamps_and_reconciles_complete_batch(
+    tmp_path,
+):
+    status = {
+        "expected_days": 1,
+        "completed_days": 1,
+        "remaining_days": 0,
+        "flow_rows": 86400,
+        "compressed_source_bytes": 10,
+        "first_completed_day": "2026-02-12",
+        "last_completed_day": "2026-02-12",
+        "raw_archive_retained": False,
+    }
+    latest = (
+        {
+            "period": "2026-02-12",
+            "source_count": 2,
+            "flow_rows": 86400,
+            "compressed_bytes": 10,
+            "combined_flow_sha256": "a" * 64,
+        },
+    )
+    args = dict(
+        latest_batch=latest,
+        inventory_path=ROOT / "inventory.json",
+        inventory_sha256="b" * 64,
+        database_path=tmp_path / "not-opened.duckdb",
+        cache_root=tmp_path / "cache",
+        generated_at_utc="2026-02-14T00:00:00Z",
+    )
+    for change in (
+        {"completed_days": 1.0},
+        {"expected_days": True},
+        {"compressed_source_bytes": 11},
+        {"first_completed_day": "20260212"},
+        {"first_completed_day": "2026-02-13"},
+        {"raw_archive_retained": 0},
+        {"first_completed_day": 20260212},
+    ):
+        with pytest.raises(ValueError):
+            _status_artifact(status=status | change, **args)
+    for change in (
+        {"source_count": 2.0},
+        {"compressed_bytes": 11},
+        {"period": "2026-02-30"},
+        {"extra": 1},
+    ):
+        with pytest.raises(ValueError):
+            _status_artifact(
+                status=status, **(args | {"latest_batch": (latest[0] | change,)})
+            )
+    for change in (
+        {"inventory_sha256": "B" * 64},
+        {"generated_at_utc": 1},
+        {"generated_at_utc": "badZ"},
+        {"generated_at_utc": "2026-02-14T00:00:00.000Z"},
+    ):
+        with pytest.raises(ValueError):
+            _status_artifact(status=status, **(args | change))
+    empty = status | {
+        "completed_days": 0,
+        "remaining_days": 1,
+        "flow_rows": 0,
+        "compressed_source_bytes": 0,
+        "first_completed_day": None,
+        "last_completed_day": None,
+    }
+    with pytest.raises(ValueError, match="empty completed"):
+        _status_artifact(
+            status=empty | {"first_completed_day": "2026-02-12"},
+            **(args | {"latest_batch": ()}),
+        )
+    with pytest.raises(ValueError, match="status start"):
+        _status_artifact(status=status | {"first_completed_day": "2026-02-11"}, **args)
+    database = ROOT / "data" / f"{tmp_path.name}-empty-history.duckdb"
+    database.parent.mkdir(parents=True, exist_ok=True)
+    database.write_bytes(b"generated")
+    try:
+        artifact = _status_artifact(
+            status=empty, **(args | {"latest_batch": (), "database_path": database})
+        )
+        assert artifact["completed_days"] == 0 and artifact["latest_batch"] == []
+    finally:
+        database.unlink(missing_ok=True)

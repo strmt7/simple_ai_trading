@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from itertools import combinations
 import json
 from pathlib import Path
@@ -22,7 +22,10 @@ from simple_ai_trading.polymarket_btc_history import (  # noqa: E402
     POLYMARKET_BTC_HISTORY_SYMBOLS,
     load_polymarket_btc_history_contract,
 )
-from simple_ai_trading.json_contract import canonical_json_sha256 as _canonical_sha256  # noqa: E402
+from simple_ai_trading.json_contract import (  # noqa: E402
+    _is_native_sha256,
+    canonical_json_sha256 as _canonical_sha256,
+)
 from simple_ai_trading.storage import (  # noqa: E402
     paths_refer_to_same_file,
     write_bytes_atomic,
@@ -231,6 +234,30 @@ def _repository_path(path: Path, *, label: str) -> str:
         raise ValueError(f"{label} must remain inside the repository") from exc
 
 
+def _status_period(value: object) -> str:
+    if type(value) is not str:
+        raise ValueError("BTC history completed day period must be native text")
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("BTC history completed day period differs") from exc
+    if parsed.isoformat() != value:
+        raise ValueError("BTC history completed day period differs")
+    return value
+
+
+def _status_timestamp(value: object) -> str:
+    if type(value) is not str or not value.endswith("Z"):
+        raise ValueError("BTC history status timestamp must be canonical UTC")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("BTC history status timestamp must be canonical UTC") from exc
+    if parsed.tzinfo != UTC or parsed.isoformat().replace("+00:00", "Z") != value:
+        raise ValueError("BTC history status timestamp must be canonical UTC")
+    return value
+
+
 def _status_artifact(
     *,
     status: dict[str, object],
@@ -241,40 +268,103 @@ def _status_artifact(
     cache_root: Path,
     generated_at_utc: str,
 ) -> dict[str, object]:
-    completed = int(status["completed_days"])
-    expected = int(status["expected_days"])
-    remaining = int(status["remaining_days"])
-    flow_rows = int(status["flow_rows"])
-    if completed + remaining != expected:
+    if (
+        not isinstance(status, dict)
+        or set(status)
+        != {
+            "expected_days",
+            "completed_days",
+            "remaining_days",
+            "flow_rows",
+            "compressed_source_bytes",
+            "first_completed_day",
+            "last_completed_day",
+            "raw_archive_retained",
+        }
+        or status.get("raw_archive_retained") is not False
+    ):
+        raise ValueError("BTC history status native fields differ")
+    count_fields = (
+        "expected_days",
+        "completed_days",
+        "remaining_days",
+        "flow_rows",
+        "compressed_source_bytes",
+    )
+    if any(
+        type(status[name]) is not int or not 0 <= status[name] < 2**63
+        for name in count_fields
+    ):
+        raise ValueError("BTC history status native counts differ")
+    if not _is_native_sha256(inventory_sha256):
+        raise ValueError("BTC history status inventory identity differs")
+    _status_timestamp(generated_at_utc)
+    completed = status["completed_days"]
+    expected = status["expected_days"]
+    remaining = status["remaining_days"]
+    flow_rows = status["flow_rows"]
+    compressed = status["compressed_source_bytes"]
+    if not 0 < expected or completed + remaining != expected:
         raise ValueError("BTC history status day arithmetic differs")
     if flow_rows != completed * 86_400:
         raise ValueError("BTC history status row arithmetic differs")
-    expected_latest = min(3, completed)
-    if len(latest_batch) != expected_latest:
-        raise ValueError("BTC history latest batch count differs from completed days")
-    periods = tuple(str(item["period"]) for item in latest_batch)
-    if periods != tuple(sorted(periods)) or len(periods) != len(set(periods)):
-        raise ValueError("BTC history latest batch chronology differs")
-    if periods and periods[-1] != str(status["last_completed_day"]):
-        raise ValueError("BTC history latest batch does not reach status end")
-    for item in latest_batch:
-        digest = str(item["combined_flow_sha256"])
+    first = status["first_completed_day"]
+    last = status["last_completed_day"]
+    if completed == 0:
+        if first is not None or last is not None or compressed != 0:
+            raise ValueError("BTC history empty completed population differs")
+    else:
+        first = _status_period(first)
+        last = _status_period(last)
         if (
-            int(item["source_count"]) != 2
-            or int(item["flow_rows"]) != 86_400
-            or int(item["compressed_bytes"]) <= 0
-            or len(digest) != 64
-            or any(character not in "0123456789abcdef" for character in digest)
+            date.fromisoformat(last) - date.fromisoformat(first)
+        ).days + 1 < completed or compressed <= 0:
+            raise ValueError("BTC history completed day range differs")
+    expected_latest = min(3, completed)
+    if type(latest_batch) is not tuple or len(latest_batch) != expected_latest:
+        raise ValueError("BTC history latest batch count differs from completed days")
+    if any(
+        not isinstance(item, dict)
+        or set(item)
+        != {
+            "period",
+            "source_count",
+            "flow_rows",
+            "compressed_bytes",
+            "combined_flow_sha256",
+        }
+        for item in latest_batch
+    ):
+        raise ValueError("BTC history latest batch manifest differs")
+    periods = tuple(_status_period(item["period"]) for item in latest_batch)
+    if periods != tuple(sorted(set(periods))):
+        raise ValueError("BTC history latest batch chronology differs")
+    if periods and periods[-1] != last:
+        raise ValueError("BTC history latest batch does not reach status end")
+    if periods and (
+        periods[0] < first or (completed == len(periods) and periods[0] != first)
+    ):
+        raise ValueError("BTC history latest batch does not match status start")
+    for item in latest_batch:
+        if (
+            type(item["source_count"]) is not int
+            or item["source_count"] != 2
+            or type(item["flow_rows"]) is not int
+            or item["flow_rows"] != 86_400
+            or type(item["compressed_bytes"]) is not int
+            or not 0 < item["compressed_bytes"] < 2**63
+            or not _is_native_sha256(item["combined_flow_sha256"])
         ):
             raise ValueError("BTC history latest batch manifest differs")
+    latest_bytes = sum(item["compressed_bytes"] for item in latest_batch)
+    if latest_bytes > compressed or (
+        completed == len(periods) and latest_bytes != compressed
+    ):
+        raise ValueError("BTC history latest batch compressed byte totals differ")
 
-    cache_files = (
-        sum(1 for path in cache_root.rglob("*") if path.is_file())
-        if cache_root.exists()
-        else 0
-    )
-    if cache_files != 0:
+    if cache_root.exists() and any(path.is_file() for path in cache_root.rglob("*")):
         raise ValueError("BTC history archive cache is not empty")
+    cache_files = 0
     database_bytes = database_path.stat().st_size
     if database_bytes <= 0:
         raise ValueError("BTC history database is empty")
@@ -291,7 +381,7 @@ def _status_artifact(
         "completed_days": completed,
         "remaining_days": remaining,
         "flow_rows": flow_rows,
-        "compressed_source_bytes": int(status["compressed_source_bytes"]),
+        "compressed_source_bytes": compressed,
         "first_completed_day": status["first_completed_day"],
         "last_completed_day": status["last_completed_day"],
         "raw_archive_retained": False,
