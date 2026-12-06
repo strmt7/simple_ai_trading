@@ -62,16 +62,29 @@ def _row_indexes(
     label: str,
     minimum: int = 1,
 ) -> np.ndarray:
-    indexes = np.asarray(
-        _integer_sequence(values, f"{label} row indexes are invalid"), dtype=np.int64
-    )
-    if (
-        len(indexes) < minimum
-        or np.any(indexes >= rows)
-        or len(np.unique(indexes)) != len(indexes)
-    ):
-        raise ValueError(f"{label} row indexes are invalid")
-    return np.sort(indexes)
+    """Admit exact row indexes and preserve the canonical chronological order.
+
+    Args:
+        values: Native nonnegative integer index population.
+        rows: Available source row count.
+        label: Caller-provided row-role name for validation diagnostics.
+        minimum: Minimum admitted population size.
+
+    Returns:
+        Unique ordered int64 source row indexes.
+
+    Raises:
+        ValueError: Counts, range or uniqueness differs.
+    """
+    error = f"{label} row indexes are invalid"
+    indexes = np.asarray(_integer_sequence(values, error), dtype=np.int64)
+    if len(indexes) < minimum or np.any(indexes >= rows):
+        raise ValueError(error)
+    if not np.all(indexes[1:] > indexes[:-1]):
+        indexes = np.sort(indexes)
+        if np.any(indexes[1:] == indexes[:-1]):
+            raise ValueError(error)
+    return indexes
 
 
 def _state_array(values: Sequence[int] | np.ndarray, *, label: str) -> np.ndarray:

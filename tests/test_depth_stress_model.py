@@ -576,6 +576,34 @@ def test_depth_transition_default_uses_one_native_count_population(monkeypatch):
     assert calls == [120, 120]
 
 
+def test_depth_row_indexes_reuse_already_chronological_native_population(monkeypatch):
+    from simple_ai_trading import depth_stress_model as model
+
+    rows = np.arange(90, dtype=np.int64)
+    original_sort = np.sort
+    assert np.array_equal(
+        model._row_indexes(rows[::-1], rows=90, label="fit"),
+        rows,
+    )
+    with pytest.raises(ValueError, match="fit row indexes"):
+        model._row_indexes([1, 0, 1], rows=90, label="fit")
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("already chronological rows were sorted again")
+
+    monkeypatch.setattr(np, "sort", unexpected)
+    assert model._row_indexes(rows, rows=90, label="fit") is rows
+    monkeypatch.setattr(np, "sort", original_sort)
+
+
 def test_depth_probability_rows_reject_mismatched_matrix_shape():
     with pytest.raises(ValueError, match="probabilities are invalid"):
         depth_stress_loss_rows([0, 1], np.asarray([[0.5, 0.25, 0.25]]))
+
+
+@pytest.mark.parametrize("rows", [[0], [0, 90]])
+def test_depth_row_indexes_require_minimum_and_source_range(rows):
+    from simple_ai_trading import depth_stress_model as model
+
+    with pytest.raises(ValueError, match="fit row indexes"):
+        model._row_indexes(rows, rows=90, label="fit", minimum=2)

@@ -1114,6 +1114,8 @@ non-finite selected labels and empty eligible populations.
 
 **Count common depth stress transition populations with exact native histogram arithmetic.** Avoid complete row indexes when all states are selected. Count default integer-smoothed transitions in one native histogram when integer arithmetic is exact within float64, retaining ordered unit additions for fractional or very large smoothing. Preserve ordinary generated score and report identities. Generated generated native transition counts and CPU report evidence retains exact digest 6a29e1bc2a1af71702c253a5e5fd756ad73c914990af371b9c49fd98ed16556c. Three software-only samples per implementation on 1,000,000 generated rows: marginal median 4.903 to 2.599 ms, traced peak 9,071,272 to 8,000,560 bytes; conditional median 12.538 to 1.567 ms, traced peak 10,137,008 to 9,000,584 bytes.
 
+**Reuse ordered depth stress fit indexes and sort unordered selections once.** Admit native row indexes and retain the original chronological order without another sort or allocation when the population is already strictly increasing. Sort unordered populations once and reject adjacent duplicates. Preserve generated threshold, transition and CPU model identities. Generated generated native row indexes and CPU report evidence retains exact digest 719fb838cb7570a95880b8d3be49af64a2082f8b23707f85862ab98e5d9bc604. Three software-only samples per implementation on 1,000,000 generated rows: ordered median 112.517 to 1.568 ms, traced peak 17,000,744 to 1,001,062 bytes; shuffled median 113.180 to 57.560 ms, traced peak 17,000,728 to 9,001,117 bytes.
+
 ## Required Evidence For Performance Claims
 
 Any future optimization report that claims ROI, P&L, drawdown, win rate, or
