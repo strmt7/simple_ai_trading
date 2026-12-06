@@ -1179,3 +1179,8 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Document frozen corpus store and shared heartbeat public interface contracts.** Standardize the archive, selected-day, frozen source, verified store and certification input/output/error contracts. Add the documented corpus and heartbeat modules to the static public interface inventory: 665 distinct interfaces across 77 modules, plus the existing shared private/public numeric boundaries. Preserve executable ASTs.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#document-frozen-corpus-store-and-shared-heartbeat-public-interface-contracts)
+
+The `27f8836a` exact selected CPU checkpoint completed 17,430 cases with
+17,342 passing, 80 skipped, eight original-input failures and zero
+errors. The unchanged failure identity matches the previous source scope.
+[Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-frozen-corpus-and-shared-ingestion-contracts)

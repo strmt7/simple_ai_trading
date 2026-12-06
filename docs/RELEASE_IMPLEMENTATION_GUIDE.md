@@ -11,11 +11,11 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `5f78eae1` passed 17,239 selected CPU cases with 80 skips, exactly eight original-input failures and zero errors across 1,034 paths. | Restore four original source objects and the shared snapshot population; continue exact-source CPU checkpoints. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-bounded-price-evaluation-and-standalone-runner-contracts) |
-| Hosted Linux | `f8db1e3b` passed 17,101 with 99 skips, exactly eight original-input failures and 100% changed-line coverage; `fac77bfe` Linux was cancelled and `5f78eae1` is running. | Restore original historical inputs and reconcile the latest exact hosted source. [Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47598164693/job/145919974069) · [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47606378088) |
+| Local Linux | `27f8836a` passed 17,342 selected CPU cases with 80 skips, exactly eight original-input failures and zero errors across 1,034 paths. | Restore four original source objects and the shared snapshot population; continue exact-source CPU checkpoints. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-frozen-corpus-and-shared-ingestion-contracts) |
+| Hosted Linux | `5f78eae1` passed 17,270 with 99 skips, exactly eight original-input failures and zero errors; `27f8836a` is running. | Restore original historical inputs and reconcile the latest exact hosted source; local standalone tool coverage is separate. [Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47606378088/job/145945799056) · [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47610942234) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `5f78eae1` passed hosted native UI/recovery and locked Python 3.14 wheel smoke. | Qualify the intended package on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47606378088/job/145945798818) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47606378088/job/145945799052) |
-| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `5f78eae1`. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs/?head_sha=5f78eae18e8924451fbf0b557f54aa059bdbc138) |
+| Native Windows | `27f8836a` passed hosted native UI/recovery and locked Python 3.14 wheel smoke. | Qualify the intended package on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47610942234/job/145960252705) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47610942234/job/145960252644) |
+| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `27f8836a`. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs/?head_sha=27f8836a0e1dbd96707c5024c2973fe980b198cc) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. The Stop and position-inspection scope passed 71 tests on the installed Python 3.14 wheel. A separate shell rehearsal preserved the original profile when presented with a conflicting path. A failed upgrade, successful replacement and uninstall in an earlier rehearsal preserved synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Installed Stop and position checks](review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection) · [Installed shell rehearsal](review/2026-12-02/runtime-architecture/review.md#plain-shell-profile-and-durable-controls) · [Replacement verification](review/2026-12-01/release-reassessment/review.md) |
@@ -81,8 +81,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
 Locked Python 3.11.18 compiled all 2,263 tracked Python files and
-1,139,276 lines at `5f78eae1`. Its top-level application import inventory
-found 639 modules and 2,638 dependency edges, with zero unresolved local
+1,140,911 lines at `27f8836a`. Its top-level application import inventory
+found 639 modules and 2,642 dependency edges, with zero unresolved local
 targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -97,12 +97,12 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `5f78eae1` documentation inventory found 5,079 publicly named module
+The `27f8836a` documentation inventory found 5,080 publicly named module
 functions and direct methods of public top-level classes across 630
-application modules. Of these, 2,603 had no docstring, 2,244 accepted
-arguments without an `Args` section and 3,327 annotated a value result
-without `Returns` or `Yields`. The maintained contract check covers 648
-distinct interfaces across 75 causal model and dependency modules, plus 32
+application modules. Of these, 2,593 had no docstring, 2,236 accepted
+arguments without an `Args` section and 3,313 annotated a value result
+without `Returns` or `Yields`. The maintained contract check covers 665
+distinct interfaces across 77 causal model and dependency modules, plus 32
 public and private functions across the shared numeric, payoff and JSON
 boundary modules (with public overlap). These are exact inventories and
 scoped documentation checks, not a claim that every line received manual
@@ -1374,37 +1374,48 @@ reducing traced peak allocation from 8,918,371 to 1,642,579 bytes. The
 allocation from 80,372,184 to 16,807,720 bytes. The standalone test
 flow used only generated local files and mocked source operations.
 
-### Next frozen corpus, ingestion and shared progress implementation steps
+### Completed frozen corpus, ingestion and shared progress work
 
-1. Revisit the fold baseline allocation-only benchmark: per-element
-   repetition reduced temporary populations but did not improve measured
-   overall time. Fill one native allocated vector by contiguous fold
-   slices, and measure expansion separately from digest computation.
-2. Protect ingestion source, cache, warehouse companion, output and
-   progress identities. Reject occupied completion evidence, preserve
-   primary error and interruption status, and admit native resource,
-   request, retry and heartbeat controls before any source work.
-3. Consolidate the shared source certificate validator in the corpus
-   contract. The original static selection ends on 2026-06-22, not the
-   erroneous June 1 expectation in the validator; correct the expected
-   endpoint and synthetic fixtures. Compare all unchanged report
-   populations independently of the intentionally corrected certificate
-   metadata. Do not open the original corpus or terminal holdout.
-4. Verify exact native source-day result and complete certificate totals
-   before checkpoint or publication. Use fully stubbed generated
-   ingestion and retry flows. Validate heartbeat native controls and
-   bounded teardown diagnostics; share strict sequenced progress
-   publication across both standalone runners.
-5. Admit first/completed and native throttled progress populations;
-   document runner signatures. Read static frozen contracts once as
-   bounded strict JSON, bind file digest to the same bytes, admit native
-   archive and selected-day fields and original design/inventory identity.
-   Extend the maintained public interface documentation inventory.
-6. Repeat exact affected source, locked and installed wheel tests,
-   changed-line coverage, generated numerical and local artifact
-   comparisons, and full selected CPU verification. Keep actual
-   historical inputs, workstation, venue and economic acceptance
-   independent and blocked until their specific evidence is supplied.
+The allocation-only fold baseline, source and warehouse companion path
+roles, completion no-clobber policy, primary terminal error retention,
+native request controls, corrected original selected endpoint, native
+source result and certificate totals, shared heartbeat and progress
+writer, and exact frozen static design and inventory identity all have
+separate source-bound receipts. The selected endpoint is 2026-06-22.
+The numerical generated report remained exactly identical apart from the
+intentionally corrected certificate and its enclosing fingerprints.
+The fold baseline expansion on 600,000 generated rows decreased median
+time from 2.246 to 0.559 ms, with equivalent traced peak allocation.
+
+### Next corpus store and flow population implementation steps
+
+1. Enforce native generic frozen day and corpus source identities,
+   chronological unique dates, source byte totals and native warehouse
+   resource controls while retaining the BTC-only history contract.
+2. Reject read-only mutation, invalid ingestion bounds or source-day
+   populations before opening a writer lock or source session. Exercise
+   only generated local requests and verify native UTC source grids.
+3. Reconcile day and corpus source manifest metadata, original combined
+   stream fingerprints and audit counts against each complete source
+   population. Share a grouped physical-row predicate using explicit
+   finite and nonnegative admission, traded OHLC and untraded carry
+   conditions. Reconcile per-stream count totals against their audit.
+4. Reconstruct exact persisted flow fingerprints in bounded native
+   symbol partitions and require this verification before reuse and
+   completion. Preserve the existing certificate format and ordinary
+   grouped summary path. Do not open the held-out numerical population
+   for training or model evaluation.
+5. Admit native flow arrays and source audit identities before hash
+   computation; compare exact UTC offsets, count and aggregate ID
+   arithmetic, causal carry and leading missing prices. Replace the
+   per-second Python carry loop with a native stable prefix accumulation,
+   and avoid duplicate hashing of newly admitted flow values. Preserve
+   exact generated fingerprints; measure timing and traced allocation.
+6. Extend the named public interface documentation check, qualify
+   source, locked and installed packages, then repeat the complete
+   selected CPU checkpoint and exact hosted evidence reconciliation.
+   Continue to require the original historical objects, physical
+   workstation and separate economic acceptance before release.
 
 ## First workstation qualification
 
