@@ -979,3 +979,8 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Share frozen price discovery model parameters and admit fit controls before backend work.** Use one registered native parameter identity and seed across implementation generation and CPU/accelerator fitting. Admit exact feature layers, heads, backend evidence and model parameters before role hashing or native model work; preflight full run controls before bundle validation or backend resolution. Reuse the admitted training target and positive mask rather than gathering the same population twice. Preserve ordinary generated CPU model and prediction identities. The ordinary generated CPU model and prediction blocks evidence retains exact identity 9dd0bc20324bfcc9fe314e0dd81f527e0ed6dc772bc359fc889d554d68b42f12.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#share-frozen-price-discovery-model-parameters-and-admit-fit-controls-before-backend-work)
+
+The `dec74334` exact selected CPU checkpoint completed 17,037 cases with
+16,949 passing, 80 skipped, eight original-input failures and zero
+errors. The unchanged failure identity matches the previous source scope.
+[Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-native-price-discovery-data-and-model-contracts)

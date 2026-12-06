@@ -1777,3 +1777,31 @@ economic qualification.
 | Exact source combined JUnit | `6581ab6499dd5218e6525fc1100deff3e4cf67e67ffff23849208a4268632c13` |
 | Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `2c8b610914911ebd641402e78d8dd284da51d2c5e62efb88042d7e2dd65ef228` |
+
+## CPU verification after native price discovery data and model contracts
+
+The exact source checkpoint `dec74334712967f30a46cd6d50031530347d8d6c` completed 17,037
+cases over the same 1,034 paths and 11 verified groups:
+16,949 passed, 80 skipped, eight failed and zero errors. The remaining
+failure identities are exactly the same original historical-input
+cases. All group receipts were verified against the same source tree. This
+selection still excludes the seven designated
+hardware or specialist dependency paths.
+
+The exact hosted Linux job for `a90e25f8` recorded 16,853 passed,
+99 skipped, exactly eight original-input failures and zero errors;
+all 35 changed executable lines had coverage. For `dec74334`, Windows,
+locked wheel, Ruff, Vulture, Super Linter and CodeQL passed; hosted Linux
+was still running when observed. These are software-only receipts, not
+workstation or economic qualification.
+
+[Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47590716230/job/145896211505)
+· [Current Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47594394622/job/145907879390)
+· [Current wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47594394622/job/145907879268)
+· [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47594394622)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact source combined JUnit | `1761594a35321c7ad34099afeca36fa1f92f94f62c087a319042e50d52a3eaad` |
+| Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `669c7a9c49eb3e7c0c9ccabef52bc09990ee6d34401e0b385e6100d891b1f3e8` |
