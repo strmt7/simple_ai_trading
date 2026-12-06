@@ -1805,3 +1805,31 @@ workstation or economic qualification.
 | Exact source combined JUnit | `1761594a35321c7ad34099afeca36fa1f92f94f62c087a319042e50d52a3eaad` |
 | Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
 | Reconciled outcome receipt | `669c7a9c49eb3e7c0c9ccabef52bc09990ee6d34401e0b385e6100d891b1f3e8` |
+
+## CPU verification after price discovery statistical and depth screen contracts
+
+The exact source checkpoint `f8db1e3bc15d897873c5bbc768408c76205e3b3d` completed 17,158
+cases over the same 1,034 paths and 11 verified groups:
+17,070 passed, 80 skipped, eight failed and zero errors. The remaining
+failure identities are exactly the same original historical-input
+cases. All group receipts were verified against the same source tree. This
+selection still excludes the seven designated
+hardware or specialist dependency paths.
+
+The exact hosted Linux job for `dec74334` recorded 16,980 passed,
+99 skipped, exactly eight original-input failures and zero errors;
+all 46 changed executable lines had coverage. For `f8db1e3b`, Windows,
+locked wheel, Ruff, Vulture, Super Linter and CodeQL passed; hosted Linux
+was still running when observed. These are software-only receipts, not
+workstation or economic qualification.
+
+[Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47594394622/job/145907879471)
+· [Current Windows](https://github.com/strmt7/simple_ai_trading/actions/runs/47598164693/job/145919974368)
+· [Current wheel](https://github.com/strmt7/simple_ai_trading/actions/runs/47598164693/job/145919974351)
+· [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47598164693)
+
+| Verification artifact | SHA-256 |
+| --- | --- |
+| Exact source combined JUnit | `42d7ba35a5639903dcb51d9351d6c0e1f5dbd53d34fca0ace0b69dfacb8e596b` |
+| Original and current failed-case identities | `5da23da31c0ddaa97c25b51d933386a031193acffdcd53e5d58091d0d8a0a2b7` |
+| Reconciled outcome receipt | `83157c5951964aa98587d389beabdad811b1998b0960a049d82e91e5450e5f4e` |

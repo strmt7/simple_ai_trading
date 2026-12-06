@@ -11,11 +11,11 @@ GitHub connector. The user owns release approval.
 
 | Area | Evidence | Remaining acceptance |
 | --- | --- | --- |
-| Local Linux | `dec74334` passed 16,949 selected CPU cases with 80 skips, exactly eight original-input failures and zero errors across 1,034 paths. | Restore four original source objects and the shared snapshot population; continue exact-source CPU checkpoints. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-native-price-discovery-data-and-model-contracts) |
-| Hosted Linux | `a90e25f8` passed 16,853, skipped 99, failed exactly eight original-input cases with zero errors and all 35 changed executable lines covered; `dec74334` Linux is pending completion. | Restore original historical inputs and reconcile the latest exact hosted source. [Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47590716230/job/145896211505) · [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47594394622) |
+| Local Linux | `f8db1e3b` passed 17,070 selected CPU cases with 80 skips, exactly eight original-input failures and zero errors across 1,034 paths. | Restore four original source objects and the shared snapshot population; continue exact-source CPU checkpoints. [CPU verification](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-price-discovery-statistical-and-depth-screen-contracts) |
+| Hosted Linux | `dec74334` passed 16,980, skipped 99, failed exactly eight original-input cases with zero errors and all 46 changed executable lines covered; `f8db1e3b` Linux is pending completion. | Restore original historical inputs and reconcile the latest exact hosted source. [Verified Linux](https://github.com/strmt7/simple_ai_trading/actions/runs/47594394622/job/145907879471) · [Current CI](https://github.com/strmt7/simple_ai_trading/actions/runs/47598164693) |
 | Research data provenance | The original 370 paths restore into ignored local storage from a fixed Git tree. Partial restoration archives the missing files after verifying the existing inputs. | Preserve the immutable source tree and record the next exact original-input recovery. [Restoration](review/2026-12-02/historical-input-restoration/review.md#partial-restoration) |
-| Native Windows | `dec74334` passed hosted native UI/recovery and locked Python 3.14 wheel smoke. | Qualify the intended package on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47594394622/job/145907879390) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47594394622/job/145907879268) |
-| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `dec74334`. All 2,263 tracked Python files compiled without errors; 639 application modules have 2,634 direct local edges and no unresolved targets or cycle. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs?head_sha=dec74334712967f30a46cd6d50031530347d8d6c) |
+| Native Windows | `f8db1e3b` passed hosted native UI/recovery and locked Python 3.14 wheel smoke. | Qualify the intended package on a physical desktop with assistive technology and multiple monitors. [Windows job](https://github.com/strmt7/simple_ai_trading/actions/runs/47598164693/job/145919974368) · [Wheel job](https://github.com/strmt7/simple_ai_trading/actions/runs/47598164693/job/145919974351) |
+| Static checks | Ruff, Vulture, Super Linter and CodeQL passed for `f8db1e3b`. All 2,263 tracked Python files compiled without errors; 639 application modules have 2,637 direct local edges and no unresolved targets or cycle. | Reconcile final scanner coverage, alert disposition and dependency availability. Continue named public interface documentation by subsystem. [Workflows](https://github.com/strmt7/simple_ai_trading/actions/runs/?head_sha=f8db1e3bc15d897873c5bbc768408c76205e3b3d) |
 | Package identity | The bundle and installed smoke compare wheel and sdist application modules, the exact source manifest, the embedded project identity and static dependency metadata. The bundle verifier also checks the declared README file, description text and media type before ZIP assembly. | Exercise the fully assembled intended package on a supported clean Windows host. [Archive verification](review/2026-12-02/release-distribution-identity/source-parity.md#project-readme-parity-in-release-candidates) |
 | Portable archive | The bundle accepts source-matched Python artifacts with both declared launcher entries. Identical inputs produced one ZIP digest across three Python versions. The smoke rejects ambiguous Windows paths before extraction. | Repeat with the final native executable and both complete Python distributions on the supported Windows host. [Bundle and launcher verification](review/2026-12-02/runtime-architecture/review.md#portable-candidate-archive-and-embedded-launcher-verification) |
 | Installed Linux | A hash-locked base wheel installed offline from a path containing spaces and a percent sign. The Stop and position-inspection scope passed 71 tests on the installed Python 3.14 wheel. A separate shell rehearsal preserved the original profile when presented with a conflicting path. A failed upgrade, successful replacement and uninstall in an earlier rehearsal preserved synthetic operator state byte-for-byte. | Repeat with a supported clean host and the complete versioned native workflow. Include a missing dependency and recovered installation. [Installed Stop and position checks](review/2026-12-02/runtime-architecture/review.md#local-stop-ordering-and-position-inspection) · [Installed shell rehearsal](review/2026-12-02/runtime-architecture/review.md#plain-shell-profile-and-durable-controls) · [Replacement verification](review/2026-12-01/release-reassessment/review.md) |
@@ -81,8 +81,8 @@ profile. [Financial routing and evidence requirements](DEVELOPMENT_PLAN.md#finan
 The source review has an exact tracked-path inventory and caller-level
 audits of control, reconciliation, capital, packaging and model budgets.
 Locked Python 3.11.18 compiled all 2,263 tracked Python files and
-1,135,275 lines at `dec74334`. Its top-level application import inventory
-found 639 modules and 2,634 dependency edges, with zero unresolved local
+1,136,751 lines at `f8db1e3b`. Its top-level application import inventory
+found 639 modules and 2,637 dependency edges, with zero unresolved local
 targets and zero cycles.
 The architecture targets cover independent observable control,
 replay and distinct per-venue execution acceptance.
@@ -97,12 +97,12 @@ the eight original-input cases. Regeneration repaired all three in the
 full Python suite.
 [Native contract verification](review/2026-12-02/runtime-architecture/review.md#check-native-metadata-before-cpu-verification)
 
-The `dec74334` documentation inventory found 5,079 publicly named module
+The `f8db1e3b` documentation inventory found 5,079 publicly named module
 functions and direct methods of public top-level classes across 630
-application modules. Of these, 2,608 had no docstring, 2,251 accepted
-arguments without an `Args` section and 3,336 annotated a value result
-without `Returns` or `Yields`. The maintained contract check covers 639
-distinct interfaces across 73 causal model and dependency modules, plus 28
+application modules. Of these, 2,603 had no docstring, 2,246 accepted
+arguments without an `Args` section and 3,329 annotated a value result
+without `Returns` or `Yields`. The maintained contract check covers 646
+distinct interfaces across 74 causal model and dependency modules, plus 32
 public and private functions across the shared numeric, payoff and JSON
 boundary modules (with public overlap). These are exact inventories and
 scoped documentation checks, not a claim that every line received manual
@@ -1333,30 +1333,50 @@ additional validation time; this is not a speedup. The immutable layer
 name cache retained exact identities. The CPU-model fixture retained
 the complete generated model and prediction identities.
 
-### Next price discovery evaluation and depth stress implementation steps
+### Completed price discovery evaluation and depth screen work
 
-1. Share admitted primary loss populations across pooled and fold
-   statistics. Calculate binary confusion counts once and reuse the
-   ordered UTC-day traversal while preserving separate undefined metric
-   populations. Compare complete generated passing and rejected reports.
-2. Compute average precision using stable descending tie groups and
-   sequential accumulation of original loss contributions. Measure
-   generated unique and tied scores, and report the memory/time tradeoff.
-3. Admit exact native certificate and evaluation controls before hashing.
-   Validate persisted report populations, calibrations, model and role
-   counts, paired comparisons, adjusted probabilities and frozen gate
-   decisions; distinguish internal consistency from a raw-corpus replay.
-4. Share exact native resampling populations and reject nonfinite
-   derived means, block sums, randomization statistics and bootstrap
-   quantiles. Preserve ordinary deterministic random draws and results.
-5. Standardize public depth-stress screen input, output and error
-   documentation. Admit native panel/example clocks, descriptors, state
-   codes and row indexes prior to narrowing; reuse full matrix views
-   and bounded named-shape digest streams without altering identities.
-6. Continue depth model/evaluation and report cross-binding review,
-   repeat the exact selected CPU scope, reconcile hosted evidence and
-   refresh the documentation inventory. Keep original economic data,
-   holdout, hardware and release acceptance independently blocked.
+The admitted-score reuse, shared binary UTC-day confusion populations,
+sequential tied average-precision evaluation, native certificate and
+report consistency, shared resampling, depth documentation and exact
+native panel/example and bounded array-stream batches have source-bound
+receipts. The 100,000-score unique average-precision benchmark preserved
+the exact result and reduced median runtime from 900.688 to 13.857 ms,
+with traced peak allocation increasing from 2.4 MB to 8.0 MB. The
+500,000-row binary day-pair calculation retained exact results and
+decreased median runtime from 73.915 to 33.698 ms. The model-run fingerprint
+and primary/stress pairing now cross-bind retained report populations.
+
+### Next depth model and rolling evaluation implementation steps
+
+1. Admit exact source descriptor vectors and finite cumulative band sums;
+   reject lossy or masked native matrices before threshold fitting.
+   Preserve the explicit fail-closed state policy for nonfinite rows.
+2. Share native backend, iteration and seed validation across rolling
+   evaluation and direct training before source work. Admit registered
+   panels, both horizons, exact consecutive UTC month populations, and
+   permitted resampling controls. Reuse one local panel digest.
+3. Admit the complete ordered three-symbol comparison family, native
+   statistical controls and exact arithmetic. Validate aligned row/block
+   counts, challenger means, and the discrete permutation p-value grid
+   without claiming raw historical loss reconstruction.
+4. Document rolling evaluation and gate inputs, outputs and errors.
+   Reuse native multiclass loss vectors in pooled metrics and paired
+   comparisons. Verify each retained causal source clock and index, and
+   compare bounded regenerated causal feature bytes without opening
+   any new source or terminal population.
+5. Replace repeated ordered month population masks with exact binary
+   search spans. Stream threshold fit evidence and admit finite derived
+   quantiles, exact multiclass probabilities and finite transition sums.
+   Use histogram counts for exact integer smoothing, preserving
+   prior sequential fractional smoothing arithmetic. Reuse already ordered
+   fit indexes, assemble one contiguous training/tuning feature matrix,
+   and verify the complete eligible causal anchor population from the
+   supplied panel using the shared selection routine.
+6. Run affected source, locked and installed wheel tests, require 100%
+   changed executable line coverage, compare complete generated CPU
+   report and gate identities, and repeat the exact CPU checkpoint.
+   Continue source-bound data and model review; hardware, original input,
+   actual venue and economic acceptance remain separate.
 
 ## First workstation qualification
 

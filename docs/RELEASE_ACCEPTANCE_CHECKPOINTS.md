@@ -1017,3 +1017,8 @@ errors. The unchanged failure identity matches the previous source scope.
 
 **Bind persisted price discovery evaluation to its ordered prediction run identity.** Share registered prediction-run fingerprint serialization with report validation. Cross-bind retained ordered prediction block identities, source, backend, implementation and authority declarations to the run fingerprint. This verifies report consistency, not raw prediction contents. The complete generated model run and evaluation reports evidence retains exact identity 84a8fb765d2eab797034d8360e6b879889580f6fc19c8ccf72908e2ff499a00c.
 [Verification evidence](review/2026-12-02/runtime-architecture/review.md#bind-persisted-price-discovery-evaluation-to-its-ordered-prediction-run-identity)
+
+The `f8db1e3b` exact selected CPU checkpoint completed 17,158 cases with
+17,070 passing, 80 skipped, eight original-input failures and zero
+errors. The unchanged failure identity matches the previous source scope.
+[Full comparison](review/2026-12-02/historical-input-restoration/missing-original-inputs.md#cpu-verification-after-price-discovery-statistical-and-depth-screen-contracts)
