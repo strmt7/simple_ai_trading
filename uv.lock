@@ -742,40 +742,40 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
+    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
+    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
+    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
+    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
-    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
+    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and sys_platform == 'linux'" },
+    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 
 [[package]]
@@ -2690,7 +2690,7 @@ wheels = [
 
 [[package]]
 name = "polymarket-client"
-version = "0.18.0"
+version = "0.20.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "eth-abi" },
@@ -2702,9 +2702,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/68/ea/d5aab83fd8fafdfc8e657f7a2529562a7011ea4aaabb95fab6acc55171f6/polymarket_client-0.18.0.tar.gz", hash = "sha256:4d0fb1d04b65cc877e6001c5635e020ca44141319d0b835acb336fe24defa992", size = 465080, upload-time = "2026-11-09T16:45:34.684Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d1/f4/1a7a9b23b41ec454e328f33c52f816e0a23d4c9bac898d882b74afe27187/polymarket_client-0.20.1.tar.gz", hash = "sha256:aa33d6ba7ec9a4d510c8e6a564a5536220ff56087db20496b02e510e8c0299ef", size = 467854, upload-time = "2026-11-21T07:19:11.083Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/68/1b/83b7c63963505e83a2d0753a5d31de1ed38623f4cd2939f4759227101640/polymarket_client-0.18.0-py3-none-any.whl", hash = "sha256:41f939be513ea81b272bce29d5d1f2dc5e290ba20c5086814d58153eaf7bb253", size = 427450, upload-time = "2026-11-09T16:45:32.992Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/c7/b9975f0c80e88a8bedc939450eb9ec31ee76a49ae70b8b08697b32e5f4bd/polymarket_client-0.20.1-py3-none-any.whl", hash = "sha256:45109077df2b22aafb63879c4dbd292149de63bcadbefbc9686fd7cb71227997", size = 430245, upload-time = "2026-11-21T07:19:09.476Z" },
 ]
 
 [[package]]
@@ -3506,7 +3506,7 @@ requires-dist = [
     { name = "pexpect", marker = "sys_platform != 'win32' and extra == 'terminal-test'", specifier = ">=4.9.0,<5" },
     { name = "pillow", marker = "python_full_version < '3.14' and extra == 'microstructure'", specifier = ">=13.0.0,<14" },
     { name = "pillow", marker = "extra == 'reporting'", specifier = ">=13.0.0,<14" },
-    { name = "polymarket-client", marker = "extra == 'polymarket-live'", specifier = "==0.18.0" },
+    { name = "polymarket-client", marker = "extra == 'polymarket-live'", specifier = "==0.20.1" },
     { name = "py-clob-client-v2", marker = "extra == 'polymarket-live'", specifier = "==1.2.1" },
     { name = "pyte", marker = "extra == 'terminal-test'", specifier = ">=0.8.2,<1" },
     { name = "pywinpty", marker = "sys_platform == 'win32' and extra == 'terminal-test'", specifier = ">=3.0.3,<4" },
@@ -3584,12 +3584,12 @@ version = "2.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cuda-bindings", marker = "sys_platform == 'linux'" },
-    { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' or extra == 'extra-17-simple-ai-trading-directml') and extra == 'extra-17-simple-ai-trading-gpu'" },
+    { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra == 'extra-17-simple-ai-trading-gpu') or (extra == 'extra-17-simple-ai-trading-directml' and extra == 'extra-17-simple-ai-trading-gpu')" },
     { name = "filelock" },
     { name = "fsspec" },
     { name = "jinja2" },
-    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' or extra == 'extra-17-simple-ai-trading-directml') and extra == 'extra-17-simple-ai-trading-gpu'" },
-    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' or extra == 'extra-17-simple-ai-trading-directml') and extra == 'extra-17-simple-ai-trading-gpu'" },
+    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.12' and extra == 'extra-17-simple-ai-trading-gpu') or (extra == 'extra-17-simple-ai-trading-directml' and extra == 'extra-17-simple-ai-trading-gpu')" },
+    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra == 'extra-17-simple-ai-trading-gpu') or (extra == 'extra-17-simple-ai-trading-directml' and extra == 'extra-17-simple-ai-trading-gpu')" },
     { name = "nvidia-cudnn-cu13", marker = "sys_platform == 'linux'" },
     { name = "nvidia-cusparselt-cu13", marker = "sys_platform == 'linux'" },
     { name = "nvidia-nccl-cu13", marker = "sys_platform == 'linux'" },
